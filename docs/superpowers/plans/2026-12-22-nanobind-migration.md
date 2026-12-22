@@ -189,3 +189,19 @@ subagents, each in its own worktree and owning a fixed set of files.
 | 5, 6, 7 | 1 each | 5 and 6 can overlap |
 
 At most 3 agents compile at once with `-j4`: the machine has 13 GB of RAM.
+
+## Decisions after the spike (2026-12-22): go
+
+Measured with nanobind 3.1.0, GCC 11.4, Python 3.12 (ns per call, pybind11 / stock nanobind /
+own caster): `Vector3d` argument 494 / 137 / 93, `Vector3d` return 295 / 655 / 309,
+`Matrix3d` return 293 / 762 / 346, integer accessor 54 / 22 / 23.
+
+- **Eigen:** every file includes `eigen_caster.h` through `bindings.h`, never
+  `nanobind/eigen/dense.h` alone. It accepts lists, tuples and `(3,1)` arrays like pybind11.
+- **Enums:** `nb::is_arithmetic()` everywhere, so `int(e)`, hashing and integer arguments keep
+  working. New: `E.A == 1` is True, and unknown values such as `E(1000)` raise.
+- **Fields:** Eigen fields become writable in place (`feature.point[0] = x`); pybind11 raised.
+- **Lifetime:** estimators which store a `Reconstruction` get `nb::keep_alive`.
+- **None** is rejected for references and pointers unless the C++ code handles it.
+- **Port by one agent:** compiles are serialized by RAM anyway, and the renames are scripted.
+- pybind11 reference build: `worktrees/reference_pybind11`.
