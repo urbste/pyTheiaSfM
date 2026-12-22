@@ -169,3 +169,20 @@ def test_relative_position_with_outliers():
     assert success
     cosine = position @ center / np.linalg.norm(center)
     assert np.degrees(np.arccos(np.clip(cosine, -1.0, 1.0))) < 0.5
+
+
+def test_two_view_visibility_score():
+    rng = np.random.default_rng(2)
+    points = rng.uniform([-3.0, -3.0, 6.0], [3.0, 3.0, 10.0], (100, 3))
+    pixels1 = points[:, :2] / points[:, 2:] * FOCAL + SIZE / 2.0
+    moved = points - np.array([1.0, 0.0, 0.0])
+    pixels2 = moved[:, :2] / moved[:, 2:] * FOCAL + SIZE / 2.0
+    matches = [
+        pt.matching.FeatureCorrespondence(pt.sfm.Feature(a), pt.sfm.Feature(b))
+        for a, b in zip(pixels1, pixels2)
+    ]
+    success, info, inliers = pt.sfm.EstimateTwoViewInfo(
+        pt.sfm.EstimateTwoViewInfoOptions(), _prior(), _prior(), matches
+    )
+    assert success and len(inliers) > 90
+    assert info.visibility_score > 0

@@ -251,10 +251,9 @@ bool EstimateTwoViewInfoCalibrated(
   twoview_info->focal_length_1 = intrinsics1.focal_length.value[0];
   twoview_info->focal_length_2 = intrinsics2.focal_length.value[0];
   twoview_info->num_verified_matches = summary.inliers.size();
+  *inlier_indices = summary.inliers;
   twoview_info->visibility_score = ComputeVisibilityScoreOfInliers(
       intrinsics1, intrinsics2, correspondences, *inlier_indices);
-
-  *inlier_indices = summary.inliers;
 
   return true;
 }
@@ -366,9 +365,9 @@ bool EstimateTwoViewInfoUncalibrated(
 
   // Get the number of verified features.
   twoview_info->num_verified_matches = summary.inliers.size();
+  *inlier_indices = summary.inliers;
   twoview_info->visibility_score = ComputeVisibilityScoreOfInliers(
       intrinsics1, intrinsics2, correspondences, *inlier_indices);
-  *inlier_indices = summary.inliers;
 
   return true;
 }
