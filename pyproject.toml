@@ -12,6 +12,7 @@ dependencies = ["numpy>=1.23"]
 license = { text = "BSD" }
 authors = [
     { name = "Steffen Urban", email = "urbste@googlemail.com" },
+    { name = "Shengyu Yin", email = "shengyu952014@outlook.com" },
 ]
 
 [project.urls]
