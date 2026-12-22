@@ -42,8 +42,9 @@
 #include <Eigen/Geometry>
 #include <Eigen/Dense>
 #include <algorithm>
+#include <array>
 #include <cmath>
-#include <ceres/rotation.h>
+#include <cstdint>
 #include <glog/logging.h>
 #include <memory>
 #include <unordered_map>
@@ -56,6 +57,7 @@
 #include "theia/math/graph/triplet_extractor.h"
 #include "theia/math/matrix/sparse_cholesky_llt.h"
 #include "theia/math/matrix/spectra_linear_operator.h"
+#include "theia/math/rotation_utils.h"
 #include "theia/sfm/find_common_tracks_in_views.h"
 #include "theia/sfm/global_pose_estimation/compute_triplet_baseline_ratios.h"
 #include "theia/sfm/global_pose_estimation/ligt_constraints.h"
@@ -72,6 +74,34 @@ using Matrix3d = Eigen::Matrix3d;
 using Vector3d = Eigen::Vector3d;
 
 namespace {
+
+struct Uint64Hash {
+  size_t operator()(uint64_t x) const noexcept {
+    x ^= x >> 33;
+    x *= 0xff51afd7ed558ccdULL;
+    x ^= x >> 33;
+    x *= 0xc4ceb9fe1a85ec53ULL;
+    x ^= x >> 33;
+    return static_cast<size_t>(x);
+  }
+};
+
+using BlockEntryMap = std::unordered_map<uint64_t, Matrix3d, Uint64Hash>;
+
+inline uint64_t PackBlockKey(const int bi, const int bj) {
+  return (static_cast<uint64_t>(static_cast<uint32_t>(bi)) << 32) |
+         static_cast<uint64_t>(static_cast<uint32_t>(bj));
+}
+
+inline void AccumulateUpperBlock(BlockEntryMap* block_entries,
+                                 const int bi,
+                                 const int bj,
+                                 const Matrix3d& M) {
+  const auto res = block_entries->emplace(PackBlockKey(bi, bj), M);
+  if (!res.second) {
+    res.first->second += M;
+  }
+}
 
 void AddTripletConstraintToSymmetricMatrix(
     const std::vector<Matrix3d>& constraints,
@@ -105,7 +135,7 @@ void AddTripletConstraintToSymmetricMatrix(
 
 Matrix3d AngleAxisToRotationMatrix(const Vector3d angle_axis) {
   Matrix3d rotation_matrix;
-  ceres::AngleAxisToRotationMatrix(angle_axis.data(), rotation_matrix.data());
+  theia::AngleAxisToRotationMatrix(angle_axis.data(), rotation_matrix.data());
   return rotation_matrix;
 }
 
@@ -511,51 +541,141 @@ void LiGTPositionEstimator::CreateLinearSystem(
     Eigen::SparseMatrix<double>* constraint_matrix) {
   const int num_views = linear_system_index_.size();
 
-    std::unordered_map<std::pair<int, int>, double> sparse_matrix_entries;
-    sparse_matrix_entries.reserve(27 * num_triplets_for_view_.size());
+  // Accumulate unique upper-triangular 3x3 blocks (bi <= bj) directly into a
+  // compact hash map keyed by packed (bi, bj). This avoids 81 scalar-pair hash
+  // lookups per triplet, cuts the hash table in half via symmetry, and skips
+  // blocks involving the fixed constant camera (block < 0).
+  BlockEntryMap block_entries;
+  block_entries.reserve(16 * num_triplets_for_view_.size());
 
-    rhs_ = Eigen::VectorXd::Zero(3 * (num_views - 1));
-    for (const auto& triplet_vector : triplets_for_tracks_) {
-        const TrackId t_id = triplet_vector.first;
-        const std::vector<ViewIdTriplet> triplet_v = triplet_vector.second;
-        for (size_t i = 0; i < triplet_v.size(); ++i) {
-            const ViewId &view_id1 = std::get<0>(triplet_v[i]);
-            const ViewId &view_id2 = std::get<1>(triplet_v[i]);
-            const ViewId &view_id3 = std::get<2>(triplet_v[i]);
-            const auto weights_it = constraint_weights_.find(t_id);
-            const double weight = weights_it == constraint_weights_.end()
-                                      ? 1.0
-                                      : weights_it->second[i];
-            AddTripletConstraintToSparseMatrix(view_id1, view_id2, view_id3,
-                                               BCDs_[t_id][i], weight,
-                                               &sparse_matrix_entries, &rhs_);
+  const bool has_rig_constraints = !resolved_rig_constraints_.empty();
+  rhs_ = Eigen::VectorXd::Zero(3 * (num_views - 1));
 
-        }
-    }
+  for (const auto& triplet_vector : triplets_for_tracks_) {
+    const TrackId t_id = triplet_vector.first;
+    const std::vector<ViewIdTriplet>& triplet_v = triplet_vector.second;
+    const auto& track_bcds = BCDs_.at(t_id);
+    const auto weights_it = constraint_weights_.find(t_id);
+    const std::vector<double>* track_weights =
+        weights_it == constraint_weights_.end() ? nullptr : &weights_it->second;
 
-    // Set the sparse matrix from the container of the accumulated entries.
-    std::vector<Eigen::Triplet<double>> triplet_list;
-    triplet_list.reserve(sparse_matrix_entries.size());
-    for (const auto &sparse_matrix_entry : sparse_matrix_entries) {
-      // Skip this entry if the indices are invalid. This only occurs when we
-      // encounter a constraint with the constant camera (which has a view index
-      // of -1).
-      if (sparse_matrix_entry.first.first < 0 ||
-          sparse_matrix_entry.first.second < 0) {
-        continue;
+    for (size_t idx = 0; idx < triplet_v.size(); ++idx) {
+      const ViewId view_id0 = std::get<0>(triplet_v[idx]);
+      const ViewId view_id1 = std::get<1>(triplet_v[idx]);
+      const ViewId view_id2 = std::get<2>(triplet_v[idx]);
+      const auto& BCD = track_bcds[idx];
+
+      std::array<int, 3> view_indices;
+      std::array<Vector3d, 3> offsets;
+      if (has_rig_constraints) {
+        ResolveViewBlock(view_id0, &view_indices[0], &offsets[0]);
+        ResolveViewBlock(view_id1, &view_indices[1], &offsets[1]);
+        ResolveViewBlock(view_id2, &view_indices[2], &offsets[2]);
+      } else {
+        view_indices[0] = 3 * FindOrDie(linear_system_index_, view_id0);
+        view_indices[1] = 3 * FindOrDie(linear_system_index_, view_id1);
+        view_indices[2] = 3 * FindOrDie(linear_system_index_, view_id2);
       }
-      triplet_list.emplace_back(sparse_matrix_entry.first.first,
-                                sparse_matrix_entry.first.second,
-                                sparse_matrix_entry.second);
+
+      // Important to use index 1, 0, 2 here:
+      // 0 is the central camera and equation 17 is using it that way.
+      const std::array<const Matrix3d*, 3> constraints = {
+          &std::get<1>(BCD), &std::get<0>(BCD), &std::get<2>(BCD)};
+
+      double w = track_weights == nullptr ? 1.0 : (*track_weights)[idx];
+      if (options_.normalize_constraints) {
+        const double norm_sq = std::get<0>(BCD).squaredNorm() +
+                               std::get<1>(BCD).squaredNorm() +
+                               std::get<2>(BCD).squaredNorm();
+        if (norm_sq > 1e-24) {
+          w /= norm_sq;
+        }
+      }
+
+      // Diagonal 3x3 blocks (i == j).
+      for (int i = 0; i < 3; ++i) {
+        const int bi = view_indices[i];
+        if (bi < 0) {
+          continue;
+        }
+        const Matrix3d M = w * (constraints[i]->transpose() * (*constraints[i]));
+        AccumulateUpperBlock(&block_entries, bi, bi, M);
+      }
+
+      // Off-diagonal 3x3 blocks (i < j), mirrored symmetrically on emission.
+      for (int i = 0; i < 3; ++i) {
+        const int bi = view_indices[i];
+        if (bi < 0) {
+          continue;
+        }
+        for (int j = i + 1; j < 3; ++j) {
+          const int bj = view_indices[j];
+          if (bj < 0) {
+            continue;
+          }
+          const Matrix3d M =
+              w * (constraints[i]->transpose() * (*constraints[j]));
+          if (bi < bj) {
+            AccumulateUpperBlock(&block_entries, bi, bj, M);
+          } else if (bj < bi) {
+            AccumulateUpperBlock(&block_entries, bj, bi, M.transpose());
+          } else {
+            // Two rig-constrained views sharing the same root view.
+            AccumulateUpperBlock(&block_entries, bi, bi, M + M.transpose());
+          }
+        }
+      }
+
+      if (has_rig_constraints) {
+        // Substitution of rig-constrained views, c_i = c_root + offset_i: the
+        // residual of the triplet is A x + b with b = sum_i C_i offset_i. The
+        // normal equations M x = rhs get -w A^T b.
+        Vector3d b = Vector3d::Zero();
+        for (int i = 0; i < 3; ++i) {
+          b.noalias() += (*constraints[i]) * offsets[i];
+        }
+        if (b.squaredNorm() > 0.0) {
+          for (int i = 0; i < 3; ++i) {
+            if (view_indices[i] >= 0) {
+              rhs_.segment<3>(view_indices[i]).noalias() -=
+                  w * (constraints[i]->transpose() * b);
+            }
+          }
+        }
+      }
     }
+  }
 
-    // We construct the constraint matrix A^t * A directly, which is an
-    // N - 1 x N - 1 matrix where N is the number of cameras (and 3 entries per
-    // camera, corresponding to the camera position entries).
+  // Emit triplets from the accumulated upper-triangular 3x3 blocks, mirroring
+  // off-diagonal blocks to construct the full symmetric matrix M = A^T W A.
+  std::vector<Eigen::Triplet<double>> triplet_list;
+  triplet_list.reserve(block_entries.size() * 18);
+  for (const auto& entry : block_entries) {
+    const int bi = static_cast<int>(entry.first >> 32);
+    const int bj = static_cast<int>(entry.first & 0xffffffffULL);
+    const Matrix3d& block = entry.second;
+    if (bi == bj) {
+      for (int r = 0; r < 3; ++r) {
+        for (int c = 0; c < 3; ++c) {
+          triplet_list.emplace_back(bi + r, bj + c, block(r, c));
+        }
+      }
+    } else {
+      for (int r = 0; r < 3; ++r) {
+        for (int c = 0; c < 3; ++c) {
+          const double val = block(r, c);
+          triplet_list.emplace_back(bi + r, bj + c, val);
+          triplet_list.emplace_back(bj + c, bi + r, val);
+        }
+      }
+    }
+  }
 
-    constraint_matrix->resize((num_views - 1) * 3, (num_views - 1) * 3);
-    constraint_matrix->setFromTriplets(triplet_list.begin(), triplet_list.end());
-    triplet_list.clear();
+  // We construct the constraint matrix A^t * A directly, which is an
+  // (N - 1) * 3 x (N - 1) * 3 matrix where N is the number of free cameras.
+  constraint_matrix->resize((num_views - 1) * 3, (num_views - 1) * 3);
+  constraint_matrix->setFromTriplets(triplet_list.begin(), triplet_list.end());
+  triplet_list.clear();
 }
 
 // Adds a triplet constraint to the linear system. The weight of the constraint

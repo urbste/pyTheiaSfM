@@ -33,10 +33,11 @@
 #ifndef THEIA_SFM_BUNDLE_ADJUSTMENT_RELATIVE_POSE_ERROR_H_
 #define THEIA_SFM_BUNDLE_ADJUSTMENT_RELATIVE_POSE_ERROR_H_
 
-#include <ceres/ceres.h>
 #include <Eigen/Core>
 #include <Sophus/sophus/se3.hpp>
 
+#include "theia/math/jet.h"
+#include "theia/opt/cost_function.h"
 #include "theia/sfm/camera/camera.h"
 
 namespace theia {
@@ -75,11 +76,11 @@ struct RelativePoseError {
 
     // Guard against non-finite trial steps: Sophus::SO3/SE3::exp/log hard-abort
     // via SOPHUS_ENSURE on NaN/Inf input (e.g. a divergent Levenberg-Marquardt
-    // step). Returning false lets Ceres reject the step and shrink the trust
-    // region instead of aborting the whole process.
+    // step). Returning false lets the solver reject the step and shrink the
+    // trust region instead of aborting the whole process.
     for (int k = 0; k < 3; ++k) {
-      if (!ceres::isfinite(aa_i[k]) || !ceres::isfinite(aa_j[k]) ||
-          !ceres::isfinite(center_i[k]) || !ceres::isfinite(center_j[k])) {
+      if (!theia::isfinite(aa_i[k]) || !theia::isfinite(aa_j[k]) ||
+          !theia::isfinite(center_i[k]) || !theia::isfinite(center_j[k])) {
         return false;
       }
     }
@@ -107,7 +108,7 @@ struct RelativePoseError {
 
     const Eigen::Matrix<T, 6, 1> log_error = error.log();
     for (int k = 0; k < 6; ++k) {
-      if (!ceres::isfinite(log_error[k])) {
+      if (!theia::isfinite(log_error[k])) {
         return false;
       }
     }
@@ -119,15 +120,15 @@ struct RelativePoseError {
 
   EIGEN_MAKE_ALIGNED_OPERATOR_NEW
 
-  static ceres::CostFunction* Create(
+  static theia::opt::CostFunction* Create(
       const Sophus::SE3d& measured_i_to_j,
       const Eigen::Matrix<double, 6, 6>& sqrt_information) {
     static const int kParameterSize = 6;
     static const int kNumResiduals = 6;
-    return new ceres::AutoDiffCostFunction<RelativePoseError,
-                                           kNumResiduals,
-                                           kParameterSize,
-                                           kParameterSize>(
+    return new theia::opt::AutoDiffCostFunction<RelativePoseError,
+                                                kNumResiduals,
+                                                kParameterSize,
+                                                kParameterSize>(
         new RelativePoseError(measured_i_to_j, sqrt_information));
   }
 

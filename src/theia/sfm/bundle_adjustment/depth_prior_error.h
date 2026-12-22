@@ -37,12 +37,88 @@
 #ifndef THEIA_SFM_DEPTH_PRIOR_ERROR_ERROR_H_
 #define THEIA_SFM_DEPTH_PRIOR_ERROR_ERROR_H_
 
+#include <cmath>
+
+#include <Eigen/Core>
+
+#include "theia/math/jet.h"
+#include "theia/math/rotation_utils.h"
+#include "theia/opt/cost_function.h"
 #include "theia/sfm/camera/camera.h"
 #include "theia/sfm/feature.h"
-#include <ceres/ceres.h>
-#include <ceres/rotation.h>
 
 namespace theia {
+
+namespace depth_prior_detail {
+
+inline Eigen::Matrix3d RightJacobian(const double* aa) {
+  const double th2 = aa[0] * aa[0] + aa[1] * aa[1] + aa[2] * aa[2];
+  double A, B;
+  if (th2 < 1e-8) {
+    A = 0.5 - th2 / 24.0;
+    B = 1.0 / 6.0 - th2 / 120.0;
+  } else {
+    const double th = std::sqrt(th2);
+    A = (1.0 - std::cos(th)) / th2;
+    B = (th - std::sin(th)) / (th2 * th);
+  }
+  Eigen::Matrix3d W;
+  W << 0.0, -aa[2], aa[1], aa[2], 0.0, -aa[0], -aa[1], aa[0], 0.0;
+  return Eigen::Matrix3d::Identity() - A * W + B * (W * W);
+}
+
+}  // namespace depth_prior_detail
+
+class AnalyticDepthPriorError : public theia::opt::SizedCostFunction<1, 6, 4> {
+ public:
+  explicit AnalyticDepthPriorError(const Feature& feature)
+      : depth_prior_(feature.depth_prior()),
+        sqrt_information_(1.0 / std::sqrt(feature.depth_prior_variance())) {}
+  ~AnalyticDepthPriorError() override = default;
+
+  bool Evaluate(double const* const* parameters,
+                double* residuals,
+                double** jacobians) const override {
+    const double* ext = parameters[0];
+    const double* pt = parameters[1];
+
+    const Eigen::Map<const Eigen::Vector3d> center(ext + Camera::POSITION);
+    const double w = pt[3];
+    const Eigen::Vector3d p = Eigen::Map<const Eigen::Vector3d>(pt) - w * center;
+    if (p.squaredNorm() < 1e-8) {
+      return false;
+    }
+
+    const double* aa = ext + Camera::ORIENTATION;
+    Eigen::Matrix3d R;
+    theia::AngleAxisToRotationMatrix(aa, R.data());
+    const Eigen::RowVector3d r2 = R.row(2);
+    const double z_cam = r2.dot(p);
+    residuals[0] = sqrt_information_ * (z_cam - depth_prior_);
+
+    if (jacobians == nullptr) {
+      return true;
+    }
+    if (jacobians[0] != nullptr) {
+      Eigen::Map<Eigen::Matrix<double, 1, 6, Eigen::RowMajor>> J(jacobians[0]);
+      J.block<1, 3>(0, Camera::POSITION) = (-sqrt_information_ * w) * r2;
+      const Eigen::Vector3d p_cross_r2 = p.cross(r2.transpose());
+      J.block<1, 3>(0, Camera::ORIENTATION) =
+          sqrt_information_ *
+          (p_cross_r2.transpose() * depth_prior_detail::RightJacobian(aa));
+    }
+    if (jacobians[1] != nullptr) {
+      Eigen::Map<Eigen::Matrix<double, 1, 4, Eigen::RowMajor>> J(jacobians[1]);
+      J.block<1, 3>(0, 0) = sqrt_information_ * r2;
+      J(0, 3) = -sqrt_information_ * r2.dot(center);
+    }
+    return true;
+  }
+
+ private:
+  const double depth_prior_;
+  const double sqrt_information_;
+};
 
 struct DepthPriorError {
 public:
@@ -75,25 +151,18 @@ public:
 
     // Rotate the point to obtain the point in the camera coordinate system.
     T rotated_point[3];
-    ceres::AngleAxisRotatePoint(extrinsic_parameters + Camera::ORIENTATION,
+    theia::AngleAxisRotatePoint(extrinsic_parameters + Camera::ORIENTATION,
                                 adjusted_point.data(), rotated_point);
 
-    const T sqrt_information = T(1. / ceres::sqrt(feature_.depth_prior_variance()));
+    const T sqrt_information = T(1. / theia::sqrt(feature_.depth_prior_variance()));
 
     (*depth_error) = sqrt_information * (rotated_point[2] - T(feature_.depth_prior()));
 
     return true;
   }
 
-  static ceres::CostFunction* Create(const theia::Feature& feature) {
-    static const int kExtrinsicsSize = 6;
-    static const int kPointSize = 4;
-    static const int kNumResiduals = 1;
-    return new ceres::AutoDiffCostFunction<DepthPriorError,
-                                           kNumResiduals,
-                                           kExtrinsicsSize,
-                                           kPointSize>(
-        new DepthPriorError(feature));
+  static theia::opt::CostFunction* Create(const theia::Feature& feature) {
+    return new AnalyticDepthPriorError(feature);
   }
 
 private:

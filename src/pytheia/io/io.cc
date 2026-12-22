@@ -43,6 +43,7 @@
 #include "theia/io/io_wrapper.h"
 #include "theia/io/populate_image_sizes.h"
 #include "theia/io/read_1dsfm.h"
+#include "theia/io/read_bal_file.h"
 #include "theia/io/read_bundler_files.h"
 #include "theia/io/read_strecha_dataset.h"
 #include "theia/io/reconstruction_reader.h"
@@ -103,6 +104,7 @@ void pytheia_io_classes(py::module& m) {
         theia::PopulateImageSizesAndPrincipalPointsWrapper,
         py::arg("image_directory"));
   m.def("Read1DSFM", theia::Read1DSFMWrapper, py::arg("dataset_directory"));
+  m.def("ReadBALFile", theia::ReadBALFileWrapper, py::arg("bal_file"));
   m.def("ReadBundlerFiles", theia::ReadBundlerFilesWrapper,
         py::arg("lists_file"), py::arg("bundle_file"));
 

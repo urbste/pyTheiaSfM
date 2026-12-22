@@ -36,10 +36,10 @@
 
 #include <Eigen/Core>
 #include <Eigen/Geometry>
-#include <ceres/rotation.h>
 #include <memory>
 #include <vector>
 
+#include "theia/math/rotation_utils.h"
 #include "theia/sfm/camera/projection_matrix_utils.h"
 #include "theia/sfm/create_and_initialize_ransac_variant.h"
 #include "theia/sfm/estimators/feature_correspondence_2d_3d.h"
@@ -128,9 +128,9 @@ bool EstimateUncalibratedAbsolutePose(
                             &absolute_pose->position);
 
   // Convert angle-axis rotation to rotation matrix.
-  ceres::AngleAxisToRotationMatrix(
+  theia::AngleAxisToRotationMatrix(
       rotation.data(),
-      ceres::ColumnMajorAdapter3x3(absolute_pose->rotation.data()));
+      theia::ColumnMajorAdapter3x3(absolute_pose->rotation.data()));
 
   absolute_pose->focal_length =
       calibration_matrix(0, 0) / calibration_matrix(2, 2);

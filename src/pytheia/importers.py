@@ -66,6 +66,7 @@ import numpy as np
 from pytheia.pytheia import io as _io
 
 __all__ = [
+    "read_bal_file",
     "read_colmap_model",
     "read_colmap_database",
     "read_openmvg_sfm_data",
@@ -113,6 +114,41 @@ def _check_import(result):
 # --------------------------------------------------------------------------- #
 # COLMAP sparse model and OpenMVG sfm_data.json (C++ readers)
 # --------------------------------------------------------------------------- #
+
+
+def read_bal_file(path: str):
+    """Reads a Bundle Adjustment in the Large (BAL) ``.txt`` or ``.txt.bz2``
+    file into a :class:`pytheia.sfm.Reconstruction`.
+
+    BAL cameras (looking down ``-Z``) are converted via a 180-degree X-rotation
+    to pyTheia's ``+Z`` ``PINHOLE`` model (with ``obs_y`` negated) so
+    reprojection errors match BAL identically.
+    """
+    p = Path(path)
+    if not p.is_file():
+        raise FileNotFoundError(f"BAL file not found: {path}")
+    if p.suffix == ".bz2":
+        import bz2
+        import tempfile
+
+        with bz2.open(p, "rb") as src, tempfile.NamedTemporaryFile(
+            suffix=".txt", delete=False
+        ) as dst:
+            tmp_path = dst.name
+            while True:
+                chunk = src.read(4 * 1024 * 1024)
+                if not chunk:
+                    break
+                dst.write(chunk)
+        try:
+            ok, recon = _io.ReadBALFile(tmp_path)
+        finally:
+            Path(tmp_path).unlink(missing_ok=True)
+    else:
+        ok, recon = _io.ReadBALFile(str(p))
+    if not ok:
+        raise ValueError(f"Failed to read BAL file: {path}")
+    return recon
 
 
 def read_colmap_model(path: str, pixel_offset: float = 0.0):

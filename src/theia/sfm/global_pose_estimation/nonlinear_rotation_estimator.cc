@@ -35,9 +35,13 @@
 #include "theia/sfm/global_pose_estimation/nonlinear_rotation_estimator.h"
 
 #include <Eigen/Core>
-#include <ceres/ceres.h>
 #include <memory>
 #include <unordered_map>
+
+#include "theia/opt/cost_function.h"
+#include "theia/opt/loss_function.h"
+#include "theia/opt/problem.h"
+#include "theia/opt/solver.h"
 
 #include "theia/sfm/global_pose_estimation/pairwise_rotation_error.h"
 #include "theia/sfm/types.h"
@@ -62,9 +66,9 @@ bool NonlinearRotationEstimator::EstimateRotations(
   }
 
   // Set up the problem and loss function.
-  std::unique_ptr<ceres::Problem> problem(new ceres::Problem());
-  ceres::LossFunction* loss_function =
-      new ceres::SoftLOneLoss(robust_loss_width_);
+  std::unique_ptr<theia::opt::Problem> problem(new theia::opt::Problem());
+  theia::opt::LossFunction* loss_function =
+      new theia::opt::SoftLOneLoss(robust_loss_width_);
 
   for (const auto& view_pair : view_pairs) {
     const ViewIdPair& view_id_pair = view_pair.first;
@@ -79,7 +83,7 @@ bool NonlinearRotationEstimator::EstimateRotations(
       continue;
     }
 
-    ceres::CostFunction* cost_function =
+    theia::opt::CostFunction* cost_function =
         PairwiseRotationError::Create(view_pair.second.rotation_2, 1.0);
     problem->AddResidualBlock(
         cost_function, loss_function, rotation1->data(), rotation2->data());
@@ -87,20 +91,23 @@ bool NonlinearRotationEstimator::EstimateRotations(
 
   // The problem should be relatively sparse so sparse cholesky is a good
   // choice.
-  ceres::Solver::Options options;
-  options.linear_solver_type = ceres::SPARSE_NORMAL_CHOLESKY;
+  theia::opt::Solver::Options options;
+  options.linear_solver_type = theia::opt::SPARSE_NORMAL_CHOLESKY;
   options.max_num_iterations = 200;
 
-  ceres::Solver::Summary summary;
-  ceres::Solve(options, problem.get(), &summary);
+  theia::opt::Solver::Summary summary;
+  theia::opt::Solve(options, problem.get(), &summary);
   VLOG(1) << summary.FullReport();
   return true;
 }
 
-bool NonlinearRotationEstimator::EstimateRotationsWrapper(
+std::unordered_map<ViewId, Eigen::Vector3d>
+NonlinearRotationEstimator::EstimateRotationsWrapper(
     const std::unordered_map<ViewIdPair, TwoViewInfo>& view_pairs,
-    std::unordered_map<ViewId, Eigen::Vector3d>& global_orientations) {
-  return EstimateRotations(view_pairs, &global_orientations);
+    const std::unordered_map<ViewId, Eigen::Vector3d>& global_orientations) {
+  std::unordered_map<ViewId, Eigen::Vector3d> result = global_orientations;
+  EstimateRotations(view_pairs, &result);
+  return result;
 }
 
 }  // namespace theia

@@ -41,6 +41,7 @@
 #include <Eigen/SparseCore>
 
 #include "theia/math/rank_restricted_sdp_solver.h"
+#include "theia/util/parallel_for.h"
 
 namespace theia {
 namespace math {
@@ -67,10 +68,12 @@ struct SMinusLambdaProdFunctor {
   // this synchronization problem is defined
   size_t dim_;
   double sigma_;
+  int num_threads_;
 
   // Constructor
   SMinusLambdaProdFunctor(std::shared_ptr<RankRestrictedSDPSolver> sdp_solver,
-                          double sigma = 0);
+                          double sigma = 0,
+                          int num_threads = 1);
 
   size_t rows() const { return rows_; }
   size_t cols() const { return cols_; }
@@ -81,8 +84,13 @@ struct SMinusLambdaProdFunctor {
 
 template <typename Scalar_>
 SMinusLambdaProdFunctor<Scalar_>::SMinusLambdaProdFunctor(
-    std::shared_ptr<RankRestrictedSDPSolver> sdp_solver, double sigma)
-    : sdp_solver_(sdp_solver), dim_(sdp_solver->Dimension()), sigma_(sigma) {
+    std::shared_ptr<RankRestrictedSDPSolver> sdp_solver,
+    double sigma,
+    int num_threads)
+    : sdp_solver_(sdp_solver),
+      dim_(sdp_solver->Dimension()),
+      sigma_(sigma),
+      num_threads_(num_threads) {
   rows_ = sdp_solver_->Dimension() * sdp_solver_->NumUnknowns();
   cols_ = sdp_solver_->Dimension() * sdp_solver_->NumUnknowns();
 
@@ -98,11 +106,11 @@ void SMinusLambdaProdFunctor<Scalar_>::perform_op(const double* x,
 
   Y = sdp_solver_->ComputeQYt(X.transpose());
 
-#pragma omp parallel for
-  for (size_t i = 0; i < sdp_solver_->NumUnknowns(); ++i) {
-    Y.segment(i * dim_, dim_) -=
-        Lambda_.block(0, i * dim_, dim_, dim_) * X.segment(i * dim_, dim_);
-  }
+  theia::ParallelFor(
+      num_threads_, sdp_solver_->NumUnknowns(), [&](const size_t i) {
+        Y.segment(i * dim_, dim_) -=
+            Lambda_.block(0, i * dim_, dim_, dim_) * X.segment(i * dim_, dim_);
+      });
 
   if (sigma_ != 0) {
     Y += sigma_ * X;

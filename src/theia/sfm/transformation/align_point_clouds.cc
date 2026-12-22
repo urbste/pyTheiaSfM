@@ -36,9 +36,12 @@
 
 #include <Eigen/Dense>
 #include <glog/logging.h>
-#include <ceres/ceres.h>
 #include <Sophus/sophus/sim3.hpp>
 
+#include "theia/opt/cost_function.h"
+#include "theia/opt/loss_function.h"
+#include "theia/opt/problem.h"
+#include "theia/opt/solver.h"
 #include "theia/sfm/transformation/alignment_error.h"
 
 namespace theia {
@@ -200,11 +203,11 @@ Sim3AlignmentSummary OptimizeAlignmentSim3(
   
   if (options.perform_optimization) {
     // Create optimization problem
-    ceres::Problem problem;
+    theia::opt::Problem problem;
     
     // Add point-to-point residuals
     for (size_t i = 0; i < source_points.size(); ++i) {
-      ceres::CostFunction* cost_function = nullptr;
+      theia::opt::CostFunction* cost_function = nullptr;
       double point_weight = 1.0;  // Default weight
       
       // Use individual point weights if provided (higher weight = higher confidence)
@@ -246,9 +249,9 @@ Sim3AlignmentSummary OptimizeAlignmentSim3(
       
       if (cost_function) {
         // Use Huber loss function for robust alignment
-        ceres::LossFunction* loss_function = nullptr;
+        theia::opt::LossFunction* loss_function = nullptr;
         if (options.alignment_type == Sim3AlignmentType::ROBUST_POINT_TO_POINT) {
-          loss_function = new ceres::HuberLoss(options.huber_threshold);
+          loss_function = new theia::opt::HuberLoss(options.huber_threshold);
         }
         
         problem.AddResidualBlock(cost_function, loss_function, sim3_params.data());
@@ -256,18 +259,19 @@ Sim3AlignmentSummary OptimizeAlignmentSim3(
     }
       
     // Set up solver options
-    ceres::Solver::Options solver_options;
+    theia::opt::Solver::Options solver_options;
     solver_options.linear_solver_type = options.linear_solver_type;
     solver_options.minimizer_type = options.minimizer_type;
     solver_options.max_num_iterations = options.max_iterations;
     solver_options.minimizer_progress_to_stdout = options.verbose;
     
     // Solve the problem
-    ceres::Solver::Summary solver_summary;
-    ceres::Solve(solver_options, &problem, &solver_summary);
+    theia::opt::Solver::Summary solver_summary;
+    theia::opt::Solve(solver_options, &problem, &solver_summary);
     
     // Fill summary
-    summary.success = solver_summary.termination_type == ceres::CONVERGENCE;
+    summary.success =
+        solver_summary.termination_type == theia::opt::CONVERGENCE;
     summary.final_cost = solver_summary.final_cost;
     summary.num_iterations = solver_summary.iterations.size();
     summary.sim3_params = sim3_params;

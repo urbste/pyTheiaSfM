@@ -34,8 +34,6 @@
 
 #include "theia/math/rbr_sdp_solver.h"
 
-#include <ceres/rotation.h>
-
 #include <algorithm>
 #include <cmath>
 #include <iomanip>

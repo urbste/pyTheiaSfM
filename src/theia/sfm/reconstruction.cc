@@ -90,7 +90,8 @@ Reconstruction::~Reconstruction() {}
 void Reconstruction::RebuildTrackViewIds() {
   bool warned_missing_track = false;
   for (const auto& [view_id, view] : views_) {
-    for (const TrackId track_id : view.TrackIds()) {
+    for (const auto& track_and_feature : view.Features()) {
+      const TrackId track_id = track_and_feature.first;
       class Track* track = FindOrNull(tracks_, track_id);
       if (track == nullptr) {
         if (!warned_missing_track) {
@@ -193,8 +194,8 @@ bool Reconstruction::RemoveView(const ViewId view_id) {
     return false;
   }
 
-  const auto& track_ids = view->TrackIds();
-  for (const TrackId track_id : track_ids) {
+  for (const auto& track_and_feature : view->Features()) {
+    const TrackId track_id = track_and_feature.first;
     class Track* track = MutableTrack(track_id);
     if (track == nullptr) {
       LOG(WARNING) << "Could not remove the view from the track because the "
@@ -581,8 +582,9 @@ void Reconstruction::GetSubReconstruction(
         view_id);
 
     // Add the tracks from this view to our track container.
-    const auto& tracks_in_view = view->TrackIds();
-    tracks_in_views.insert(tracks_in_view.begin(), tracks_in_view.end());
+    for (const auto& track_and_feature : view->Features()) {
+      tracks_in_views.emplace(track_and_feature.first);
+    }
   }
 
   // Copy the tracks.

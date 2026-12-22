@@ -3,8 +3,6 @@
 
 #include "theia/sfm/init_free/dose_refinement.h"
 
-#include <ceres/ceres.h>
-#include <ceres/rotation.h>
 #include <glog/logging.h>
 
 #include <algorithm>
@@ -14,6 +12,12 @@
 #include <memory>
 #include <vector>
 
+#include "theia/math/jet.h"
+#include "theia/math/rotation_utils.h"
+#include "theia/opt/cost_function.h"
+#include "theia/opt/loss_function.h"
+#include "theia/opt/problem.h"
+#include "theia/opt/solver.h"
 #include "theia/util/timer.h"
 
 namespace theia {
@@ -42,7 +46,7 @@ struct DoseImageResidual {
                   const T* log_alpha,
                   T* residuals) const {
     T y[3];
-    ceres::AngleAxisRotatePoint(pose, point, y);
+    theia::AngleAxisRotatePoint(pose, point, y);
     y[0] += pose[3];
     y[1] += pose[4];
     y[2] += pose[5];
@@ -53,7 +57,7 @@ struct DoseImageResidual {
     }
     // Object space form (Eq. 13); also used for points at or behind the
     // camera with the reprojection residual.
-    const T depth = use_depth_scale_ ? ceres::exp(log_alpha[0]) * T(depth_ref_)
+    const T depth = use_depth_scale_ ? theia::exp(log_alpha[0]) * T(depth_ref_)
                                      : T(depth_ref_);
     residuals[0] = T(focal_) * (y[0] - T(m_[0]) * y[2]) / depth;
     residuals[1] = T(focal_) * (y[1] - T(m_[1]) * y[2]) / depth;
@@ -83,17 +87,17 @@ struct DoseDepthResidual {
                   const T* log_alpha,
                   T* residuals) const {
     T y[3];
-    ceres::AngleAxisRotatePoint(pose, point, y);
+    theia::AngleAxisRotatePoint(pose, point, y);
     y[0] += pose[3];
     y[1] += pose[4];
     y[2] += pose[5];
-    const T depth = ceres::exp(log_alpha[0]) * T(depth_prior_);
+    const T depth = theia::exp(log_alpha[0]) * T(depth_prior_);
     const T ray_depth = T(q_[0]) * y[0] + T(q_[1]) * y[1] + T(q_[2]) * y[2];
     if (log_ratio_) {
       // log(q^T y / D); a point at (or behind) the camera gets the residual
       // of 1e-3 D without gradient (the cheirality term acts there).
       const T ratio = ray_depth / depth;
-      residuals[0] = ratio > T(1e-3) ? ceres::log(ratio) : T(std::log(1e-3));
+      residuals[0] = ratio > T(1e-3) ? theia::log(ratio) : T(std::log(1e-3));
     } else {
       residuals[0] = (ray_depth - depth) / depth;
     }
@@ -119,16 +123,16 @@ struct DoseCheiralityResidual {
                   const T* log_alpha,
                   T* residuals) const {
     T y[3];
-    ceres::AngleAxisRotatePoint(pose, point, y);
+    theia::AngleAxisRotatePoint(pose, point, y);
     const T z = y[2] + pose[5];
-    T depth = ceres::exp(log_alpha[0]) * T(depth_ref_);
+    T depth = theia::exp(log_alpha[0]) * T(depth_ref_);
     if (depth < T(1e-4)) depth = T(1e-4);
     const T x = -z / (T(tau_) * depth);
     // Stable softplus: log(1 + e^x) = x for large x.
-    T s = x > T(30.0) ? x : ceres::log(T(1.0) + ceres::exp(x));
+    T s = x > T(30.0) ? x : theia::log(T(1.0) + theia::exp(x));
     // Keeps the square root differentiable when softplus underflows.
     if (s < T(1e-30)) s = T(1e-30);
-    residuals[0] = ceres::sqrt(T(coefficient_) * s);
+    residuals[0] = theia::sqrt(T(coefficient_) * s);
     return true;
   }
 
@@ -146,8 +150,8 @@ struct DoseRotationResidual {
   template <typename T>
   bool operator()(const T* pose_a, const T* pose_b, T* residuals) const {
     T Ra[9], Rb[9];
-    ceres::AngleAxisToRotationMatrix(pose_a, Ra);
-    ceres::AngleAxisToRotationMatrix(pose_b, Rb);
+    theia::AngleAxisToRotationMatrix(pose_a, Ra);
+    theia::AngleAxisToRotationMatrix(pose_b, Rb);
     // Column-major: element (r, c) is at r + 3 c.
     for (int c = 0; c < 3; ++c) {
       for (int r = 0; r < 3; ++r) {
@@ -176,13 +180,13 @@ struct DoseDirectionResidual {
   bool operator()(const T* pose_a, const T* pose_b, T* residuals) const {
     const T inverse_b[3] = {-pose_b[0], -pose_b[1], -pose_b[2]};
     T rb_t[3];
-    ceres::AngleAxisRotatePoint(inverse_b, pose_b + 3, rb_t);  // R_b^T t_b
+    theia::AngleAxisRotatePoint(inverse_b, pose_b + 3, rb_t);  // R_b^T t_b
     T ra_rb_t[3];
-    ceres::AngleAxisRotatePoint(pose_a, rb_t, ra_rb_t);
+    theia::AngleAxisRotatePoint(pose_a, rb_t, ra_rb_t);
     T v[3];
     for (int i = 0; i < 3; ++i) v[i] = pose_a[3 + i] - ra_rb_t[i];
     const T norm =
-        ceres::sqrt(v[0] * v[0] + v[1] * v[1] + v[2] * v[2] + T(1e-12));
+        theia::sqrt(v[0] * v[0] + v[1] * v[1] + v[2] * v[2] + T(1e-12));
     const T scale = T(sqrt_weight_) / norm;
     for (int i = 0; i < 3; ++i) {
       residuals[i] = v[i] * scale - T(sqrt_weight_ * target_[i]);
@@ -267,7 +271,7 @@ bool RefineDoseReconstruction(const OseProblem& problem,
   for (int i = 0; i < num_cameras; ++i) {
     const Eigen::Matrix3d R = cameras[i].leftCols<3>();
     double angle_axis[3];
-    ceres::RotationMatrixToAngleAxis(R.data(), angle_axis);
+    theia::RotationMatrixToAngleAxis(R.data(), angle_axis);
     poses[i] = {angle_axis[0],
                 angle_axis[1],
                 angle_axis[2],
@@ -308,9 +312,9 @@ bool RefineDoseReconstruction(const OseProblem& problem,
         has_depth[k] ? depth : camera_median[problem.observation_camera[k]];
   }
 
-  ceres::Problem::Options problem_options;
-  problem_options.loss_function_ownership = ceres::DO_NOT_TAKE_OWNERSHIP;
-  ceres::Problem ceres_problem(problem_options);
+  theia::opt::Problem::Options problem_options;
+  problem_options.loss_function_ownership = theia::opt::DO_NOT_TAKE_OWNERSHIP;
+  theia::opt::Problem ceres_problem(problem_options);
 
   for (auto& pose : poses) {
     ceres_problem.AddParameterBlock(pose.data(), 6);
@@ -322,14 +326,15 @@ bool RefineDoseReconstruction(const OseProblem& problem,
     ceres_problem.AddParameterBlock(log_alpha.data(), 1);
   }
 
-  std::unique_ptr<ceres::LossFunction> image_loss(
-      new ceres::HuberLoss(options.image_huber_width_px));
-  std::unique_ptr<ceres::LossFunction> depth_loss;
+  std::unique_ptr<theia::opt::LossFunction> image_loss(
+      new theia::opt::HuberLoss(options.image_huber_width_px));
+  std::unique_ptr<theia::opt::LossFunction> depth_loss;
   if (options.depth_weight > 0.0) {
     depth_loss.reset(
-        new ceres::ScaledLoss(new ceres::HuberLoss(options.depth_huber_width),
-                              options.depth_weight,
-                              ceres::TAKE_OWNERSHIP));
+        new theia::opt::ScaledLoss(
+            new theia::opt::HuberLoss(options.depth_huber_width),
+            options.depth_weight,
+            theia::opt::TAKE_OWNERSHIP));
   }
 
   // Image and cheirality residuals, depth residuals.
@@ -346,7 +351,7 @@ bool RefineDoseReconstruction(const OseProblem& problem,
     double* log_alpha = log_alphas[c].data();
 
     using ImageCost =
-        ceres::AutoDiffCostFunction<DoseImageResidual, 2, 6, 3, 1>;
+        theia::opt::AutoDiffCostFunction<DoseImageResidual, 2, 6, 3, 1>;
     ceres_problem.AddResidualBlock(
         new ImageCost(
             new DoseImageResidual(m,
@@ -361,7 +366,7 @@ bool RefineDoseReconstruction(const OseProblem& problem,
 
     if (has_depth[k] && depth_loss != nullptr) {
       using DepthCost =
-          ceres::AutoDiffCostFunction<DoseDepthResidual, 1, 6, 3, 1>;
+          theia::opt::AutoDiffCostFunction<DoseDepthResidual, 1, 6, 3, 1>;
       ceres_problem.AddResidualBlock(new DepthCost(new DoseDepthResidual(
                                          m, problem.observation_depths[k],
                                          options.log_ratio_depth_residual)),
@@ -373,7 +378,7 @@ bool RefineDoseReconstruction(const OseProblem& problem,
 
     if (use_cheirality) {
       using CheiralityCost =
-          ceres::AutoDiffCostFunction<DoseCheiralityResidual, 1, 6, 3, 1>;
+          theia::opt::AutoDiffCostFunction<DoseCheiralityResidual, 1, 6, 3, 1>;
       ceres_problem.AddResidualBlock(
           new CheiralityCost(new DoseCheiralityResidual(
               cheirality_coefficient, options.cheirality_tau, depth_ref[k])),
@@ -394,7 +399,7 @@ bool RefineDoseReconstruction(const OseProblem& problem,
     if (a == b) continue;
     if (options.rotation_weight > 0.0) {
       using RotationCost =
-          ceres::AutoDiffCostFunction<DoseRotationResidual, 9, 6, 6>;
+          theia::opt::AutoDiffCostFunction<DoseRotationResidual, 9, 6, 6>;
       ceres_problem.AddResidualBlock(
           new RotationCost(new DoseRotationResidual(term.relative_rotation,
                                                     sqrt_rotation_weight)),
@@ -409,7 +414,7 @@ bool RefineDoseReconstruction(const OseProblem& problem,
       const Eigen::Vector3d target =
           (-term.relative_rotation * term.center_a_in_b).normalized();
       using DirectionCost =
-          ceres::AutoDiffCostFunction<DoseDirectionResidual, 3, 6, 6>;
+          theia::opt::AutoDiffCostFunction<DoseDirectionResidual, 3, 6, 6>;
       ceres_problem.AddResidualBlock(
           new DirectionCost(
               new DoseDirectionResidual(target, sqrt_direction_weight)),
@@ -430,7 +435,8 @@ bool RefineDoseReconstruction(const OseProblem& problem,
     const double coefficient = options.scale_regularization_weight /
                                static_cast<double>(num_cameras - 1);
     for (int i = 1; i < num_cameras; ++i) {
-      using ScaleCost = ceres::AutoDiffCostFunction<DoseScaleResidual, 1, 1>;
+      using ScaleCost =
+          theia::opt::AutoDiffCostFunction<DoseScaleResidual, 1, 1>;
       ceres_problem.AddResidualBlock(
           new ScaleCost(new DoseScaleResidual(std::sqrt(coefficient))),
           nullptr,
@@ -439,7 +445,7 @@ bool RefineDoseReconstruction(const OseProblem& problem,
   }
 
   // Points are eliminated first (Schur complement on the cameras).
-  auto ordering = std::make_shared<ceres::ParameterBlockOrdering>();
+  auto ordering = std::make_shared<theia::opt::ParameterBlockOrdering>();
   for (auto& point : point_params) {
     ordering->AddElementToGroup(point.data(), 0);
   }
@@ -450,10 +456,10 @@ bool RefineDoseReconstruction(const OseProblem& problem,
     ordering->AddElementToGroup(log_alpha.data(), 1);
   }
 
-  ceres::Solver::Options solver_options;
-  solver_options.trust_region_strategy_type = ceres::LEVENBERG_MARQUARDT;
-  solver_options.linear_solver_type = ceres::SPARSE_SCHUR;
-  solver_options.sparse_linear_algebra_library_type = ceres::EIGEN_SPARSE;
+  theia::opt::Solver::Options solver_options;
+  solver_options.trust_region_strategy_type = theia::opt::LEVENBERG_MARQUARDT;
+  solver_options.linear_solver_type = theia::opt::SPARSE_SCHUR;
+  solver_options.sparse_linear_algebra_library_type = theia::opt::EIGEN_SPARSE;
   solver_options.linear_solver_ordering = ordering;
   solver_options.max_num_iterations = options.max_num_iterations;
   solver_options.function_tolerance = options.function_tolerance;
@@ -461,10 +467,10 @@ bool RefineDoseReconstruction(const OseProblem& problem,
   solver_options.num_threads = std::max(1, num_threads);
   solver_options.minimizer_progress_to_stdout = options.verbose;
   solver_options.logging_type =
-      options.verbose ? ceres::PER_MINIMIZER_ITERATION : ceres::SILENT;
+      options.verbose ? theia::opt::PER_MINIMIZER_ITERATION : theia::opt::SILENT;
 
-  ceres::Solver::Summary summary;
-  ceres::Solve(solver_options, &ceres_problem, &summary);
+  theia::opt::Solver::Summary summary;
+  theia::opt::Solve(solver_options, &ceres_problem, &summary);
   result->initial_cost = summary.initial_cost;
   result->final_cost = summary.final_cost;
   result->num_iterations = static_cast<int>(summary.iterations.size());
@@ -475,7 +481,7 @@ bool RefineDoseReconstruction(const OseProblem& problem,
   result->translations.resize(num_cameras);
   result->depth_scales.resize(num_cameras);
   for (int i = 0; i < num_cameras; ++i) {
-    ceres::AngleAxisToRotationMatrix(poses[i].data(),
+    theia::AngleAxisToRotationMatrix(poses[i].data(),
                                      result->rotations[i].data());
     result->translations[i] =
         Eigen::Vector3d(poses[i][3], poses[i][4], poses[i][5]);

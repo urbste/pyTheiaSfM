@@ -46,7 +46,7 @@
 #include <complex>
 #include <glog/logging.h>
 #include <math.h>
-#include <ceres/types.h>
+#include "theia/opt/solver_types.h"
 #include <Sophus/sophus/sim3.hpp>
 
 #include "theia/math/polynomial.h"
@@ -86,6 +86,7 @@
 #include "theia/sfm/bundle_adjustment/bundle_adjustment.h"
 #include "theia/sfm/bundle_adjustment/bundle_adjustment_wrapper.h"
 #include "theia/sfm/bundle_adjustment/create_loss_function.h"
+#include "theia/sfm/bundle_adjustment/fast_bal_solver.h"
 #include "theia/sfm/bundle_adjustment/optimize_relative_position_with_known_rotation.h"
 
 #include "theia/sfm/global_pose_estimation/art_position_estimator.h"
@@ -1986,6 +1987,13 @@ void pytheia_sfm_classes(py::module& m) {
            &theia::TrackBuilder::BuildTracksIncremental,
            py::arg("reconstruction"));
 
+  py::enum_<theia::BundleAdjustmentBackend>(m, "BundleAdjustmentBackend")
+      .value("GENERAL", theia::BundleAdjustmentBackend::GENERAL)
+      .value("CERES", theia::BundleAdjustmentBackend::CERES)
+      .value("FAST_NATIVE", theia::BundleAdjustmentBackend::FAST_NATIVE)
+      .value("AUTO", theia::BundleAdjustmentBackend::AUTO)
+      .export_values();
+
   py::class_<theia::BundleAdjustmentOptions>(m, "BundleAdjustmentOptions")
       .def(py::init<>())
       .def_readwrite("loss_function_type",
@@ -2061,7 +2069,10 @@ void pytheia_sfm_classes(py::module& m) {
       .def_readwrite("sparse_linear_algebra_library_type",
                      &theia::BundleAdjustmentOptions::sparse_linear_algebra_library_type)
       .def_readwrite("optimize_for_forward_facing_trajectory",
-                     &theia::BundleAdjustmentOptions::optimize_for_forward_facing_trajectory);
+                     &theia::BundleAdjustmentOptions::optimize_for_forward_facing_trajectory)
+      .def_readwrite("backend", &theia::BundleAdjustmentOptions::backend)
+      .def_readwrite("fast_ba_max_avg_bandwidth",
+                     &theia::BundleAdjustmentOptions::fast_ba_max_avg_bandwidth);
 
   // Reconstruction Options
   py::enum_<theia::TriangulationMethodType>(m, "TriangulationMethodType")
@@ -2483,6 +2494,12 @@ void pytheia_sfm_classes(py::module& m) {
                      &theia::ReconstructionEstimatorOptions::max_num_iterations)
       .def_readwrite("optimize_for_forward_facing_trajectory",
                      &theia::ReconstructionEstimatorOptions::optimize_for_forward_facing_trajectory)
+      .def_readwrite("bundle_adjustment_backend",
+                     &theia::ReconstructionEstimatorOptions::bundle_adjustment_backend)
+      .def_readwrite("fast_ba_max_avg_bandwidth",
+                     &theia::ReconstructionEstimatorOptions::fast_ba_max_avg_bandwidth)
+      .def_readwrite("use_mixed_precision_solves",
+                     &theia::ReconstructionEstimatorOptions::use_mixed_precision_solves)
       .def_readwrite("init_free_options",
                      &theia::ReconstructionEstimatorOptions::init_free_options);
   // Reconstruction class
@@ -2851,45 +2868,39 @@ void pytheia_sfm_classes(py::module& m) {
                   py::arg("lla"));
 
   // Bundle Adjustment
-  // Expose selected Ceres enums to configure solver from Python.
-  py::enum_<ceres::LinearSolverType>(m, "LinearSolverType")
-      .value("DENSE_QR", ceres::LinearSolverType::DENSE_QR)
-      .value("DENSE_NORMAL_CHOLESKY", ceres::LinearSolverType::DENSE_NORMAL_CHOLESKY)
-      .value("DENSE_SCHUR", ceres::LinearSolverType::DENSE_SCHUR)
-      .value("SPARSE_NORMAL_CHOLESKY", ceres::LinearSolverType::SPARSE_NORMAL_CHOLESKY)
-      .value("SPARSE_SCHUR", ceres::LinearSolverType::SPARSE_SCHUR)
-      .value("ITERATIVE_SCHUR", ceres::LinearSolverType::ITERATIVE_SCHUR)
-      .value("CGNR", ceres::LinearSolverType::CGNR)
+  // Expose native optimization solver enums to configure solver from Python.
+  py::enum_<theia::opt::LinearSolverType>(m, "LinearSolverType")
+      .value("DENSE_QR", theia::opt::LinearSolverType::DENSE_QR)
+      .value("DENSE_NORMAL_CHOLESKY", theia::opt::LinearSolverType::DENSE_NORMAL_CHOLESKY)
+      .value("DENSE_SCHUR", theia::opt::LinearSolverType::DENSE_SCHUR)
+      .value("SPARSE_NORMAL_CHOLESKY", theia::opt::LinearSolverType::SPARSE_NORMAL_CHOLESKY)
+      .value("SPARSE_SCHUR", theia::opt::LinearSolverType::SPARSE_SCHUR)
+      .value("ITERATIVE_SCHUR", theia::opt::LinearSolverType::ITERATIVE_SCHUR)
+      .value("CGNR", theia::opt::LinearSolverType::CGNR)
       .export_values();
 
-  py::enum_<ceres::PreconditionerType>(m, "PreconditionerType")
-      .value("IDENTITY", ceres::PreconditionerType::IDENTITY)
-      .value("JACOBI", ceres::PreconditionerType::JACOBI)
-      .value("SCHUR_JACOBI", ceres::PreconditionerType::SCHUR_JACOBI)
-      .value("CLUSTER_JACOBI", ceres::PreconditionerType::CLUSTER_JACOBI)
-      .value("CLUSTER_TRIDIAGONAL", ceres::PreconditionerType::CLUSTER_TRIDIAGONAL)
+  py::enum_<theia::opt::PreconditionerType>(m, "PreconditionerType")
+      .value("IDENTITY", theia::opt::PreconditionerType::IDENTITY)
+      .value("JACOBI", theia::opt::PreconditionerType::JACOBI)
+      .value("SCHUR_JACOBI", theia::opt::PreconditionerType::SCHUR_JACOBI)
+      .value("CLUSTER_JACOBI", theia::opt::PreconditionerType::CLUSTER_JACOBI)
+      .value("CLUSTER_TRIDIAGONAL", theia::opt::PreconditionerType::CLUSTER_TRIDIAGONAL)
       .export_values();
 
-  py::enum_<ceres::VisibilityClusteringType>(m, "VisibilityClusteringType")
-      .value("SINGLE_LINKAGE", ceres::VisibilityClusteringType::SINGLE_LINKAGE)
-      .value("CANONICAL_VIEWS", ceres::VisibilityClusteringType::CANONICAL_VIEWS)
+  py::enum_<theia::opt::VisibilityClusteringType>(m, "VisibilityClusteringType")
+      .value("SINGLE_LINKAGE", theia::opt::VisibilityClusteringType::SINGLE_LINKAGE)
+      .value("CANONICAL_VIEWS", theia::opt::VisibilityClusteringType::CANONICAL_VIEWS)
       .export_values();
 
-  py::enum_<ceres::DenseLinearAlgebraLibraryType>(m, "DenseLinearAlgebraLibraryType")
-      .value("EIGEN", ceres::DenseLinearAlgebraLibraryType::EIGEN)
-      .value("LAPACK", ceres::DenseLinearAlgebraLibraryType::LAPACK)
-#if THEIA_CERES_HAS_CUDA_DENSE
-      .value("CUDA", ceres::DenseLinearAlgebraLibraryType::CUDA)
-#endif
+  py::enum_<theia::opt::DenseLinearAlgebraLibraryType>(m, "DenseLinearAlgebraLibraryType")
+      .value("EIGEN", theia::opt::DenseLinearAlgebraLibraryType::EIGEN)
+      .value("LAPACK", theia::opt::DenseLinearAlgebraLibraryType::LAPACK)
       .export_values();
 
-  py::enum_<ceres::SparseLinearAlgebraLibraryType>(m, "SparseLinearAlgebraLibraryType")
-      .value("SUITE_SPARSE", ceres::SparseLinearAlgebraLibraryType::SUITE_SPARSE)
-      .value("EIGEN_SPARSE", ceres::SparseLinearAlgebraLibraryType::EIGEN_SPARSE)
-      .value("ACCELERATE_SPARSE", ceres::SparseLinearAlgebraLibraryType::ACCELERATE_SPARSE)
-#if THEIA_CERES_HAS_CUDA_SPARSE
-      .value("CUDA_SPARSE", ceres::SparseLinearAlgebraLibraryType::CUDA_SPARSE)
-#endif
+  py::enum_<theia::opt::SparseLinearAlgebraLibraryType>(m, "SparseLinearAlgebraLibraryType")
+      .value("SUITE_SPARSE", theia::opt::SparseLinearAlgebraLibraryType::SUITE_SPARSE)
+      .value("EIGEN_SPARSE", theia::opt::SparseLinearAlgebraLibraryType::EIGEN_SPARSE)
+      .value("ACCELERATE_SPARSE", theia::opt::SparseLinearAlgebraLibraryType::ACCELERATE_SPARSE)
       .export_values();
 
   py::enum_<theia::OptimizeIntrinsicsType>(m, "OptimizeIntrinsicsType")
@@ -2992,6 +3003,17 @@ void pytheia_sfm_classes(py::module& m) {
         theia::BundleAdjustRigReconstructionWrapper,
         py::arg("options"),
         py::arg("reconstruction"));
+  m.def(
+      "BundleAdjustBALFile",
+      [](const std::string& bal_file,
+         const theia::BundleAdjustmentOptions& options) {
+        theia::BundleAdjustmentSummary summary;
+        const bool ok = theia::BundleAdjustBALFile(bal_file, options, &summary);
+        if (!ok) summary.success = false;
+        return summary;
+      },
+      py::arg("bal_file"),
+      py::arg("options"));
   m.def("BundleAdjustView",
         theia::BundleAdjustViewWrapper,
         py::arg("reconstruction"),

@@ -63,10 +63,10 @@ class FundamentalMatrixEstimator
   // Estimates candidate fundamental matrices from correspondences.
   bool EstimateModel(const std::vector<FeatureCorrespondence>& correspondences,
                      std::vector<Eigen::Matrix3d>* fundamental_matrices) const {
-    std::vector<Eigen::Vector2d> image1_points, image2_points;
+    std::vector<Eigen::Vector2d> image1_points(8), image2_points(8);
     for (int i = 0; i < 8; i++) {
-      image1_points.emplace_back(correspondences[i].feature1.point_);
-      image2_points.emplace_back(correspondences[i].feature2.point_);
+      image1_points[i] = correspondences[i].feature1.point_;
+      image2_points[i] = correspondences[i].feature2.point_;
     }
 
     Eigen::Matrix3d fmatrix;
@@ -98,8 +98,34 @@ class FundamentalMatrixEstimator
                                   correspondence.feature2.point_);
   }
 
+  // Vectorized Sampson residuals for all correspondences at once. Packs the
+  // homogeneous point coordinates into 3xN matrices lazily on first call and
+  // reuses them across RANSAC iterations.
+  std::vector<double> Residuals(
+      const std::vector<FeatureCorrespondence>& correspondences,
+      const Eigen::Matrix3d& fundamental_matrix) const override {
+    const int n = static_cast<int>(correspondences.size());
+    if (cached_correspondences_ != &correspondences ||
+        cached_data_ != correspondences.data() ||
+        cached_x1_.cols() != n) {
+      cached_x1_.resize(3, n);
+      cached_x2_.resize(3, n);
+      for (int i = 0; i < n; ++i) {
+        cached_x1_.col(i) = correspondences[i].feature1.point_.homogeneous();
+        cached_x2_.col(i) = correspondences[i].feature2.point_.homogeneous();
+      }
+      cached_correspondences_ = &correspondences;
+      cached_data_ = correspondences.data();
+    }
+    return SquaredSampsonDistances(fundamental_matrix, cached_x1_, cached_x2_);
+  }
+
  private:
   theia::BundleAdjustmentOptions ba_opts_;
+  mutable Eigen::Matrix3Xd cached_x1_, cached_x2_;
+  mutable const std::vector<FeatureCorrespondence>* cached_correspondences_ =
+      nullptr;
+  mutable const FeatureCorrespondence* cached_data_ = nullptr;
   DISALLOW_COPY_AND_ASSIGN(FundamentalMatrixEstimator);
 };
 

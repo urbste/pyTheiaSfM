@@ -36,9 +36,10 @@
 
 #include <Eigen/Core>
 #include <algorithm>
-#include <ceres/rotation.h>
 #include <glog/logging.h>
 #include <vector>
+
+#include "theia/math/rotation_utils.h"
 
 #include "theia/matching/feature_correspondence.h"
 #include "theia/math/util.h"
@@ -58,11 +59,11 @@ void CreateConstraintMatrix(
   constraint_matrix->resize(3, correspondences.size());
 
   Eigen::Matrix3d rotation_matrix1;
-  ceres::AngleAxisToRotationMatrix(
-      rotation1.data(), ceres::ColumnMajorAdapter3x3(rotation_matrix1.data()));
+  theia::AngleAxisToRotationMatrix(
+      rotation1.data(), theia::ColumnMajorAdapter3x3(rotation_matrix1.data()));
   Eigen::Matrix3d rotation_matrix2;
-  ceres::AngleAxisToRotationMatrix(
-      rotation2.data(), ceres::ColumnMajorAdapter3x3(rotation_matrix2.data()));
+  theia::AngleAxisToRotationMatrix(
+      rotation2.data(), theia::ColumnMajorAdapter3x3(rotation_matrix2.data()));
 
   for (int i = 0; i < correspondences.size(); i++) {
     const Eigen::Vector3d rotated_feature1 =
@@ -89,10 +90,10 @@ bool MajorityOfPointsInFrontOfCameras(
     const Eigen::Vector3d& relative_position) {
   // Compose the relative rotation.
   Eigen::Matrix3d rotation_matrix1, rotation_matrix2;
-  ceres::AngleAxisToRotationMatrix(
-      rotation1.data(), ceres::ColumnMajorAdapter3x3(rotation_matrix1.data()));
-  ceres::AngleAxisToRotationMatrix(
-      rotation2.data(), ceres::ColumnMajorAdapter3x3(rotation_matrix2.data()));
+  theia::AngleAxisToRotationMatrix(
+      rotation1.data(), theia::ColumnMajorAdapter3x3(rotation_matrix1.data()));
+  theia::AngleAxisToRotationMatrix(
+      rotation2.data(), theia::ColumnMajorAdapter3x3(rotation_matrix2.data()));
   const Eigen::Matrix3d relative_rotation_matrix =
       rotation_matrix2 * rotation_matrix1.transpose();
 

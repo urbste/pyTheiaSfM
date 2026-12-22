@@ -36,11 +36,16 @@
 
 #include <Eigen/Core>
 #include <Eigen/Geometry>
-#include <ceres/rotation.h>
-#include <memory>
-#include <mutex>  // NOLINT
-#include <unordered_map>
+#include <glog/logging.h>
 
+#include <algorithm>
+#include <cmath>
+#include <cstdint>
+#include <memory>
+#include <unordered_map>
+#include <vector>
+
+#include "theia/math/rotation_utils.h"
 #include "theia/math/util.h"
 #include "theia/sfm/twoview_info.h"
 #include "theia/sfm/types.h"
@@ -55,198 +60,235 @@ using Eigen::Vector3d;
 
 namespace {
 
-// Helper struct to maintain the graph for the translation projection problem.
-struct MFASNode {
-  std::unordered_map<ViewId, double> incoming_nodes;
-  std::unordered_map<ViewId, double> outgoing_nodes;
-  double incoming_weight = 0;
-  double outgoing_weight = 0;
+struct EdgeData {
+  int u;
+  int v;
+  ViewIdPair pair;
+  Vector3d rotated_t;
 };
 
-// Rotate the translation direction based on the known orientation such that the
-// translation is in the global reference frame.
-std::unordered_map<ViewIdPair, Vector3d>
-RotateRelativeTranslationsToGlobalFrame(
+struct AdjEntry {
+  int neighbor;
+  int edge_idx;
+  // +1 if this vertex is edge.u (edge is this -> neighbor),
+  // -1 if this vertex is edge.v (edge is neighbor -> this).
+  int8_t sign;
+};
+
+struct DenseTranslationGraph {
+  int num_views = 0;
+  std::vector<EdgeData> edges;
+  std::vector<int> row_ptr;
+  std::vector<AdjEntry> adj;
+};
+
+// Rotate the relative translation directions into the global frame, assign
+// dense integer indices to active views, and build a static undirected CSR
+// adjacency list once before running the MFAS projection iterations.
+DenseTranslationGraph BuildDenseTranslationGraph(
     const std::unordered_map<ViewId, Vector3d>& orientations,
     const std::unordered_map<ViewIdPair, TwoViewInfo>& view_pairs) {
-  std::unordered_map<ViewIdPair, Vector3d> rotated_translations;
-  rotated_translations.reserve(orientations.size());
+  DenseTranslationGraph graph;
+  const int num_edges = static_cast<int>(view_pairs.size());
+  graph.edges.reserve(num_edges);
+
+  std::unordered_map<ViewId, int> view_id_to_dense;
+  view_id_to_dense.reserve(orientations.size());
+
+  auto get_dense_id = [&view_id_to_dense, &graph](const ViewId view_id) -> int {
+    auto res = view_id_to_dense.emplace(view_id, graph.num_views);
+    if (res.second) {
+      ++graph.num_views;
+    }
+    return res.first->second;
+  };
 
   for (const auto& view_pair : view_pairs) {
     const Vector3d view_to_world_rotation =
         -1.0 * FindOrDie(orientations, view_pair.first.first);
     Vector3d rotated_translation;
-    ceres::AngleAxisRotatePoint(view_to_world_rotation.data(),
+    theia::AngleAxisRotatePoint(view_to_world_rotation.data(),
                                 view_pair.second.position_2.data(),
                                 rotated_translation.data());
-    rotated_translations.emplace(view_pair.first, rotated_translation);
-  }
-  return rotated_translations;
-}
 
-// Find the next view to add to the order. We attempt to choose a source (i.e.,
-// a node with no incoming edges) or choose a node based on a heuristic such
-// that it has the most source-like properties.
-ViewId FindNextViewInOrder(
-    const std::unordered_map<ViewId, MFASNode>& degrees_for_view) {
-  ViewId best_choice = kInvalidViewId;
-  double best_score = 0;
-  for (const auto& view : degrees_for_view) {
-    // If the view is a source view, return it.
-    if (view.second.incoming_nodes.size() == 0) {
-      return view.first;
-    }
-
-    // Otherwise, keep track of the max score seen so far.
-    const double score = (view.second.outgoing_weight + 1.0) /
-                         (view.second.incoming_weight + 1.0);
-    if (score > best_score) {
-      best_choice = view.first;
-      best_score = score;
-    }
+    EdgeData edge;
+    edge.u = get_dense_id(view_pair.first.first);
+    edge.v = get_dense_id(view_pair.first.second);
+    edge.pair = view_pair.first;
+    edge.rotated_t = rotated_translation;
+    graph.edges.push_back(edge);
   }
 
-  return best_choice;
+  graph.row_ptr.assign(graph.num_views + 1, 0);
+  for (int e = 0; e < num_edges; ++e) {
+    ++graph.row_ptr[graph.edges[e].u + 1];
+    ++graph.row_ptr[graph.edges[e].v + 1];
+  }
+  for (int v = 0; v < graph.num_views; ++v) {
+    graph.row_ptr[v + 1] += graph.row_ptr[v];
+  }
+
+  graph.adj.resize(2 * num_edges);
+  std::vector<int> cursor(graph.row_ptr.begin(),
+                          graph.row_ptr.begin() + graph.num_views);
+  for (int e = 0; e < num_edges; ++e) {
+    const int u = graph.edges[e].u;
+    const int v = graph.edges[e].v;
+    graph.adj[cursor[u]++] = {v, e, +1};
+    graph.adj[cursor[v]++] = {u, e, -1};
+  }
+
+  return graph;
 }
 
-// Based on the 1D translation projections, compute an ordering of the
+// Compute the component-wise mean and sample variance of the rotated
 // translations.
-std::unordered_map<ViewId, int> OrderTranslationsFromProjections(
-    const std::unordered_map<ViewIdPair, double>&
-        translation_direction_projections) {
-  // Compute the degrees of all vertices as the sum of weights coming in or out.
-  std::unordered_map<ViewId, MFASNode> degrees_for_view;
-  for (const auto& translation_projection : translation_direction_projections) {
-    const ViewIdPair view_id_pair =
-        (translation_projection.second > 0)
-            ? translation_projection.first
-            : ViewIdPair(translation_projection.first.second,
-                         translation_projection.first.first);
-
-    // Update the MFAS entry.
-    const double weight = std::abs(translation_projection.second);
-    degrees_for_view[view_id_pair.second].incoming_weight += weight;
-    degrees_for_view[view_id_pair.first].outgoing_weight += weight;
-    degrees_for_view[view_id_pair.second].incoming_nodes.emplace(
-        view_id_pair.first, weight);
-    degrees_for_view[view_id_pair.first].outgoing_nodes.emplace(
-        view_id_pair.second, weight);
-  }
-
-  // Compute the ordering.
-  const int num_views = degrees_for_view.size();
-  std::unordered_map<ViewId, int> translation_ordering;
-  for (int i = 0; i < num_views; i++) {
-    // Find the next view to add.
-    const ViewId next_view_in_order = FindNextViewInOrder(degrees_for_view);
-    translation_ordering[next_view_in_order] = i;
-
-    // Update the MFAS graph and remove the next view from the degrees_for_view.
-    const auto& next_view_info =
-        FindOrDie(degrees_for_view, next_view_in_order);
-    for (auto& neighbor_info : next_view_info.incoming_nodes) {
-      degrees_for_view[neighbor_info.first].outgoing_weight -=
-          neighbor_info.second;
-      degrees_for_view[neighbor_info.first].outgoing_nodes.erase(
-          next_view_in_order);
-    }
-    for (auto& neighbor_info : next_view_info.outgoing_nodes) {
-      degrees_for_view[neighbor_info.first].incoming_weight -=
-          neighbor_info.second;
-      degrees_for_view[neighbor_info.first].incoming_nodes.erase(
-          next_view_in_order);
-    }
-    degrees_for_view.erase(next_view_in_order);
-  }
-
-  return translation_ordering;
-}
-
-// Projects all the of the translation onto the given axis.
-std::unordered_map<ViewIdPair, double> ProjectTranslationsOntoAxis(
-    const Vector3d& axis,
-    const std::unordered_map<ViewIdPair, Vector3d>& relative_translations) {
-  std::unordered_map<ViewIdPair, double> projection_weights;
-  projection_weights.reserve(relative_translations.size());
-
-  for (const auto& relative_translation : relative_translations) {
-    const double projection_weight = relative_translation.second.dot(axis);
-    projection_weights.emplace(relative_translation.first, projection_weight);
-  }
-  return projection_weights;
-}
-
-// This chooses a random axis based on the given relative translations.
-void ComputeMeanVariance(
-    const std::unordered_map<ViewIdPair, Vector3d>& relative_translations,
-    Vector3d* mean,
-    Vector3d* variance) {
+void ComputeMeanVariance(const std::vector<EdgeData>& edges,
+                         Vector3d* mean,
+                         Vector3d* variance) {
   mean->setZero();
   variance->setZero();
-  for (const auto& translation : relative_translations) {
-    *mean += translation.second;
+  for (const auto& edge : edges) {
+    *mean += edge.rotated_t;
   }
-  *mean /= static_cast<double>(relative_translations.size());
+  *mean /= static_cast<double>(edges.size());
 
-  for (const auto& translation : relative_translations) {
-    *variance += (translation.second - *mean).cwiseAbs2();
+  for (const auto& edge : edges) {
+    *variance += (edge.rotated_t - *mean).cwiseAbs2();
   }
-  *variance /= static_cast<double>(relative_translations.size() - 1);
+  *variance /= static_cast<double>(edges.size() - 1);
 }
 
-// Performs a single iterations of the translation filtering. This method is
-// thread-safe.
-void TranslationFilteringIteration(
-    const std::unordered_map<ViewIdPair, Vector3d>& relative_translations,
-    const Vector3d& direction_mean,
-    const Vector3d& direction_variance,
-    const std::shared_ptr<RandomNumberGenerator>& rng,
-    std::mutex* mutex,
-    std::unordered_map<ViewIdPair, double>* bad_edge_weight) {
-  // Create the random number generator within each thread. If the random number
-  // generator is not supplied then create a new one within each thread.
-  std::shared_ptr<RandomNumberGenerator> local_rng;
-  if (rng.get() == nullptr) {
-    local_rng = std::make_shared<RandomNumberGenerator>();
-  } else {
-    local_rng = rng;
-  }
+// Runs a contiguous slice [iter_begin, iter_end) of 1DSfM MFAS projection
+// iterations using thread-local scratch buffers and accumulates bad edge
+// weights into local_bad_weights without any locking.
+void RunFilteringSlice(const DenseTranslationGraph& graph,
+                       const std::vector<Vector3d>& random_axes,
+                       const int iter_begin,
+                       const int iter_end,
+                       std::vector<double>* local_bad_weights) {
+  const int num_views = graph.num_views;
+  const int num_edges = static_cast<int>(graph.edges.size());
 
-  // Get a random vector to project all relative translations on to.
-  const Vector3d random_axis =
-      Vector3d(
-          local_rng->RandGaussian(direction_mean[0], direction_variance[0]),
-          local_rng->RandGaussian(direction_mean[1], direction_variance[1]),
-          local_rng->RandGaussian(direction_mean[2], direction_variance[2]))
-          .normalized();
+  local_bad_weights->assign(num_edges, 0.0);
+  double* const bad_weights = local_bad_weights->data();
 
-  // Project all vectors.
-  const std::unordered_map<ViewIdPair, double>&
-      translation_direction_projections =
-          ProjectTranslationsOntoAxis(random_axis, relative_translations);
+  // Reusable per-worker scratch buffers (allocated once per worker).
+  std::vector<double> proj(num_edges);
+  std::vector<int> in_deg(num_views);
+  std::vector<double> in_weight(num_views);
+  std::vector<double> out_weight(num_views);
+  std::vector<uint8_t> alive(num_views);
+  std::vector<int> active(num_views);
+  std::vector<int> pos_in_active(num_views);
+  std::vector<int> order(num_views);
+  std::vector<int> sources;
+  sources.reserve(num_views);
 
-  // Compute ordering.
-  const std::unordered_map<ViewId, int>& translation_ordering =
-      OrderTranslationsFromProjections(translation_direction_projections);
+  const EdgeData* const edges = graph.edges.data();
+  const int* const row_ptr = graph.row_ptr.data();
+  const AdjEntry* const adj = graph.adj.data();
 
-  // Compute bad edge weights.
-  for (auto& edge : *bad_edge_weight) {
-    const int ordering_diff =
-        FindOrDie(translation_ordering, edge.first.second) -
-        FindOrDie(translation_ordering, edge.first.first);
-    const double& projection_weight_of_edge =
-        FindOrDieNoPrint(translation_direction_projections, edge.first);
+  for (int iter = iter_begin; iter < iter_end; ++iter) {
+    const Vector3d& axis = random_axes[iter];
 
-    VLOG(3) << "Edge (" << edge.first.first << ", " << edge.first.second
-            << ") has ordering diff of " << ordering_diff
-            << " and a projection of " << projection_weight_of_edge << " from "
-            << FindOrDieNoPrint(relative_translations, edge.first).transpose();
-    // If the ordering is inconsistent, add the absolute value of the bad weight
-    // to the aggregate bad weight.
-    if ((ordering_diff < 0 && projection_weight_of_edge > 0) ||
-        (ordering_diff > 0 && projection_weight_of_edge < 0)) {
-      std::lock_guard<std::mutex> lock(*mutex);
-      edge.second += std::abs(projection_weight_of_edge);
+    std::fill(in_deg.begin(), in_deg.end(), 0);
+    std::fill(in_weight.begin(), in_weight.end(), 0.0);
+    std::fill(out_weight.begin(), out_weight.end(), 0.0);
+    std::fill(alive.begin(), alive.end(), static_cast<uint8_t>(1));
+
+    // Project all edges onto the random axis and initialize directed degrees
+    // and weights.
+    for (int e = 0; e < num_edges; ++e) {
+      const double p = edges[e].rotated_t.dot(axis);
+      proj[e] = p;
+      const double w = std::abs(p);
+      if (p > 0.0) {
+        // Directed edge u -> v.
+        out_weight[edges[e].u] += w;
+        in_weight[edges[e].v] += w;
+        ++in_deg[edges[e].v];
+      } else {
+        // Directed edge v -> u.
+        out_weight[edges[e].v] += w;
+        in_weight[edges[e].u] += w;
+        ++in_deg[edges[e].u];
+      }
+    }
+
+    active.resize(num_views);
+    sources.clear();
+    for (int v = 0; v < num_views; ++v) {
+      active[v] = v;
+      pos_in_active[v] = v;
+      if (in_deg[v] == 0) {
+        sources.push_back(v);
+      }
+    }
+
+    // Compute the 1D MFAS vertex ordering.
+    for (int i = 0; i < num_views; ++i) {
+      int next_view = -1;
+      if (!sources.empty()) {
+        // O(1) source selection whenever a zero-indegree vertex exists.
+        next_view = sources.back();
+        sources.pop_back();
+      } else {
+        // Cycle-breaking heuristic: scan only currently active vertices.
+        next_view = active[0];
+        double best_score = -1.0;
+        for (const int v : active) {
+          const double score =
+              (out_weight[v] + 1.0) / (in_weight[v] + 1.0);
+          if (score > best_score) {
+            best_score = score;
+            next_view = v;
+          }
+        }
+      }
+
+      order[next_view] = i;
+      alive[next_view] = 0;
+
+      // Remove next_view from the active list in O(1) via swap-and-pop.
+      const int pos = pos_in_active[next_view];
+      const int last = active.back();
+      active[pos] = last;
+      pos_in_active[last] = pos;
+      active.pop_back();
+
+      // Update incident alive neighbors via the prebuilt CSR adjacency list.
+      const int begin = row_ptr[next_view];
+      const int end = row_ptr[next_view + 1];
+      for (int k = begin; k < end; ++k) {
+        const AdjEntry& entry = adj[k];
+        const int nbr = entry.neighbor;
+        if (!alive[nbr]) {
+          continue;
+        }
+        const double p = proj[entry.edge_idx];
+        const double w = std::abs(p);
+        const bool is_outgoing_from_node = (entry.sign > 0) == (p > 0.0);
+        if (is_outgoing_from_node) {
+          // Edge was next_view -> nbr (incoming to nbr).
+          in_weight[nbr] -= w;
+          if (--in_deg[nbr] == 0) {
+            sources.push_back(nbr);
+          }
+        } else {
+          // Edge was nbr -> next_view (outgoing from nbr).
+          out_weight[nbr] -= w;
+        }
+      }
+    }
+
+    // Accumulate inconsistent edge weights for this iteration.
+    for (int e = 0; e < num_edges; ++e) {
+      const int ordering_diff = order[edges[e].v] - order[edges[e].u];
+      const double p = proj[e];
+      if ((ordering_diff < 0 && p > 0.0) || (ordering_diff > 0 && p < 0.0)) {
+        bad_weights[e] += std::abs(p);
+      }
     }
   }
 }
@@ -258,46 +300,79 @@ void FilterViewPairsFromRelativeTranslation(
     const std::unordered_map<ViewId, Vector3d>& orientations,
     ViewGraph* view_graph) {
   const auto& view_pairs = view_graph->GetAllEdges();
-
-  // Weights of edges that have been accumulated throughout the iterations. A
-  // higher weight means the edge is more likely to be bad.
-  std::unordered_map<ViewIdPair, double> bad_edge_weight;
-  for (const auto& view_pair : view_pairs) {
-    bad_edge_weight[view_pair.first] = 0.0;
+  const int num_edges = static_cast<int>(view_pairs.size());
+  if (num_edges <= 1 || options.num_iterations <= 0) {
+    return;
   }
 
-  // Compute the adjusted translations so that they are oriented in the global
-  // frame.
-  const std::unordered_map<ViewIdPair, Vector3d>& rotated_translations =
-      RotateRelativeTranslationsToGlobalFrame(orientations, view_pairs);
+  // Rotate translations into the global frame and build the dense CSR graph
+  // once before running the projection iterations.
+  const DenseTranslationGraph graph =
+      BuildDenseTranslationGraph(orientations, view_pairs);
 
   Vector3d translation_mean, translation_variance;
-  ComputeMeanVariance(
-      rotated_translations, &translation_mean, &translation_variance);
+  ComputeMeanVariance(graph.edges, &translation_mean, &translation_variance);
 
-  std::unique_ptr<ThreadPool> pool(new ThreadPool(options.num_threads));
-  std::mutex mutex;
-  for (int i = 0; i < options.num_iterations; i++) {
-    pool->Add(TranslationFilteringIteration,
-              rotated_translations,
-              translation_mean,
-              translation_variance,
-              options.rng,
-              &mutex,
-              &bad_edge_weight);
+  // Pre-generate all random projection axes on the main thread so that
+  // options.rng is used deterministically and without data races.
+  std::vector<Vector3d> random_axes(options.num_iterations);
+  {
+    std::shared_ptr<RandomNumberGenerator> rng =
+        options.rng ? options.rng : std::make_shared<RandomNumberGenerator>();
+    for (int i = 0; i < options.num_iterations; ++i) {
+      random_axes[i] =
+          Vector3d(
+              rng->RandGaussian(translation_mean[0], translation_variance[0]),
+              rng->RandGaussian(translation_mean[1], translation_variance[1]),
+              rng->RandGaussian(translation_mean[2], translation_variance[2]))
+              .normalized();
+    }
   }
-  // Wait for tasks to finish.
-  pool.reset(nullptr);
+
+  std::vector<double> bad_edge_weight(num_edges, 0.0);
+  const int num_workers =
+      std::max(1, std::min(options.num_threads, options.num_iterations));
+
+  if (num_workers == 1) {
+    RunFilteringSlice(
+        graph, random_axes, 0, options.num_iterations, &bad_edge_weight);
+  } else {
+    std::vector<std::vector<double>> worker_bad_weights(num_workers);
+    {
+      ThreadPool pool(num_workers);
+      const int base_iters = options.num_iterations / num_workers;
+      const int remainder = options.num_iterations % num_workers;
+      int iter_begin = 0;
+      for (int w = 0; w < num_workers; ++w) {
+        const int count = base_iters + (w < remainder ? 1 : 0);
+        const int iter_end = iter_begin + count;
+        std::vector<double>* out = &worker_bad_weights[w];
+        pool.Add([&graph, &random_axes, iter_begin, iter_end, out]() {
+          RunFilteringSlice(graph, random_axes, iter_begin, iter_end, out);
+        });
+        iter_begin = iter_end;
+      }
+      // ThreadPool destructor joins all worker threads.
+    }
+
+    for (int w = 0; w < num_workers; ++w) {
+      const std::vector<double>& local = worker_bad_weights[w];
+      for (int e = 0; e < num_edges; ++e) {
+        bad_edge_weight[e] += local[e];
+      }
+    }
+  }
 
   // Remove all the bad edges.
   const double max_aggregated_projection_tolerance =
       options.translation_projection_tolerance * options.num_iterations;
   int num_view_pairs_removed = 0;
-  for (const auto& view_pair : bad_edge_weight) {
-    VLOG(3) << "View pair (" << view_pair.first.first << ", "
-            << view_pair.first.second << ") projection = " << view_pair.second;
-    if (view_pair.second > max_aggregated_projection_tolerance) {
-      view_graph->RemoveEdge(view_pair.first.first, view_pair.first.second);
+  for (int e = 0; e < num_edges; ++e) {
+    const ViewIdPair& pair = graph.edges[e].pair;
+    VLOG(3) << "View pair (" << pair.first << ", " << pair.second
+            << ") projection = " << bad_edge_weight[e];
+    if (bad_edge_weight[e] > max_aggregated_projection_tolerance) {
+      view_graph->RemoveEdge(pair.first, pair.second);
       ++num_view_pairs_removed;
     }
   }

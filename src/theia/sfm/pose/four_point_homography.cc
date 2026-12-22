@@ -37,7 +37,9 @@
 #include <Eigen/Core>
 #include <Eigen/Geometry>
 #include <Eigen/LU>
+#include <Eigen/QR>
 #include <Eigen/SVD>
+#include <cmath>
 #include <glog/logging.h>
 #include <vector>
 
@@ -63,6 +65,40 @@ inline Matrix<double, 2, 9> CreateActionConstraint(const Vector2d& img1_point,
   return constraint;
 }
 
+bool NormalizeFourPoints(const std::vector<Vector2d>& image_points,
+                         Vector2d normalized_points[4],
+                         Matrix3d* normalization_matrix,
+                         Matrix3d* inv_normalization_matrix) {
+  const Vector2d centroid =
+      0.25 * (image_points[0] + image_points[1] + image_points[2] +
+              image_points[3]);
+  double sum_sq = 0.0;
+  for (int i = 0; i < 4; ++i) {
+    normalized_points[i] = image_points[i] - centroid;
+    sum_sq += normalized_points[i].squaredNorm();
+  }
+  if (sum_sq <= 0.0) {
+    return false;
+  }
+
+  const double rms_mean_dist = std::sqrt(0.25 * sum_sq);
+  const double scale = std::sqrt(2.0) / rms_mean_dist;
+  for (int i = 0; i < 4; ++i) {
+    normalized_points[i] *= scale;
+  }
+
+  if (normalization_matrix != nullptr) {
+    *normalization_matrix << scale, 0.0, -scale * centroid.x(), 0.0, scale,
+        -scale * centroid.y(), 0.0, 0.0, 1.0;
+  }
+  if (inv_normalization_matrix != nullptr) {
+    const double inv_scale = 1.0 / scale;
+    *inv_normalization_matrix << inv_scale, 0.0, centroid.x(), 0.0, inv_scale,
+        centroid.y(), 0.0, 0.0, 1.0;
+  }
+  return true;
+}
+
 }  // namespace
 
 // Normalized DLT method to compute the homography H that maps image points in
@@ -75,7 +111,54 @@ bool FourPointHomography(const std::vector<Vector2d>& image_1_points,
   CHECK_GE(image_1_points.size(), 4);
   CHECK_EQ(image_1_points.size(), image_2_points.size());
 
-  // Normalize the image points.
+  // Fast zero-heap-allocation path for the minimal 4-point RANSAC case.
+  if (image_1_points.size() == 4) {
+    Vector2d norm_image_1_points[4];
+    Vector2d norm_image_2_points[4];
+    Matrix3d norm_image_1_mat;
+    Matrix3d inv_norm_image_2_mat;
+    if (!NormalizeFourPoints(image_1_points,
+                             norm_image_1_points,
+                             &norm_image_1_mat,
+                             nullptr) ||
+        !NormalizeFourPoints(image_2_points,
+                             norm_image_2_points,
+                             nullptr,
+                             &inv_norm_image_2_mat)) {
+      return false;
+    }
+
+    // Build A^T (9x8) directly so HouseholderQR extracts the exact unit-norm
+    // right nullvector of A (column 8 of Q) without squaring condition number,
+    // without assuming H(2,2) != 0, and without JacobiSVD or heap allocations.
+    Matrix<double, 9, 8> action_matrix_t;
+    for (int i = 0; i < 4; ++i) {
+      const double x1 = norm_image_1_points[i].x();
+      const double y1 = norm_image_1_points[i].y();
+      const double x2 = norm_image_2_points[i].x();
+      const double y2 = norm_image_2_points[i].y();
+      action_matrix_t.col(2 * i) << 0.0, 0.0, 0.0, -x1, -y1, -1.0, x1 * y2,
+          y1 * y2, y2;
+      action_matrix_t.col(2 * i + 1) << x1, y1, 1.0, 0.0, 0.0, 0.0, -x1 * x2,
+          -y1 * x2, -x2;
+    }
+
+    const Eigen::HouseholderQR<Matrix<double, 9, 8>> qr(action_matrix_t);
+    if (qr.matrixQR().topRows<8>().diagonal().cwiseAbs().minCoeff() < 1e-12) {
+      return false;
+    }
+
+    Matrix<double, 9, 1> e8 = Matrix<double, 9, 1>::Zero();
+    e8(8) = 1.0;
+    const Matrix<double, 9, 1> null_vector = qr.householderQ() * e8;
+
+    *homography = inv_norm_image_2_mat *
+                  Eigen::Map<const Matrix3d>(null_vector.data()).transpose() *
+                  norm_image_1_mat;
+    return true;
+  }
+
+  // General overdetermined (> 4 points) path.
   std::vector<Vector2d> norm_image_1_points, norm_image_2_points;
   Matrix3d norm_image_1_mat, norm_image_2_mat;
   NormalizeImagePoints(image_1_points, &norm_image_1_points, &norm_image_1_mat);

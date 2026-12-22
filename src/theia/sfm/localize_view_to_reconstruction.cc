@@ -54,6 +54,9 @@ namespace {
 bool DoesViewHaveKnownIntrinsics(const Reconstruction& reconstruction,
                                  const ViewId view_id) {
   const View* view = reconstruction.View(view_id);
+  if (view == nullptr) {
+    return false;
+  }
   // Return true if the EXIF data provides a focal length guess
   if (view->CameraIntrinsicsPrior().focal_length.is_set) {
     return true;
@@ -66,8 +69,11 @@ bool DoesViewHaveKnownIntrinsics(const Reconstruction& reconstruction,
   const std::unordered_set<ViewId> views_in_intrinsics_group =
       reconstruction.GetViewsInCameraIntrinsicGroup(intrinsics_group_id);
   for (const ViewId shared_intrinsics_view_id : views_in_intrinsics_group) {
-    const View* view = reconstruction.View(view_id);
-    if (view->IsEstimated() && view_id != shared_intrinsics_view_id) {
+    if (shared_intrinsics_view_id == view_id) {
+      continue;
+    }
+    const View* shared_view = reconstruction.View(shared_intrinsics_view_id);
+    if (shared_view != nullptr && shared_view->IsEstimated()) {
       return true;
     }
   }
@@ -78,21 +84,21 @@ void GetNormalized2D3DMatches(const Reconstruction& reconstruction,
                               const View& view,
                               std::vector<FeatureCorrespondence2D3D>* matches) {
   const Camera& camera = view.Camera();
+  const Eigen::Vector2d principal_point(camera.PrincipalPointX(),
+                                        camera.PrincipalPointY());
   const auto& tracks_in_view = view.TrackIds();
   matches->reserve(tracks_in_view.size());
   for (const TrackId track_id : tracks_in_view) {
     const Track* track = reconstruction.Track(track_id);
     // We only use 3D points that have been estimated.
-    if (!track->IsEstimated()) {
+    if (track == nullptr || !track->IsEstimated()) {
       continue;
     }
 
     FeatureCorrespondence2D3D correspondence;
     const Feature& feature = *view.GetFeature(track_id);
     // Simply shift the pixel to remove the effect of the principal point.
-    correspondence.feature =
-        feature.point_ -
-        Eigen::Vector2d(camera.PrincipalPointX(), camera.PrincipalPointY());
+    correspondence.feature = feature.point_ - principal_point;
     correspondence.world_point = track->Point().hnormalized();
     matches->emplace_back(correspondence);
   }
@@ -108,7 +114,7 @@ void GetIntrinsicsNormalized2D3DMatches(
   for (const TrackId track_id : tracks_in_view) {
     const Track* track = reconstruction.Track(track_id);
     // We only use 3D points that have been estimated.
-    if (!track->IsEstimated()) {
+    if (track == nullptr || !track->IsEstimated()) {
       continue;
     }
 

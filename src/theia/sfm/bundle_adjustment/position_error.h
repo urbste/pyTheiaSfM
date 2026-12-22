@@ -35,11 +35,41 @@
 #ifndef THEIA_SFM_BUNDLE_ADJUSTMENT_POSITION_ERROR_H_
 #define THEIA_SFM_BUNDLE_ADJUSTMENT_POSITION_ERROR_H_
 
-#include <ceres/ceres.h>
-
 #include <Eigen/Core>
 
+#include "theia/opt/cost_function.h"
+#include "theia/sfm/camera/camera.h"
+
 namespace theia {
+
+class AnalyticPositionError : public theia::opt::SizedCostFunction<3, 6> {
+ public:
+  AnalyticPositionError(const Eigen::Vector3d& position_prior,
+                        const Eigen::Matrix3d& position_prior_sqrt_information)
+      : position_prior_(position_prior),
+        position_prior_sqrt_information_(position_prior_sqrt_information) {}
+  ~AnalyticPositionError() override = default;
+
+  bool Evaluate(double const* const* parameters,
+                double* residuals,
+                double** jacobians) const override {
+    Eigen::Map<const Eigen::Vector3d> position(parameters[0] +
+                                               Camera::POSITION);
+    Eigen::Map<Eigen::Vector3d> res(residuals);
+    res = position_prior_sqrt_information_ * (position_prior_ - position);
+
+    if (jacobians != nullptr && jacobians[0] != nullptr) {
+      Eigen::Map<Eigen::Matrix<double, 3, 6, Eigen::RowMajor>> J(jacobians[0]);
+      J.block<3, 3>(0, Camera::POSITION) = -position_prior_sqrt_information_;
+      J.block<3, 3>(0, Camera::ORIENTATION).setZero();
+    }
+    return true;
+  }
+
+ private:
+  const Eigen::Vector3d position_prior_;
+  const Eigen::Matrix3d position_prior_sqrt_information_;
+};
 
 struct PositionError {
  public:
@@ -59,14 +89,11 @@ struct PositionError {
     return true;
   }
 
-  static ceres::CostFunction* Create(
+  static theia::opt::CostFunction* Create(
       const Eigen::Vector3d& position_prior,
       const Eigen::Matrix3d& position_prior_sqrt_information) {
-    static const int kParameterSize = 6;
-    static const int kNumResiduals = 3;
-    return new ceres::
-        AutoDiffCostFunction<PositionError, kNumResiduals, kParameterSize>(
-            new PositionError(position_prior, position_prior_sqrt_information));
+    return new AnalyticPositionError(position_prior,
+                                     position_prior_sqrt_information);
   }
 
  private:

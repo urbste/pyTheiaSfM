@@ -43,10 +43,10 @@
 #include <cereal/cereal.hpp>
 #include <cereal/types/base_class.hpp>
 #include <cereal/types/polymorphic.hpp>
-#include <ceres/ceres.h>
 #include <stdint.h>
 #include <vector>
 
+#include "theia/math/jet.h"
 #include "theia/sfm/camera/camera_intrinsics_model.h"
 #include "theia/sfm/types.h"
 
@@ -224,7 +224,7 @@ bool ExtendedUnifiedCameraModel::DistortPoint(const T* intrinsic_parameters,
 
   const T r2 = xx + yy;
   const T rho2 = beta * r2 + zz;
-  const T rho = ceres::sqrt(rho2);
+  const T rho = theia::sqrt(rho2);
 
   const T norm = alpha * rho + (T(1) - alpha) * undistorted_point[2];
   distorted_point[0] = T(0);
@@ -266,12 +266,12 @@ bool ExtendedUnifiedCameraModel::UndistortPoint(const T* intrinsic_parameters,
   }
 
   const T tmp1 = (T(1) - alpha * alpha * beta * r2);
-  const T tmp_sqrt = ceres::sqrt(T(1) - (alpha - gamma) * beta * r2);
+  const T tmp_sqrt = theia::sqrt(T(1) - (alpha - gamma) * beta * r2);
   const T tmp2 = (alpha * tmp_sqrt + gamma);
 
   const T k = tmp1 / tmp2;
 
-  T norm = ceres::sqrt(r2 + k * k);
+  T norm = theia::sqrt(r2 + k * k);
 
   if (norm < T(1e-12)) {
     norm = T(1e-12);

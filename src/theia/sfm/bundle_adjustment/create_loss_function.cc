@@ -35,37 +35,37 @@
 #include "theia/sfm/bundle_adjustment/create_loss_function.h"
 #include "theia/sfm/bundle_adjustment/loss_functions.h"
 
-#include <ceres/ceres.h>
+#include "theia/opt/loss_function.h"
 #include <glog/logging.h>
 #include <memory>
 
 namespace theia {
 
-std::unique_ptr<ceres::LossFunction> CreateLossFunction(
+std::unique_ptr<theia::opt::LossFunction> CreateLossFunction(
     const LossFunctionType& loss_function_type,
     const double robust_loss_width) {
-  std::unique_ptr<ceres::LossFunction> loss_function;
+  std::unique_ptr<theia::opt::LossFunction> loss_function;
   switch (loss_function_type) {
     case LossFunctionType::TRIVIAL:
-      loss_function.reset(new ceres::TrivialLoss());
+      loss_function.reset(new theia::opt::TrivialLoss());
       break;
     case LossFunctionType::HUBER:
-      loss_function.reset(new ceres::HuberLoss(robust_loss_width));
+      loss_function.reset(new theia::opt::HuberLoss(robust_loss_width));
       break;
     case LossFunctionType::SOFTLONE:
-      loss_function.reset(new ceres::SoftLOneLoss(robust_loss_width));
+      loss_function.reset(new theia::opt::SoftLOneLoss(robust_loss_width));
       break;
     case LossFunctionType::CAUCHY:
-      loss_function.reset(new ceres::CauchyLoss(robust_loss_width));
+      loss_function.reset(new theia::opt::CauchyLoss(robust_loss_width));
       break;
     case LossFunctionType::ARCTAN:
-      loss_function.reset(new ceres::ArctanLoss(robust_loss_width));
+      loss_function.reset(new theia::opt::ArctanLoss(robust_loss_width));
       break;
     case LossFunctionType::TUKEY:
-      loss_function.reset(new ceres::TukeyLoss(robust_loss_width));
+      loss_function.reset(new theia::opt::TukeyLoss(robust_loss_width));
       break;
     case LossFunctionType::TRUNCATED:
-      loss_function.reset(new TruncatedLoss(robust_loss_width));
+      loss_function.reset(new theia::opt::TruncatedLoss(robust_loss_width));
       break;
     default:
       LOG(FATAL) << "Invalid Loss Function chosen.";

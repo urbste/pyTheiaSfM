@@ -36,8 +36,8 @@
 #define THEIA_SFM_RECONSTRUCTION_ESTIMATOR_OPTIONS_H_
 
 #include <memory>
-#include <ceres/types.h>
 
+#include "theia/opt/solver_types.h"
 #include "theia/sfm/bundle_adjustment/bundle_adjustment.h"
 #include "theia/sfm/estimate_track.h"
 #include "theia/sfm/global_pose_estimation/art_position_estimator.h"
@@ -97,7 +97,7 @@ enum class GlobalPositionEstimatorType {
 
 // Track parametrization type:
 //   XYZW: 4D point --> optimization over homogeneous 4 vector
-//   XYZ_MANIFOLD: 4D point --> optimization over ceres::SphereManifold<4>() 
+//   XYZ_MANIFOLD: 4D point --> optimization over theia::opt::SphereManifold<4>() 
 //   INVERSE_DEPTH: optimization of track using inverse depth
 //   parametrization
 enum class TrackParametrizationType {
@@ -335,12 +335,15 @@ struct ReconstructionEstimatorOptions {
   TrackParametrizationType track_parametrization_type =
       TrackParametrizationType::XYZW_MANIFOLD;
 
-  ceres::DenseLinearAlgebraLibraryType dense_linear_algebra_library_type = ceres::EIGEN;
-  ceres::SparseLinearAlgebraLibraryType sparse_linear_algebra_library_type = ceres::EIGEN_SPARSE;
+  theia::opt::DenseLinearAlgebraLibraryType dense_linear_algebra_library_type =
+      theia::opt::EIGEN;
+  theia::opt::SparseLinearAlgebraLibraryType
+      sparse_linear_algebra_library_type = theia::opt::EIGEN_SPARSE;
 
-  ceres::LinearSolverType linear_solver_type = ceres::SPARSE_SCHUR;
-  ceres::PreconditionerType preconditioner_type = ceres::SCHUR_JACOBI;
-  ceres::VisibilityClusteringType visibility_clustering_type = ceres::CANONICAL_VIEWS;
+  theia::opt::LinearSolverType linear_solver_type = theia::opt::SPARSE_SCHUR;
+  theia::opt::PreconditionerType preconditioner_type = theia::opt::SCHUR_JACOBI;
+  theia::opt::VisibilityClusteringType visibility_clustering_type =
+      theia::opt::CANONICAL_VIEWS;
 
   // Set the maximum number of bundle adjustment iterations
   int max_num_iterations = 50;
@@ -348,6 +351,16 @@ struct ReconstructionEstimatorOptions {
 
   // Collapse intrinsics and extrinsics into a single parameter block
   bool optimize_for_forward_facing_trajectory = false;
+
+  // Bundle adjustment solver backend (CERES/GENERAL, FAST_NATIVE, or AUTO).
+  BundleAdjustmentBackend bundle_adjustment_backend =
+      BundleAdjustmentBackend::AUTO;
+
+  // Maximum average skyline block height per free camera for FAST_NATIVE.
+  int fast_ba_max_avg_bandwidth = 64;
+
+  // Use mixed precision (fp32) linear solves during bundle adjustment.
+  bool use_mixed_precision_solves = false;
   
   // --------------- Track Subsampling Options --------------- //
 

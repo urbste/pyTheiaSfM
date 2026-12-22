@@ -5,8 +5,6 @@
 
 #include <Eigen/Core>
 #include <algorithm>
-#include <ceres/ceres.h>
-#include <ceres/rotation.h>
 #include <glog/logging.h>
 #include <limits>
 #include <queue>
@@ -14,6 +12,11 @@
 #include <utility>
 #include <vector>
 
+#include "theia/math/rotation_utils.h"
+#include "theia/opt/cost_function.h"
+#include "theia/opt/loss_function.h"
+#include "theia/opt/problem.h"
+#include "theia/opt/solver.h"
 #include "theia/sfm/camera/camera.h"
 #include "theia/sfm/feature.h"
 #include "theia/sfm/global_pose_estimation/pairwise_translation_error.h"
@@ -51,9 +54,9 @@ struct GlomapRayError {
     return true;
   }
 
-  static ceres::CostFunction* Create(const Vector3d& ray,
-                                     const double weight) {
-    return new ceres::AutoDiffCostFunction<GlomapRayError, 3, 3, 3, 1>(
+  static theia::opt::CostFunction* Create(const Vector3d& ray,
+                                          const double weight) {
+    return new theia::opt::AutoDiffCostFunction<GlomapRayError, 3, 3, 3, 1>(
         new GlomapRayError(ray, weight));
   }
 
@@ -79,9 +82,9 @@ struct RigOffsetError {
     return true;
   }
 
-  static ceres::CostFunction* Create(const Vector3d& delta,
-                                     const double weight) {
-    return new ceres::AutoDiffCostFunction<RigOffsetError, 3, 3, 3>(
+  static theia::opt::CostFunction* Create(const Vector3d& delta,
+                                          const double weight) {
+    return new theia::opt::AutoDiffCostFunction<RigOffsetError, 3, 3, 3>(
         new RigOffsetError(delta, weight));
   }
 
@@ -98,8 +101,8 @@ struct TrackObservation {
 
 Matrix3d AngleAxisToRotationMatrix(const Vector3d& angle_axis) {
   Matrix3d rotation;
-  ceres::AngleAxisToRotationMatrix(
-      angle_axis.data(), ceres::ColumnMajorAdapter3x3(rotation.data()));
+  theia::AngleAxisToRotationMatrix(
+      angle_axis.data(), theia::ColumnMajorAdapter3x3(rotation.data()));
   return rotation;
 }
 
@@ -312,14 +315,14 @@ bool GlomapPositionEstimator::EstimatePositions(
   }
 
   std::vector<double> inverse_depths(observations.size(), 1.0);
-  ceres::Problem problem;
+  theia::opt::Problem problem;
   for (size_t i = 0; i < observations.size(); ++i) {
     const TrackObservation& observation = observations[i];
-    ceres::CostFunction* cost_function =
+    theia::opt::CostFunction* cost_function =
         GlomapRayError::Create(observation.ray, 1.0);
     problem.AddResidualBlock(
         cost_function,
-        new ceres::HuberLoss(options_.robust_loss_width),
+        new theia::opt::HuberLoss(options_.robust_loss_width),
         FindOrDie(*positions, observation.view_id).data(),
         FindOrDie(points, observation.track_id).data(),
         &inverse_depths[i]);
@@ -342,13 +345,13 @@ bool GlomapPositionEstimator::EstimatePositions(
           RotateRelativeTranslationIntoWorld(
               FindOrDie(orientations, view_pair.first.first),
               view_pair.second.position_2);
-      ceres::CostFunction* cost_function = PairwiseTranslationError::Create(
+      theia::opt::CostFunction* cost_function = PairwiseTranslationError::Create(
           translation_direction,
           options_.pairwise_scale_prior_weight,
           view_pair.second.scale_estimate);
       problem.AddResidualBlock(
           cost_function,
-          new ceres::HuberLoss(options_.robust_loss_width),
+          new theia::opt::HuberLoss(options_.robust_loss_width),
           FindOrDie(*positions, view_pair.first.first).data(),
           FindOrDie(*positions, view_pair.first.second).data());
     }
@@ -358,7 +361,7 @@ bool GlomapPositionEstimator::EstimatePositions(
   // normalization of the output is performed in this estimator, so the metric
   // scale fixed by these constraints is preserved.
   for (const auto& constraint : valid_rig_constraints) {
-    ceres::CostFunction* cost_function = RigOffsetError::Create(
+    theia::opt::CostFunction* cost_function = RigOffsetError::Create(
         constraint.second.delta, options_.rig_constraint_weight);
     problem.AddResidualBlock(
         cost_function,
@@ -367,14 +370,14 @@ bool GlomapPositionEstimator::EstimatePositions(
         FindOrDie(*positions, constraint.second.anchor).data());
   }
 
-  ceres::Solver::Options solver_options;
+  theia::opt::Solver::Options solver_options;
   solver_options.num_threads = options_.num_threads;
   solver_options.max_num_iterations = options_.max_num_iterations;
-  solver_options.linear_solver_type = ceres::SPARSE_NORMAL_CHOLESKY;
+  solver_options.linear_solver_type = theia::opt::SPARSE_NORMAL_CHOLESKY;
   solver_options.minimizer_progress_to_stdout = false;
 
-  ceres::Solver::Summary summary;
-  ceres::Solve(solver_options, &problem, &summary);
+  theia::opt::Solver::Summary summary;
+  theia::opt::Solve(solver_options, &problem, &summary);
   VLOG(2) << summary.FullReport();
   if (!summary.IsSolutionUsable()) {
     return false;

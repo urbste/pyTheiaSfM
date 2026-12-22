@@ -3,9 +3,9 @@
 
 #include "theia/sfm/rig/rig_capture.h"
 
-#include <ceres/rotation.h>
 #include <glog/logging.h>
 
+#include "theia/math/rotation_utils.h"
 #include "theia/util/map_util.h"
 
 namespace theia {
@@ -21,8 +21,8 @@ void RigCapture::SetPosition(const Eigen::Vector3d& position) {
 
 void RigCapture::SetOrientationFromRotationMatrix(
     const Eigen::Matrix3d& rotation) {
-  ceres::RotationMatrixToAngleAxis(
-      ceres::ColumnMajorAdapter3x3(rotation.data()), orientation_.data());
+  theia::RotationMatrixToAngleAxis(
+      theia::ColumnMajorAdapter3x3(rotation.data()), orientation_.data());
 }
 
 void RigCapture::SetOrientationFromAngleAxis(
@@ -32,9 +32,9 @@ void RigCapture::SetOrientationFromAngleAxis(
 
 Eigen::Matrix3d RigCapture::GetOrientationAsRotationMatrix() const {
   Eigen::Matrix3d rotation;
-  ceres::AngleAxisToRotationMatrix(
+  theia::AngleAxisToRotationMatrix(
       orientation_.data(),
-      ceres::ColumnMajorAdapter3x3(rotation.data()));
+      theia::ColumnMajorAdapter3x3(rotation.data()));
   return rotation;
 }
 

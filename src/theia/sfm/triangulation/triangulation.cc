@@ -124,7 +124,7 @@ bool Triangulate(const Matrix3x4d& pose1,
       pose1, pose2, corrected_point1, corrected_point2, triangulated_point);
 }
 
-// Triangulates a 3D point by determining the closest point between the two
+// Triangulates a 3D point by determining the closest point between the
 // rays. This method is known to be suboptimal in terms of reprojection error
 // but it is extremely fast.
 bool TriangulateMidpoint(const std::vector<Vector3d>& ray_origin,
@@ -134,26 +134,27 @@ bool TriangulateMidpoint(const std::vector<Vector3d>& ray_origin,
   CHECK_GE(ray_origin.size(), 2);
   CHECK_EQ(ray_origin.size(), ray_direction.size());
 
-  Eigen::Matrix4d A;
-  A.setZero();
-  Eigen::Vector4d b;
-  b.setZero();
-  for (int i = 0; i < ray_origin.size(); i++) {
-    const Eigen::Vector4d ray_direction_homog(
-        ray_direction[i].x(), ray_direction[i].y(), ray_direction[i].z(), 0);
-    const Eigen::Matrix4d A_term =
-        Eigen::Matrix4d::Identity() -
-        ray_direction_homog * ray_direction_homog.transpose();
-    A += A_term;
-    b += A_term * ray_origin[i].homogeneous();
+  const size_t num_rays = ray_origin.size();
+  Eigen::Matrix3d A =
+      static_cast<double>(num_rays) * Eigen::Matrix3d::Identity();
+  Eigen::Vector3d b = Eigen::Vector3d::Zero();
+  for (size_t i = 0; i < num_rays; ++i) {
+    const Eigen::Vector3d& d = ray_direction[i];
+    const Eigen::Vector3d& o = ray_origin[i];
+    A.noalias() -= d * d.transpose();
+    b.noalias() += o - d.dot(o) * d;
   }
 
-  Eigen::LLT<Eigen::Matrix4d> linear_solver(A);
+  Eigen::LLT<Eigen::Matrix3d> linear_solver(A);
   if (linear_solver.info() != Eigen::Success) {
     return false;
   }
-  *triangulated_point = linear_solver.solve(b);
-  return linear_solver.info() == Eigen::Success;
+  const Eigen::Vector3d point = linear_solver.solve(b);
+  if (linear_solver.info() != Eigen::Success || !point.allFinite()) {
+    return false;
+  }
+  *triangulated_point = point.homogeneous();
+  return true;
 }
 
 // Triangulates 2 posed views
@@ -200,12 +201,12 @@ bool TriangulateNView(const std::vector<Matrix3x4d>& poses,
   CHECK_EQ(poses.size(), points.size());
 
   Matrix4d design_matrix = Matrix4d::Zero();
-  for (int i = 0; i < points.size(); i++) {
+  for (size_t i = 0; i < points.size(); ++i) {
     const Vector3d norm_point = points[i].homogeneous().normalized();
+    const Eigen::RowVector4d proj_dot = norm_point.transpose() * poses[i];
     const Eigen::Matrix<double, 3, 4> cost_term =
-        poses[i].matrix() -
-        norm_point * norm_point.transpose() * poses[i].matrix();
-    design_matrix = design_matrix + cost_term.transpose() * cost_term;
+        poses[i] - norm_point * proj_dot;
+    design_matrix.noalias() += cost_term.transpose() * cost_term;
   }
 
   Eigen::SelfAdjointEigenSolver<Matrix4d> eigen_solver(design_matrix);

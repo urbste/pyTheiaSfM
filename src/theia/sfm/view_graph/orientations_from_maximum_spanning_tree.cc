@@ -35,7 +35,6 @@
 #include "theia/sfm/view_graph/orientations_from_maximum_spanning_tree.h"
 
 #include <Eigen/Core>
-#include <ceres/rotation.h>
 
 #include <algorithm>
 #include <unordered_map>
@@ -44,6 +43,7 @@
 #include <vector>
 
 #include "theia/math/graph/minimum_spanning_tree.h"
+#include "theia/math/rotation_utils.h"
 #include "theia/sfm/twoview_info.h"
 #include "theia/sfm/types.h"
 #include "theia/sfm/view_graph/view_graph.h"
@@ -64,12 +64,12 @@ Eigen::Vector3d ComputeOrientation(const Eigen::Vector3d& source_orientation,
                                    const ViewId source_view_id,
                                    const ViewId neighbor_view_id) {
   Eigen::Matrix3d source_rotation_mat, relative_rotation;
-  ceres::AngleAxisToRotationMatrix(
+  theia::AngleAxisToRotationMatrix(
       source_orientation.data(),
-      ceres::ColumnMajorAdapter3x3(source_rotation_mat.data()));
-  ceres::AngleAxisToRotationMatrix(
+      theia::ColumnMajorAdapter3x3(source_rotation_mat.data()));
+  theia::AngleAxisToRotationMatrix(
       two_view_info.rotation_2.data(),
-      ceres::ColumnMajorAdapter3x3(relative_rotation.data()));
+      theia::ColumnMajorAdapter3x3(relative_rotation.data()));
 
   const Eigen::Matrix3d neighbor_orientation =
       (source_view_id < neighbor_view_id)
@@ -77,8 +77,8 @@ Eigen::Vector3d ComputeOrientation(const Eigen::Vector3d& source_orientation,
           : (relative_rotation.transpose() * source_rotation_mat).eval();
 
   Eigen::Vector3d orientation;
-  ceres::RotationMatrixToAngleAxis(
-      ceres::ColumnMajorAdapter3x3(neighbor_orientation.data()),
+  theia::RotationMatrixToAngleAxis(
+      theia::ColumnMajorAdapter3x3(neighbor_orientation.data()),
       orientation.data());
   return orientation;
 }

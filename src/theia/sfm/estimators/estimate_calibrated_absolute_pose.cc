@@ -158,8 +158,65 @@ class CalibratedAbsolutePoseEstimator
     return (reprojected_feature - correspondence.feature).squaredNorm();
   }
 
+  // Vectorized reprojection residuals for all correspondences at once. Packs
+  // 3D world points and 2D features in SoA layout lazily on first call and
+  // computes R * X + t (with t = -R * position) in a single tight pass with
+  // zero intermediate allocations.
+  std::vector<double> Residuals(
+      const std::vector<FeatureCorrespondence2D3D>& correspondences,
+      const CalibratedAbsolutePose& absolute_pose) const override {
+    const int n = static_cast<int>(correspondences.size());
+    if (cached_correspondences_ != &correspondences ||
+        cached_data_ != correspondences.data() ||
+        static_cast<int>(cached_wx_.size()) != n) {
+      cached_wx_.resize(n);
+      cached_wy_.resize(n);
+      cached_wz_.resize(n);
+      cached_fx_.resize(n);
+      cached_fy_.resize(n);
+      for (int i = 0; i < n; ++i) {
+        cached_wx_[i] = correspondences[i].world_point.x();
+        cached_wy_[i] = correspondences[i].world_point.y();
+        cached_wz_[i] = correspondences[i].world_point.z();
+        cached_fx_[i] = correspondences[i].feature.x();
+        cached_fy_[i] = correspondences[i].feature.y();
+      }
+      cached_correspondences_ = &correspondences;
+      cached_data_ = correspondences.data();
+    }
+
+    const Matrix3d& R = absolute_pose.rotation;
+    const Vector3d t = -R * absolute_pose.position;
+    const double r00 = R(0, 0), r01 = R(0, 1), r02 = R(0, 2), tx = t.x();
+    const double r10 = R(1, 0), r11 = R(1, 1), r12 = R(1, 2), ty = t.y();
+    const double r20 = R(2, 0), r21 = R(2, 1), r22 = R(2, 2), tz = t.z();
+
+    std::vector<double> residuals(n);
+    const double* wx = cached_wx_.data();
+    const double* wy = cached_wy_.data();
+    const double* wz = cached_wz_.data();
+    const double* fx = cached_fx_.data();
+    const double* fy = cached_fy_.data();
+    double* out = residuals.data();
+    for (int i = 0; i < n; ++i) {
+      const double x = wx[i];
+      const double y = wy[i];
+      const double z = wz[i];
+      const double inv_cz = 1.0 / (r20 * x + r21 * y + r22 * z + tz);
+      const double dx = (r00 * x + r01 * y + r02 * z + tx) * inv_cz - fx[i];
+      const double dy = (r10 * x + r11 * y + r12 * z + ty) * inv_cz - fy[i];
+      out[i] = dx * dx + dy * dy;
+    }
+    return residuals;
+  }
+
  private:
   PnPType pnp_type_;
+  mutable std::vector<double> cached_wx_, cached_wy_, cached_wz_, cached_fx_,
+      cached_fy_;
+  mutable const std::vector<FeatureCorrespondence2D3D>*
+      cached_correspondences_ = nullptr;
+  mutable const FeatureCorrespondence2D3D* cached_data_ = nullptr;
   DISALLOW_COPY_AND_ASSIGN(CalibratedAbsolutePoseEstimator);
 };
 

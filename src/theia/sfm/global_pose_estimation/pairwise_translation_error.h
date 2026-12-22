@@ -37,9 +37,11 @@
 
 #include <Eigen/Core>
 
-namespace ceres {
+namespace theia {
+namespace opt {
 class CostFunction;
-}  // namespace ceres
+}  // namespace opt
+}  // namespace theia
 
 namespace theia {
 
@@ -54,7 +56,7 @@ struct PairwiseTranslationError {
   template <typename T>
   bool operator()(const T* position1, const T* position2, T* residuals) const;
 
-  static ceres::CostFunction* Create(
+  static theia::opt::CostFunction* Create(
       const Eigen::Vector3d& translation_direction, const double weight, const double scale_estimate);
 
   const Eigen::Vector3d translation_direction_;

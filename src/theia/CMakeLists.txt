@@ -42,6 +42,7 @@ set(THEIA_SRC
   io/imported_reconstruction.cc
   io/populate_image_sizes.cc
   io/read_1dsfm.cc
+  io/read_bal_file.cc
   io/read_bundler_files.cc
   io/read_calibration.cc
   io/read_colmap_files.cc
@@ -81,9 +82,15 @@ set(THEIA_SRC
   math/riemannian_staircase.cc
   math/matrix/matrix_square_root.cc
   mvs/view_selection_mvsnet.cc
+  opt/covariance.cc
+  opt/solver.cc
   sfm/bundle_adjustment/bundle_adjust_two_views.cc
   sfm/bundle_adjustment/bundle_adjuster.cc
   sfm/bundle_adjustment/bundle_adjustment.cc
+  sfm/bundle_adjustment/fast_bal_solver.cc
+  sfm/bundle_adjustment/fast_bundle_adjuster.cc
+  sfm/bundle_adjustment/fast_bundle_adjuster_intrinsics.cc
+  sfm/bundle_adjustment/fast_rig_bundle_adjuster.cc
   sfm/bundle_adjustment/create_loss_function.cc
   sfm/bundle_adjustment/loss_functions.cc
   sfm/bundle_adjustment/optimize_relative_position_with_known_rotation.cc
@@ -268,10 +275,8 @@ set(PYTHEIA_SRC
 
 
 set(THEIA_LIBRARY_DEPENDENCIES
-  ${CERES_LIBRARIES}
   ${GFLAGS_LIBRARIES}
   ${GLOG_LIBRARIES}
-  #${SUITESPARSE_LIBRARIES}
   stlplus3
 )
 
@@ -317,7 +322,7 @@ target_include_directories(${CMAKE_PROJECT_NAME} PRIVATE
   $<BUILD_INTERFACE:${CMAKE_SOURCE_DIR}/libraries/cereal/include>
   $<BUILD_INTERFACE:${CMAKE_SOURCE_DIR}/libraries/stlplus3>
 )
-# PUBLIC: consumers of libTHEIA get Ceres/gflags/glog/stlplus3 transitively.
+# PUBLIC: consumers of libTHEIA get gflags/glog/stlplus3 transitively.
 target_link_libraries(${CMAKE_PROJECT_NAME} PUBLIC ${THEIA_LIBRARY_DEPENDENCIES})
 
 set_target_properties(${CMAKE_PROJECT_NAME} PROPERTIES
@@ -326,8 +331,6 @@ set_target_properties(${CMAKE_PROJECT_NAME} PROPERTIES
   )
 
 target_compile_definitions(${CMAKE_PROJECT_NAME} PRIVATE
-  THEIA_CERES_HAS_CUDA_DENSE=${THEIA_CERES_HAS_CUDA_DENSE_VALUE}
-  THEIA_CERES_HAS_CUDA_SPARSE=${THEIA_CERES_HAS_CUDA_SPARSE_VALUE}
   THEIA_WITH_CUDA_SOLVERS=${THEIA_WITH_CUDA_SOLVERS_VALUE})
 
 install(TARGETS ${CMAKE_PROJECT_NAME}

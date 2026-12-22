@@ -36,9 +36,15 @@
 #include "theia/sfm/bundle_adjustment/analytic_reprojection_error.h"
 
 #include <Eigen/Core>
-#include <ceres/ceres.h>
-#include <ceres/sphere_manifold.h>
+#include <numeric>
 #include <vector>
+
+#include "theia/opt/cost_function.h"
+#include "theia/opt/loss_function.h"
+#include "theia/opt/manifold.h"
+#include "theia/opt/problem.h"
+#include "theia/opt/solver.h"
+#include "theia/opt/solver_types.h"
 
 #include "theia/matching/feature_correspondence.h"
 #include "theia/sfm/bundle_adjustment/angular_epipolar_error.h"
@@ -60,17 +66,17 @@ namespace theia {
 namespace {
 
 void SetSolverOptions(const BundleAdjustmentOptions& options,
-                      ceres::Solver::Options* solver_options) {
+                      theia::opt::Solver::Options* solver_options) {
   CHECK_NOTNULL(solver_options);
-  solver_options->linear_solver_type = ceres::DENSE_SCHUR;
-  solver_options->visibility_clustering_type = ceres::CANONICAL_VIEWS;
-  solver_options->logging_type = ceres::SILENT;
+  solver_options->linear_solver_type = theia::opt::DENSE_SCHUR;
+  solver_options->visibility_clustering_type = theia::opt::CANONICAL_VIEWS;
+  solver_options->logging_type = theia::opt::SILENT;
   solver_options->num_threads = options.num_threads;
   solver_options->max_num_iterations = options.max_num_iterations;
   // Solver options takes ownership of the ordering so that we can order the BA
   // problem by points and cameras.
   solver_options->linear_solver_ordering.reset(
-      new ceres::ParameterBlockOrdering);
+      new theia::opt::ParameterBlockOrdering);
 }
 
 // The only intrinsic parameter we want to optimize is the focal length, so we
@@ -78,7 +84,7 @@ void SetSolverOptions(const BundleAdjustmentOptions& options,
 void AddCameraParametersToProblem(const bool constant_extrinsic_parameters,
                                   const bool constant_intrinsic_parameters,
                                   Camera* camera,
-                                  ceres::Problem* problem) {
+                                  theia::opt::Problem* problem) {
   double* camera_extrinsics = camera->mutable_extrinsics();
   double* camera_intrinsics = camera->mutable_intrinsics();
   const int num_intrinsics = camera->CameraIntrinsics()->NumParameters();
@@ -99,8 +105,8 @@ void AddCameraParametersToProblem(const bool constant_extrinsic_parameters,
     std::vector<int> constant_intrinsics(num_intrinsics - 1);
     std::iota(constant_intrinsics.begin(), constant_intrinsics.end(), 1);
 
-    ceres::SubsetManifold* subset_parameterization =
-        new ceres::SubsetManifold(num_intrinsics, constant_intrinsics);
+    theia::opt::SubsetManifold* subset_parameterization =
+        new theia::opt::SubsetManifold(num_intrinsics, constant_intrinsics);
     problem->AddParameterBlock(
         camera_intrinsics, num_intrinsics, subset_parameterization);
   }
@@ -127,13 +133,13 @@ BundleAdjustmentSummary BundleAdjustTwoViews(
   Timer timer;
 
   // Set problem options.
-  ceres::Problem::Options problem_options;
-  ceres::Problem problem(problem_options);
+  theia::opt::Problem::Options problem_options;
+  theia::opt::Problem problem(problem_options);
 
   // Set solver options.
-  ceres::Solver::Options solver_options;
+  theia::opt::Solver::Options solver_options;
   SetSolverOptions(options.ba_options, &solver_options);
-  ceres::ParameterBlockOrdering* parameter_ordering =
+  theia::opt::ParameterBlockOrdering* parameter_ordering =
       solver_options.linear_solver_ordering.get();
 
   // Add the two cameras as parameter blocks.
@@ -150,7 +156,7 @@ BundleAdjustmentSummary BundleAdjustTwoViews(
   const bool analytic = options.ba_options.analytic_jacobians;
   auto MakeCost = [analytic](const CameraIntrinsicsModelType& type,
                              const Feature& feature) {
-    ceres::CostFunction* cf =
+    theia::opt::CostFunction* cf =
         analytic ? CreateAnalyticReprojectionErrorCostFunction(type, feature)
                  : nullptr;
     return cf != nullptr ? cf : CreateReprojectionErrorCostFunction(type, feature);
@@ -180,8 +186,8 @@ BundleAdjustmentSummary BundleAdjustTwoViews(
   summary.setup_time_in_seconds = timer.ElapsedTimeInSeconds();
 
   // Solve the problem.
-  ceres::Solver::Summary solver_summary;
-  ceres::Solve(solver_options, &problem, &solver_summary);
+  theia::opt::Solver::Summary solver_summary;
+  theia::opt::Solve(solver_options, &problem, &solver_summary);
   LOG_IF(INFO, options.ba_options.verbose) << solver_summary.FullReport();
 
   // Set the BundleAdjustmentSummary.
@@ -191,7 +197,7 @@ BundleAdjustmentSummary BundleAdjustTwoViews(
 
   // This only indicates whether the optimization was successfully run and makes
   // no guarantees on the quality or convergence.
-  summary.success = solver_summary.termination_type != ceres::FAILURE;
+  summary.success = solver_summary.termination_type != theia::opt::FAILURE;
 
   return summary;
 }
@@ -208,26 +214,27 @@ BundleAdjustmentSummary BundleAdjustTwoViewsAngular(
   Timer timer;
 
   // Set problem options.
-  ceres::Problem::Options problem_options;
-  problem_options.loss_function_ownership = ceres::DO_NOT_TAKE_OWNERSHIP;
-  ceres::Problem problem(problem_options);
+  theia::opt::Problem::Options problem_options;
+  problem_options.loss_function_ownership = theia::opt::DO_NOT_TAKE_OWNERSHIP;
+  theia::opt::Problem problem(problem_options);
 
   // Set solver options.
-  ceres::Solver::Options solver_options;  
+  theia::opt::Solver::Options solver_options;
   SetSolverOptions(options, &solver_options);
-  // Allow Ceres to determine the ordering.
+  // Allow the solver to determine the ordering.
   solver_options.linear_solver_ordering.reset();
 
   // Add the relative rotation as a parameter block.
   const int kParameterBlockSize = 3;
   problem.AddParameterBlock(info->rotation_2.data(), kParameterBlockSize);
   // Add the position as a parameter block, ensuring that the norm is 1.
-  ceres::Manifold* position_parameterization = new ceres::SphereManifold<3>();
+  theia::opt::Manifold* position_parameterization =
+      new theia::opt::SphereManifold<3>();
   problem.AddParameterBlock(
       info->position_2.data(), kParameterBlockSize, position_parameterization);
 
   // Add all the epipolar constraints from feature matches.
-  std::unique_ptr<ceres::LossFunction> loss = 
+  std::unique_ptr<theia::opt::LossFunction> loss =
       CreateLossFunction(options.loss_function_type, options.robust_loss_width);
   for (const FeatureCorrespondence& match : correspondences) {
     problem.AddResidualBlock(AngularEpipolarError::Create(
@@ -240,8 +247,8 @@ BundleAdjustmentSummary BundleAdjustTwoViewsAngular(
   summary.setup_time_in_seconds = timer.ElapsedTimeInSeconds();
 
   // Solve the problem.
-  ceres::Solver::Summary solver_summary;
-  ceres::Solve(solver_options, &problem, &solver_summary);
+  theia::opt::Solver::Summary solver_summary;
+  theia::opt::Solve(solver_options, &problem, &solver_summary);
   LOG_IF(INFO, options.verbose) << solver_summary.FullReport();
 
   // Set the BundleAdjustmentSummary.
@@ -251,7 +258,7 @@ BundleAdjustmentSummary BundleAdjustTwoViewsAngular(
 
   // This only indicates whether the optimization was successfully run and makes
   // no guarantees on the quality or convergence.
-  summary.success = solver_summary.termination_type != ceres::FAILURE;
+  summary.success = solver_summary.termination_type != theia::opt::FAILURE;
   return summary;
 }
 
@@ -267,19 +274,19 @@ BundleAdjustmentSummary OptimizeFundamentalMatrix(
   Timer timer;
 
   // Set problem options.
-  ceres::Problem::Options problem_options;
+  theia::opt::Problem::Options problem_options;
 
-  ceres::Problem problem(problem_options);
+  theia::opt::Problem problem(problem_options);
 
   // Set solver options.
-  ceres::Solver::Options solver_options;
+  theia::opt::Solver::Options solver_options;
   SetSolverOptions(options, &solver_options);
-  // Allow Ceres to determine the ordering.
+  // Allow the solver to determine the ordering.
   solver_options.linear_solver_ordering.reset();
 
-  // Add the fundamental matrix as a parameter block (Ceres 2.2 Manifold API).
-  ceres::Manifold* fundamental_manifold =
-      new ceres::AutoDiffManifold<FundamentalMatrixParametrization, 9, 7>;
+  // Add the fundamental matrix as a parameter block.
+  theia::opt::Manifold* fundamental_manifold =
+      new theia::opt::AutoDiffManifold<FundamentalMatrixParametrization, 9, 7>;
   problem.AddParameterBlock(fundamental_matrix->data(), 9, fundamental_manifold);
 
   // Add all the epipolar constraints from feature matches.
@@ -293,8 +300,8 @@ BundleAdjustmentSummary OptimizeFundamentalMatrix(
   summary.setup_time_in_seconds = timer.ElapsedTimeInSeconds();
 
   // Solve the problem.
-  ceres::Solver::Summary solver_summary;
-  ceres::Solve(solver_options, &problem, &solver_summary);
+  theia::opt::Solver::Summary solver_summary;
+  theia::opt::Solve(solver_options, &problem, &solver_summary);
   LOG_IF(INFO, options.verbose) << solver_summary.FullReport();
 
   // Set the BundleAdjustmentSummary.
@@ -304,7 +311,7 @@ BundleAdjustmentSummary OptimizeFundamentalMatrix(
 
   // This only indicates whether the optimization was successfully run and makes
   // no guarantees on the quality or convergence.
-  summary.success = solver_summary.termination_type != ceres::FAILURE;
+  summary.success = solver_summary.termination_type != theia::opt::FAILURE;
   return summary;
 }
 
@@ -320,17 +327,17 @@ BundleAdjustmentSummary OptimizeHomography(
   Timer timer;
 
   // Set problem options.
-  ceres::Problem::Options problem_options;
-  problem_options.loss_function_ownership = ceres::DO_NOT_TAKE_OWNERSHIP;
-  ceres::Problem problem(problem_options);
+  theia::opt::Problem::Options problem_options;
+  problem_options.loss_function_ownership = theia::opt::DO_NOT_TAKE_OWNERSHIP;
+  theia::opt::Problem problem(problem_options);
 
   // Set solver options.
-  ceres::Solver::Options solver_options;
+  theia::opt::Solver::Options solver_options;
   SetSolverOptions(options, &solver_options);
-  // Allow Ceres to determine the ordering.
+  // Allow the solver to determine the ordering.
   solver_options.linear_solver_ordering.reset();
 
-  std::unique_ptr<ceres::LossFunction> loss = 
+  std::unique_ptr<theia::opt::LossFunction> loss =
       CreateLossFunction(options.loss_function_type, options.robust_loss_width);
   for (const FeatureCorrespondence& match : correspondences) {
     auto* homography_symmetric_geometric_cost_function =
@@ -338,9 +345,10 @@ BundleAdjustmentSummary OptimizeHomography(
           match.feature1.point_, match.feature2.point_);
 
     problem.AddResidualBlock(
-        new ceres::AutoDiffCostFunction<HomographySymmetricGeometricCostFunctor,
-                                        4,  // num_residuals
-                                        9>(
+        new theia::opt::AutoDiffCostFunction<
+            HomographySymmetricGeometricCostFunctor,
+            4,  // num_residuals
+            9>(
             homography_symmetric_geometric_cost_function),
         loss.get(),
         homography->data());
@@ -350,8 +358,8 @@ BundleAdjustmentSummary OptimizeHomography(
   summary.setup_time_in_seconds = timer.ElapsedTimeInSeconds();
 
   // Solve the problem.
-  ceres::Solver::Summary solver_summary;
-  ceres::Solve(solver_options, &problem, &solver_summary);
+  theia::opt::Solver::Summary solver_summary;
+  theia::opt::Solve(solver_options, &problem, &solver_summary);
   LOG_IF(INFO, options.verbose) << solver_summary.FullReport();
 
   // Set the BundleAdjustmentSummary.
@@ -361,7 +369,7 @@ BundleAdjustmentSummary OptimizeHomography(
 
   // This only indicates whether the optimization was successfully run and makes
   // no guarantees on the quality or convergence.
-  summary.success = solver_summary.termination_type != ceres::FAILURE;
+  summary.success = solver_summary.termination_type != theia::opt::FAILURE;
   (*homography) /= (*homography)(2, 2);
   return summary;
 

@@ -118,22 +118,6 @@ else (EIGEN_FOUND)
 endif (EIGEN_FOUND)
 list(APPEND THEIA_INCLUDE_DIRS ${EIGEN_INCLUDE_DIRS})
 
-# Ceres.
-# Append the locations of ceres when Theia was built to the search path hints.
-list(APPEND CERES_INCLUDE_DIR_HINTS @CERES_INCLUDE_DIR@)
-get_filename_component(THEIA_BUILD_CERES_LIBRARY_DIR @CERES_LIBRARIES@ PATH)
-list(APPEND CERES_LIBRARY_DIR_HINTS ${THEIA_BUILD_CERES_LIBRARY_DIR})
-# Search quietly s/t we control the timing of the error message if not found.
-find_package(Ceres QUIET)
-if (CERES_FOUND)
-  message(STATUS "Found required Theia dependency: "
-    "Ceres in ${CERES_INCLUDE_DIRS}")
-else (CERES_FOUND)
-  theia_report_not_found("Missing required Theia "
-    "dependency: Ceres, please set CERES_INCLUDE_DIR.")
-endif (CERES_FOUND)
-list(APPEND THEIA_INCLUDE_DIRS ${CERES_INCLUDE_DIRS})
-
 # Glog.
 # Append the locations of glog when Theia was built to the search path hints.
 list(APPEND GLOG_INCLUDE_DIR_HINTS @GLOG_INCLUDE_DIR@)

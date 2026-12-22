@@ -38,6 +38,7 @@
 
 #include "spectra/include/SymEigsSolver.h"
 #include "theia/math/rotation.h"
+#include "theia/util/parallel_for.h"
 
 namespace theia {
 namespace math {
@@ -117,7 +118,8 @@ bool RiemannianStaircase::KKTVerification(double* min_eigenvalue,
   const Eigen::MatrixXd& Y = sdp_solver_->GetYStar();
   const auto& riemannian_options = sdp_options_.riemannian_staircase_options;
 
-  SMinusLambdaProdFunctor<double> lm_op(sdp_solver_);
+  SMinusLambdaProdFunctor<double> lm_op(
+      sdp_solver_, 0.0, sdp_options_.num_threads);
 
   Spectra::SymEigsSolver<SMinusLambdaProdFunctor<double>>
       largest_magnitude_eigensolver(
@@ -159,7 +161,8 @@ bool RiemannianStaircase::KKTVerification(double* min_eigenvalue,
   // eigenvector v_min; furthermore, the condition number sigma of S - Lambda
   // -2*lambda_max is then upper-bounded by 2 :-).
 
-  SMinusLambdaProdFunctor<double> min_shifted_op(sdp_solver_, -2 * lambda_lm);
+  SMinusLambdaProdFunctor<double> min_shifted_op(
+      sdp_solver_, -2 * lambda_lm, sdp_options_.num_threads);
 
   Spectra::SymEigsSolver<SMinusLambdaProdFunctor<double>> min_eigensolver(
       min_shifted_op,
@@ -310,11 +313,10 @@ bool RiemannianStaircase::EscapeSaddle(const double lambda_min,
 
 void RiemannianStaircase::RoundSolution() {
   // Finally, project each dxd rotation block to SO(d).
-#pragma omp parallel for num_threads(sdp_options_.num_threads)
-  for (size_t i = 0; i < n_; ++i) {
+  theia::ParallelFor(sdp_options_.num_threads, n_, [&](const size_t i) {
     R_.block(0, i * dim_, dim_, dim_) =
         ProjectToSOd(R_.block(0, i * dim_, dim_, dim_));
-  }
+  });
 }
 
 Eigen::MatrixXd RiemannianStaircase::GetSolution() const { return R_; }

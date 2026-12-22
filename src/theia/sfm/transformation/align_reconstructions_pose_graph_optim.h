@@ -35,17 +35,18 @@
 #ifndef THEIA_SFM_TRANSFORMATION_ALIGN_RECONSTRUCTIONS_POSE_GRAPH_OPTIM_H_
 #define THEIA_SFM_TRANSFORMATION_ALIGN_RECONSTRUCTIONS_POSE_GRAPH_OPTIM_H_
 
-#include <ceres/autodiff_cost_function.h>
-#include <ceres/ceres.h>
 #include <glog/logging.h>
 #include <Eigen/Core>
 #include <algorithm>
 #include <Sophus/sophus/sim3.hpp>
 
+#include "theia/opt/cost_function.h"
+#include "theia/opt/manifold.h"
+
 namespace theia {
 
 
-class CERES_EXPORT Sim3Manifold : public ceres::Manifold {
+class Sim3Manifold : public theia::opt::Manifold {
  public:
   ~Sim3Manifold() override {}
   int AmbientSize() const override { return 7; }
@@ -90,12 +91,12 @@ struct SelfEdgesErrorTerm {
 
   EIGEN_MAKE_ALIGNED_OPERATOR_NEW
 
-  static ceres::CostFunction* Create(
+  static theia::opt::CostFunction* Create(
       const Sophus::Sim3d& Sji,
       const Eigen::Matrix<double, 7, 7>& sqrt_information) {
     static const int kParameterSize = 7;
     static const int kNumResiduals = 7;
-    return new ceres::
+    return new theia::opt::
         AutoDiffCostFunction<SelfEdgesErrorTerm, kNumResiduals, kParameterSize, kParameterSize>(
             new SelfEdgesErrorTerm(Sji, sqrt_information));
   }
@@ -128,12 +129,12 @@ struct CrossEdgesErrorTerm {
 
   EIGEN_MAKE_ALIGNED_OPERATOR_NEW
 
-  static ceres::CostFunction* Create(
+  static theia::opt::CostFunction* Create(
       const Sophus::Sim3d& S_ref,
       const Eigen::Matrix<double, 7, 7>& sqrt_information) {
     static const int kParameterSize = 7;
     static const int kNumResiduals = 7;
-    return new ceres::
+    return new theia::opt::
         AutoDiffCostFunction<CrossEdgesErrorTerm, kNumResiduals, kParameterSize>(
             new CrossEdgesErrorTerm(S_ref, sqrt_information));
   }

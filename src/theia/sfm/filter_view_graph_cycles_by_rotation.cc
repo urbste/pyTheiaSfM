@@ -35,12 +35,12 @@
 #include "theia/sfm/filter_view_graph_cycles_by_rotation.h"
 
 #include <Eigen/Core>
-#include <ceres/rotation.h>
 #include <glog/logging.h>
 #include <unordered_map>
 #include <vector>
 
 #include "theia/math/graph/triplet_extractor.h"
+#include "theia/math/rotation_utils.h"
 #include "theia/math/util.h"
 #include "theia/sfm/twoview_info.h"
 #include "theia/sfm/types.h"
@@ -56,22 +56,22 @@ double ComputeLoopRotationError(const TwoViewInfo& info_one_two,
                                 const TwoViewInfo& info_two_three) {
   // Get relative rotation matrices.
   Eigen::Matrix3d rotation1_2, rotation1_3, rotation2_3;
-  ceres::AngleAxisToRotationMatrix(
+  theia::AngleAxisToRotationMatrix(
       info_one_two.rotation_2.data(),
-      ceres::ColumnMajorAdapter3x3(rotation1_2.data()));
-  ceres::AngleAxisToRotationMatrix(
+      theia::ColumnMajorAdapter3x3(rotation1_2.data()));
+  theia::AngleAxisToRotationMatrix(
       info_one_three.rotation_2.data(),
-      ceres::ColumnMajorAdapter3x3(rotation1_3.data()));
-  ceres::AngleAxisToRotationMatrix(
+      theia::ColumnMajorAdapter3x3(rotation1_3.data()));
+  theia::AngleAxisToRotationMatrix(
       info_two_three.rotation_2.data(),
-      ceres::ColumnMajorAdapter3x3(rotation2_3.data()));
+      theia::ColumnMajorAdapter3x3(rotation2_3.data()));
 
   // Compute loop rotation.
   const Eigen::Matrix3d loop_rotation =
       rotation2_3 * rotation1_2 * rotation1_3.transpose();
   Eigen::Vector3d loop_rotation_angle_axis;
-  ceres::RotationMatrixToAngleAxis(
-      ceres::ColumnMajorAdapter3x3(loop_rotation.data()),
+  theia::RotationMatrixToAngleAxis(
+      theia::ColumnMajorAdapter3x3(loop_rotation.data()),
       loop_rotation_angle_axis.data());
 
   // Return the angle of the loop rotation which is the error of the

@@ -38,7 +38,6 @@
 #include <Eigen/SparseCore>
 #include <Eigen/SparseLU>
 #include <algorithm>
-#include <ceres/rotation.h>
 #include <glog/logging.h>
 #include <memory>
 #include <unordered_map>
@@ -49,6 +48,7 @@
 
 #include "theia/math/graph/triplet_extractor.h"
 #include "theia/math/matrix/spectra_linear_operator.h"
+#include "theia/math/rotation_utils.h"
 #include "theia/sfm/find_common_tracks_in_views.h"
 #include "theia/sfm/global_pose_estimation/compute_triplet_baseline_ratios.h"
 #include "theia/sfm/reconstruction.h"
@@ -146,7 +146,7 @@ bool VectorsAreSameDirection(const Vector3d& position1,
   const Vector3d global_relative_position =
       (position2 - position1).normalized();
   Vector3d rotated_relative_position;
-  ceres::AngleAxisRotatePoint(rotation1.data(),
+  theia::AngleAxisRotatePoint(rotation1.data(),
                               global_relative_position.data(),
                               rotated_relative_position.data());
   return rotated_relative_position.dot(relative_position12) > 0;

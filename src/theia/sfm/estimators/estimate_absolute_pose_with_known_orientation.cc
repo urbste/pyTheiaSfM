@@ -36,9 +36,9 @@
 
 #include <Eigen/Core>
 #include <Eigen/Geometry>
-#include <ceres/rotation.h>
 #include <vector>
 
+#include "theia/math/rotation_utils.h"
 #include "theia/sfm/create_and_initialize_ransac_variant.h"
 #include "theia/sfm/estimators/feature_correspondence_2d_3d.h"
 #include "theia/sfm/pose/position_from_two_rays.h"
@@ -56,9 +56,9 @@ void RotateCorrespondences(
     const Eigen::Vector3d& camera_orientation,
     std::vector<FeatureCorrespondence2D3D>* rotated_correspondences) {
   Eigen::Matrix3d camera_to_world_rotation;
-  ceres::AngleAxisToRotationMatrix(
+  theia::AngleAxisToRotationMatrix(
       camera_orientation.data(),
-      ceres::ColumnMajorAdapter3x3(camera_to_world_rotation.data()));
+      theia::ColumnMajorAdapter3x3(camera_to_world_rotation.data()));
   camera_to_world_rotation.transposeInPlace();
 
   rotated_correspondences->resize(normalized_correspondences.size());

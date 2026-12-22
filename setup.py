@@ -43,6 +43,7 @@ def configure_c_extension():
         '-DPYTHON_BUILD=ON',
         '-DCMAKE_BUILD_TYPE=Release',
         '-DPYTHON_EXECUTABLE=' + sys.executable,
+        '-DPython_EXECUTABLE=' + sys.executable,
 	    '-DPYTHON_LIBRARY=' + python_lib_location,
 	    '-DPYTHON_INCLUDE_DIR=' +  python_include_dir,
         '-DBUILD_WITH_MARCH_NATIVE={}'.format("ON" if build_march_native else "OFF"),
@@ -65,6 +66,8 @@ def build_c_extension():
 
 
 def create_package():
+    for old_so in glob('src/pytheia/pytheia*.so'):
+        os.remove(old_so)
     files = glob('cmake_build/lib/pytheia*')
     subprocess.run(['cp'] + files + ['src/pytheia'])
 

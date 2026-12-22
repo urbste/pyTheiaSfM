@@ -35,8 +35,7 @@
 #include <Eigen/Dense>
 #include <Eigen/Geometry>
 #include <algorithm>
-#include <ceres/ceres.h>
-#include <ceres/rotation.h>
+#include "theia/math/rotation_utils.h"
 #include <string>
 #include <unordered_map>
 #include <utility>
@@ -71,8 +70,8 @@ Vector3d RelativeRotationFromTwoRotations(const Vector3d& rotation1,
           .toRotationMatrix();
 
   Eigen::Matrix3d rotation_matrix1, rotation_matrix2;
-  ceres::AngleAxisToRotationMatrix(rotation1.data(), rotation_matrix1.data());
-  ceres::AngleAxisToRotationMatrix(rotation2.data(), rotation_matrix2.data());
+  theia::AngleAxisToRotationMatrix(rotation1.data(), rotation_matrix1.data());
+  theia::AngleAxisToRotationMatrix(rotation2.data(), rotation_matrix2.data());
 
   const Eigen::AngleAxisd relative_rotation(noisy_rotation * rotation_matrix2 *
                                             rotation_matrix1.transpose());
@@ -86,7 +85,7 @@ Vector3d RelativeTranslationFromTwoPositions(const Vector3d& position1,
   const Eigen::AngleAxisd noisy_translation(DegToRad(noise),
                                             rng.RandVector3d().normalized());
   Eigen::Matrix3d rotation_matrix1;
-  ceres::AngleAxisToRotationMatrix(rotation1.data(), rotation_matrix1.data());
+  theia::AngleAxisToRotationMatrix(rotation1.data(), rotation_matrix1.data());
   const Vector3d relative_translation =
       rotation_matrix1 * (position2 - position1).normalized();
   return noisy_translation * relative_translation;
@@ -261,7 +260,7 @@ TEST_F(EstimatePositionsLeastUnsquaredDeviationTest,
     const Vector3d& p1 = FindOrDie(positions_, v1);
     const Vector3d& p2 = FindOrDie(positions_, v2);
     Eigen::Matrix3d R1;
-    ceres::AngleAxisToRotationMatrix(FindOrDie(orientations_, v1).data(),
+    theia::AngleAxisToRotationMatrix(FindOrDie(orientations_, v1).data(),
                                      R1.data());
     const Vector3d baseline_cam1 = R1 * (p2 - p1);
     const double baseline_norm = baseline_cam1.norm();
@@ -327,7 +326,7 @@ TEST_F(EstimatePositionsLeastUnsquaredDeviationTest,
     const Vector3d& p1 = FindOrDie(positions_, v1);
     const Vector3d& p2 = FindOrDie(positions_, v2);
     Eigen::Matrix3d R1;
-    ceres::AngleAxisToRotationMatrix(FindOrDie(orientations_, v1).data(),
+    theia::AngleAxisToRotationMatrix(FindOrDie(orientations_, v1).data(),
                                      R1.data());
     const Vector3d baseline_cam1 = R1 * (p2 - p1);
     const double baseline_norm = baseline_cam1.norm();

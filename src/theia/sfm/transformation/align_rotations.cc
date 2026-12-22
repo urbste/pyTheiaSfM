@@ -35,10 +35,13 @@
 #include "theia/sfm/transformation/align_rotations.h"
 
 #include <Eigen/Core>
-#include <ceres/ceres.h>
-#include <ceres/rotation.h>
 #include <glog/logging.h>
 #include <vector>
+
+#include "theia/math/rotation_utils.h"
+#include "theia/opt/cost_function.h"
+#include "theia/opt/problem.h"
+#include "theia/opt/solver.h"
 
 namespace theia {
 
@@ -53,9 +56,9 @@ struct RotationAlignmentError {
       : gt_rotation_(gt_rotation) {
     // Convert the unaligned rotation to rotation matrix.
     Eigen::Matrix3d unaligned_rotation_mat;
-    ceres::AngleAxisToRotationMatrix(
+    theia::AngleAxisToRotationMatrix(
         unaligned_rotation.data(),
-        ceres::ColumnMajorAdapter3x3(unaligned_rotation_mat_.data()));
+        theia::ColumnMajorAdapter3x3(unaligned_rotation_mat_.data()));
   }
 
   // Compute the alignment error of the two rotations after applying the
@@ -64,8 +67,8 @@ struct RotationAlignmentError {
   bool operator()(const T* rotation, T* residuals) const {
     // Convert the rotation transformation to a matrix.
     Eigen::Matrix<T, 3, 3> rotation_mat;
-    ceres::AngleAxisToRotationMatrix(
-        rotation, ceres::ColumnMajorAdapter3x3(rotation_mat.data()));
+    theia::AngleAxisToRotationMatrix(
+        rotation, theia::ColumnMajorAdapter3x3(rotation_mat.data()));
 
     // Apply the rotation transformation.
     const Eigen::Matrix<T, 3, 3> aligned_rotation_mat =
@@ -73,8 +76,8 @@ struct RotationAlignmentError {
 
     // Convert back to angle axis.
     Eigen::Matrix<T, 3, 1> aligned_rotation;
-    ceres::RotationMatrixToAngleAxis(
-        ceres::ColumnMajorAdapter3x3(aligned_rotation_mat.data()),
+    theia::RotationMatrixToAngleAxis(
+        theia::ColumnMajorAdapter3x3(aligned_rotation_mat.data()),
         aligned_rotation.data());
 
     // Compute the error of the aligned rotation to the gt_rotation.
@@ -85,10 +88,10 @@ struct RotationAlignmentError {
     return true;
   }
 
-  static ceres::CostFunction* Create(
+  static theia::opt::CostFunction* Create(
       const Eigen::Vector3d& gt_rotation,
       const Eigen::Vector3d& unaligned_rotation) {
-    return new ceres::AutoDiffCostFunction<RotationAlignmentError, 3, 3>(
+    return new theia::opt::AutoDiffCostFunction<RotationAlignmentError, 3, 3>(
         new RotationAlignmentError(gt_rotation, unaligned_rotation));
   }
 
@@ -100,24 +103,24 @@ struct RotationAlignmentError {
 void ApplyRotationTransformation(const Eigen::Vector3d& rotation_alignment,
                                  std::vector<Eigen::Vector3d>* rotation) {
   Eigen::Matrix3d rotation_alignment_mat;
-  ceres::AngleAxisToRotationMatrix(
+  theia::AngleAxisToRotationMatrix(
       rotation_alignment.data(),
-      ceres::ColumnMajorAdapter3x3(rotation_alignment_mat.data()));
+      theia::ColumnMajorAdapter3x3(rotation_alignment_mat.data()));
 
   for (int i = 0; i < rotation->size(); i++) {
     // Convert the current rotation to a rotation matrix.
     Eigen::Matrix3d rotation_mat;
-    ceres::AngleAxisToRotationMatrix(
+    theia::AngleAxisToRotationMatrix(
         rotation->at(i).data(),
-        ceres::ColumnMajorAdapter3x3(rotation_mat.data()));
+        theia::ColumnMajorAdapter3x3(rotation_mat.data()));
 
     // Apply the rotation transformation.
     const Eigen::Matrix3d aligned_rotation =
         rotation_mat * rotation_alignment_mat;
 
     // Convert back to angle axis.
-    ceres::RotationMatrixToAngleAxis(
-        ceres::ColumnMajorAdapter3x3(aligned_rotation.data()),
+    theia::RotationMatrixToAngleAxis(
+        theia::ColumnMajorAdapter3x3(aligned_rotation.data()),
         rotation->at(i).data());
   }
 }
@@ -136,7 +139,7 @@ void AlignRotations(const std::vector<Eigen::Vector3d>& gt_rotation,
   Eigen::Vector3d rotation_alignment = Eigen::Vector3d::Zero();
 
   // Set up the nonlinear system and adds all residuals.
-  ceres::Problem problem;
+  theia::opt::Problem problem;
   for (int i = 0; i < gt_rotation.size(); i++) {
     problem.AddResidualBlock(
         RotationAlignmentError::Create(gt_rotation[i], rotation->at(i)),
@@ -144,11 +147,11 @@ void AlignRotations(const std::vector<Eigen::Vector3d>& gt_rotation,
         rotation_alignment.data());
   }
 
-  ceres::Solver::Options options;
-  options.linear_solver_type = ceres::DENSE_QR;
+  theia::opt::Solver::Options options;
+  options.linear_solver_type = theia::opt::DENSE_QR;
   options.function_tolerance = 0.0;
-  ceres::Solver::Summary summary;
-  ceres::Solve(options, &problem, &summary);
+  theia::opt::Solver::Summary summary;
+  theia::opt::Solve(options, &problem, &summary);
   VLOG(2) << summary.FullReport();
 
   // Apply the solved rotation transformation to the rotations.

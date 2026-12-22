@@ -35,7 +35,6 @@
 #include "theia/io/read_1dsfm.h"
 
 #include <Eigen/Core>
-#include <ceres/rotation.h>
 #include <gflags/gflags.h>
 #include <glog/logging.h>
 
@@ -47,6 +46,7 @@
 #include <utility>
 #include <vector>
 
+#include "theia/math/rotation_utils.h"
 #include "theia/sfm/find_common_tracks_in_views.h"
 #include "theia/sfm/reconstruction.h"
 #include "theia/sfm/track.h"
@@ -327,7 +327,7 @@ bool Input1DSFM::ReadEGs() {
     rotation = bundler_to_theia * rotation.transpose() * bundler_to_theia;
 
     // Convert to angle axis.
-    ceres::RotationMatrixToAngleAxis(rotation.data(), info.rotation_2.data());
+    theia::RotationMatrixToAngleAxis(rotation.data(), info.rotation_2.data());
 
     // Assign the position.
     ifs >> info.position_2[0];

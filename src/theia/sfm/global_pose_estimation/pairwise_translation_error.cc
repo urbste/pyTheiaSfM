@@ -34,10 +34,88 @@
 
 #include "theia/sfm/global_pose_estimation/pairwise_translation_error.h"
 
-#include <ceres/ceres.h>
 #include <glog/logging.h>
 
+#include "theia/opt/cost_function.h"
+
 namespace theia {
+
+namespace {
+
+class AnalyticPairwiseTranslationError
+    : public theia::opt::SizedCostFunction<3, 3, 3> {
+ public:
+  AnalyticPairwiseTranslationError(const Eigen::Vector3d& translation_direction,
+                                   const double weight,
+                                   const double scale_estimate)
+      : translation_direction_(translation_direction),
+        weight_(weight),
+        scale_estimate_(scale_estimate) {
+    CHECK_GT(weight_, 0);
+  }
+  ~AnalyticPairwiseTranslationError() override = default;
+
+  bool Evaluate(double const* const* parameters,
+                double* residuals,
+                double** jacobians) const override {
+    const Eigen::Map<const Eigen::Vector3d> p1(parameters[0]);
+    const Eigen::Map<const Eigen::Vector3d> p2(parameters[1]);
+    const Eigen::Vector3d t = p2 - p1;
+
+    Eigen::Map<Eigen::Vector3d> res(residuals);
+    if (scale_estimate_ > 0.0) {
+      res = weight_ * (t - scale_estimate_ * translation_direction_);
+      if (jacobians != nullptr) {
+        if (jacobians[0] != nullptr) {
+          Eigen::Map<Eigen::Matrix<double, 3, 3, Eigen::RowMajor>> J0(
+              jacobians[0]);
+          J0 = -weight_ * Eigen::Matrix3d::Identity();
+        }
+        if (jacobians[1] != nullptr) {
+          Eigen::Map<Eigen::Matrix<double, 3, 3, Eigen::RowMajor>> J1(
+              jacobians[1]);
+          J1 = weight_ * Eigen::Matrix3d::Identity();
+        }
+      }
+      return true;
+    }
+
+    const double raw_norm = t.norm();
+    const bool tiny = (raw_norm < 1e-12);
+    const double norm = tiny ? 1.0 : raw_norm;
+    res = weight_ * (t / norm - translation_direction_);
+
+    if (jacobians != nullptr &&
+        (jacobians[0] != nullptr || jacobians[1] != nullptr)) {
+      Eigen::Matrix3d J_t;
+      if (tiny) {
+        J_t = weight_ * Eigen::Matrix3d::Identity();
+      } else {
+        const Eigen::Vector3d t_hat = t / raw_norm;
+        J_t = (weight_ / raw_norm) *
+              (Eigen::Matrix3d::Identity() - t_hat * t_hat.transpose());
+      }
+      if (jacobians[0] != nullptr) {
+        Eigen::Map<Eigen::Matrix<double, 3, 3, Eigen::RowMajor>> J0(
+            jacobians[0]);
+        J0 = -J_t;
+      }
+      if (jacobians[1] != nullptr) {
+        Eigen::Map<Eigen::Matrix<double, 3, 3, Eigen::RowMajor>> J1(
+            jacobians[1]);
+        J1 = J_t;
+      }
+    }
+    return true;
+  }
+
+ private:
+  const Eigen::Vector3d translation_direction_;
+  const double weight_;
+  const double scale_estimate_;
+};
+
+}  // namespace
 
 PairwiseTranslationError::PairwiseTranslationError(
     const Eigen::Vector3d& translation_direction, const double weight, const double scale_estimate)
@@ -45,10 +123,10 @@ PairwiseTranslationError::PairwiseTranslationError(
   CHECK_GT(weight_, 0);
 }
 
-ceres::CostFunction* PairwiseTranslationError::Create(
+theia::opt::CostFunction* PairwiseTranslationError::Create(
     const Eigen::Vector3d& translation_direction, const double weight, const double scale_estimate) {
-  return (new ceres::AutoDiffCostFunction<PairwiseTranslationError, 3, 3, 3>(
-      new PairwiseTranslationError(translation_direction, weight, scale_estimate)));
+  return new AnalyticPairwiseTranslationError(
+      translation_direction, weight, scale_estimate);
 }
 
 }  // namespace theia

@@ -15,6 +15,8 @@ std::tuple<bool, Reconstruction> PopulateImageSizesAndPrincipalPointsWrapper(
     const std::string& image_directory);
 std::tuple<bool, Reconstruction, ViewGraph> Read1DSFMWrapper(
     const std::string& dataset_directory);
+std::tuple<bool, Reconstruction> ReadBALFileWrapper(
+    const std::string& bal_file);
 std::tuple<bool, Reconstruction> ReadBundlerFilesWrapper(
     const std::string& lists_file, const std::string& bundle_file);
 std::tuple<bool, Reconstruction> ReadStrechaDatasetWrapper(

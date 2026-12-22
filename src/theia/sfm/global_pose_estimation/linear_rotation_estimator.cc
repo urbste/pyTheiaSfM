@@ -37,13 +37,13 @@
 #include <Eigen/Core>
 #include <Eigen/SparseCore>
 #include <Eigen/SparseQR>
-#include <ceres/rotation.h>
 #include <unordered_map>
 #include <vector>
 
 #include "spectra/include/SymEigsShiftSolver.h"
 
 #include "theia/math/matrix/spectra_linear_operator.h"
+#include "theia/math/rotation_utils.h"
 #include "theia/sfm/pose/util.h"
 #include "theia/sfm/twoview_info.h"
 #include "theia/sfm/types.h"
@@ -129,9 +129,9 @@ void LinearRotationEstimator::AddRelativeRotationConstraint(
   // Add the 3x3 matrix B^t * C. This corresponds either to -R_ij or -R_ij^t
   // depending on the order of the view indices.
   Eigen::Matrix3d relative_rotation_matrix;
-  ceres::AngleAxisToRotationMatrix(
+  theia::AngleAxisToRotationMatrix(
       relative_rotation.data(),
-      ceres::ColumnMajorAdapter3x3(relative_rotation_matrix.data()));
+      theia::ColumnMajorAdapter3x3(relative_rotation_matrix.data()));
 
   // We seek to insert B^t * C into the linear system as noted above. If the
   // view1 index comes before the view2 index, then B = -R_ij and C =
@@ -195,8 +195,8 @@ bool LinearRotationEstimator::EstimateRotations(
 
     // Convert to angle axis.
     Eigen::Vector3d rotation_aa;
-    ceres::RotationMatrixToAngleAxis(
-        ceres::ColumnMajorAdapter3x3(rotation.data()), rotation_aa.data());
+    theia::RotationMatrixToAngleAxis(
+        theia::ColumnMajorAdapter3x3(rotation.data()), rotation_aa.data());
     global_orientations->emplace(view_id_map.first, rotation_aa);
   }
 

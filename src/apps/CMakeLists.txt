@@ -27,11 +27,7 @@ target_include_directories(theia_apps_common PRIVATE
   ${CMAKE_SOURCE_DIR}/libraries/stlplus3
   ${GFLAGS_INCLUDE_DIRS}
   ${GLOG_INCLUDE_DIRS}
-  ${CERES_INCLUDE_DIRS}
   )
-target_compile_definitions(theia_apps_common PRIVATE
-  THEIA_CERES_HAS_CUDA_DENSE=${THEIA_CERES_HAS_CUDA_DENSE_VALUE}
-  THEIA_CERES_HAS_CUDA_SPARSE=${THEIA_CERES_HAS_CUDA_SPARSE_VALUE})
 target_link_libraries(theia_apps_common PUBLIC
   ${CMAKE_PROJECT_NAME}
   ${GFLAGS_LIBRARIES}

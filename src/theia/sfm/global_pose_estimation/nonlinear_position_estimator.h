@@ -36,13 +36,13 @@
 #define THEIA_SFM_GLOBAL_POSE_ESTIMATION_NONLINEAR_POSITION_ESTIMATOR_H_
 
 #include <Eigen/Core>
-#include <ceres/problem.h>
-#include <ceres/solver.h>
 #include <memory>
 #include <unordered_map>
 #include <unordered_set>
 #include <vector>
 
+#include "theia/opt/problem.h"
+#include "theia/opt/solver.h"
 #include "theia/sfm/global_pose_estimation/position_estimator.h"
 #include "theia/sfm/types.h"
 #include "theia/util/util.h"
@@ -178,8 +178,8 @@ class NonlinearPositionEstimator : public PositionEstimator {
 
   std::shared_ptr<RandomNumberGenerator> rng_;
   std::unordered_map<TrackId, Eigen::Vector3d> triangulated_points_;
-  std::unique_ptr<ceres::Problem> problem_;
-  ceres::Solver::Options solver_options_;
+  std::unique_ptr<theia::opt::Problem> problem_;
+  theia::opt::Solver::Options solver_options_;
 
   friend class EstimatePositionsNonlinearTest;
 

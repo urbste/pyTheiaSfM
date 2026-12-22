@@ -37,9 +37,9 @@
 #include <Eigen/Core>
 #include <Eigen/Geometry>
 #include <algorithm>
-#include <ceres/rotation.h>
 #include <glog/logging.h>
 
+#include "theia/math/rotation_utils.h"
 #include "theia/sfm/camera/camera_intrinsics_model.h"
 #include "theia/sfm/camera/pinhole_camera_model.h"
 #include "theia/sfm/camera/projection_matrix_utils.h"
@@ -206,7 +206,7 @@ void Camera::GetCalibrationMatrix(Matrix3d* kmatrix) const {
 double Camera::ProjectPoint(const Vector4d& point, Vector2d* pixel) const {
   Eigen::Vector3d adjusted_point = point.head<3>() - point[3] * GetPosition();
   Eigen::Vector3d rotated_point;
-  ceres::AngleAxisRotatePoint(
+  theia::AngleAxisRotatePoint(
           extrinsics() + ORIENTATION, adjusted_point.data(), rotated_point.data());
   if (pixel == nullptr) {
     return rotated_point[2] / point[3];
@@ -243,8 +243,8 @@ Vector3d Camera::GetPosition() const {
 }
 
 void Camera::SetOrientationFromRotationMatrix(const Matrix3d& rotation) {
-  ceres::RotationMatrixToAngleAxis(
-      ceres::ColumnMajorAdapter3x3(rotation.data()),
+  theia::RotationMatrixToAngleAxis(
+      theia::ColumnMajorAdapter3x3(rotation.data()),
       mutable_extrinsics() + ORIENTATION);
 }
 
@@ -254,9 +254,9 @@ void Camera::SetOrientationFromAngleAxis(const Vector3d& angle_axis) {
 
 Matrix3d Camera::GetOrientationAsRotationMatrix() const {
   Matrix3d rotation;
-  ceres::AngleAxisToRotationMatrix(
+  theia::AngleAxisToRotationMatrix(
       extrinsics() + ORIENTATION,
-      ceres::ColumnMajorAdapter3x3(rotation.data()));
+      theia::ColumnMajorAdapter3x3(rotation.data()));
   return rotation;
 }
 

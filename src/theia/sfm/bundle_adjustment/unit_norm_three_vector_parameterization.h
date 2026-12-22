@@ -35,12 +35,14 @@
 #ifndef THEIA_SFM_BUNDLE_ADJUSTMENT_UNIT_NORM_THREE_VECTOR_PARAMETERIZATION_H_
 #define THEIA_SFM_BUNDLE_ADJUSTMENT_UNIT_NORM_THREE_VECTOR_PARAMETERIZATION_H_
 
-#include <ceres/ceres.h>
+#include <cmath>
+
+#include "theia/math/jet.h"
 
 namespace theia {
 
-// A parameterization for Ceres that keeps a 3-dimensional vector as a unit-norm
-// vector throughout optimization.
+// A parameterization that keeps a 3-dimensional vector as a unit-norm vector
+// throughout optimization.
 struct UnitNormThreeVectorParameterization {
   template <typename T>
   bool Plus(const T* x, const T* delta, T* x_plus_delta) const {

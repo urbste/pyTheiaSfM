@@ -3,7 +3,6 @@
 #include "theia/sfm/rig/capture_view_graph.h"
 
 #include <algorithm>
-#include <ceres/rotation.h>
 #include <Eigen/Core>
 #include <glog/logging.h>
 #include <map>
@@ -11,6 +10,7 @@
 #include <utility>
 #include <vector>
 
+#include "theia/math/rotation_utils.h"
 #include "theia/sfm/camera/camera.h"
 #include "theia/sfm/estimators/estimate_relative_rig_info.h"
 #include "theia/sfm/feature.h"
@@ -29,14 +29,14 @@ namespace {
 
 Eigen::Matrix3d AngleAxisToMatrix(const Eigen::Vector3d& aa) {
   Eigen::Matrix3d R;
-  ceres::AngleAxisToRotationMatrix(aa.data(),
-                                   ceres::ColumnMajorAdapter3x3(R.data()));
+  theia::AngleAxisToRotationMatrix(aa.data(),
+                                   theia::ColumnMajorAdapter3x3(R.data()));
   return R;
 }
 
 Eigen::Vector3d MatrixToAngleAxis(const Eigen::Matrix3d& R) {
   Eigen::Vector3d aa;
-  ceres::RotationMatrixToAngleAxis(ceres::ColumnMajorAdapter3x3(R.data()),
+  theia::RotationMatrixToAngleAxis(theia::ColumnMajorAdapter3x3(R.data()),
                                    aa.data());
   return aa;
 }

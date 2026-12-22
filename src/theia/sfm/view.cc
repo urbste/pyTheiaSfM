@@ -132,6 +132,16 @@ const Feature* View::GetFeature(const TrackId track_id) const {
 }
 
 const TrackId View::GetTrack(const Feature& feature) const {
+  if (features_to_tracks_dirty_) {
+    features_to_tracks_.clear();
+    if (!features_.empty()) {
+      features_to_tracks_.reserve(features_.size());
+      for (const auto& [track_id, feat] : features_) {
+        features_to_tracks_[feat] = track_id;
+      }
+    }
+    features_to_tracks_dirty_ = false;
+  }
   const TrackId* t_id = FindOrNull(features_to_tracks_, feature);
   if (t_id) {
     return *t_id;
@@ -141,36 +151,30 @@ const TrackId View::GetTrack(const Feature& feature) const {
 
 void View::AddFeature(const TrackId track_id, const Feature& feature) {
   features_[track_id] = feature;
-  features_to_tracks_[feature] = track_id;
+  if (!features_to_tracks_dirty_) {
+    features_to_tracks_.clear();
+    features_to_tracks_dirty_ = true;
+  }
 }
 
 void View::UpdateFeature(const TrackId track_id, const Feature& feature) {
-    // Check if the track_id exists in features_
-    const auto old_feature = FindOrNull(features_, track_id);
-    
-    // Only proceed if the old feature exists
-    if (old_feature) {
-        // If the old feature is different from the new feature, update the mappings
-        if (*old_feature != feature) {
-            // Remove the old feature from features_to_tracks_
-            features_to_tracks_.erase(*old_feature);
-            // Update the feature for the track_id
-            features_[track_id] = feature;
-            // Insert the new feature into features_to_tracks_
-            features_to_tracks_[feature] = track_id;
-        }
+  auto it = features_.find(track_id);
+  if (it != features_.end() && it->second != feature) {
+    it->second = feature;
+    if (!features_to_tracks_dirty_) {
+      features_to_tracks_.clear();
+      features_to_tracks_dirty_ = true;
     }
+  }
 }
 
 bool View::RemoveFeature(const TrackId track_id) {
-  const Feature* ptr = FindOrNull(features_, track_id);
-  if (ptr == nullptr) {
-    return false;
+  const bool removed = features_.erase(track_id) > 0;
+  if (removed && !features_to_tracks_dirty_) {
+    features_to_tracks_.clear();
+    features_to_tracks_dirty_ = true;
   }
-  const Feature feature_copy = *ptr;
-  const bool removed_feature = features_.erase(track_id) > 0;
-  const bool removed_reverse = features_to_tracks_.erase(feature_copy) > 0;
-  return removed_feature && removed_reverse;
+  return removed;
 }
 
 double View::GetTimestamp() const { return timestamp_; }

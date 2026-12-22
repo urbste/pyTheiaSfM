@@ -80,6 +80,10 @@ class View {
 
   std::vector<TrackId> TrackIds() const;
 
+  const std::unordered_map<TrackId, Feature>& Features() const {
+    return features_;
+  }
+
   const Feature* GetFeature(const TrackId track_id) const;
 
   const TrackId GetTrack(const Feature& feature) const;
@@ -134,10 +138,14 @@ class View {
          orientation_prior_,
          orientation_prior_sqrt_information_,
          has_orientation_prior_);
+      if constexpr (Archive::is_loading::value) {
+        std::unordered_map<Feature, TrackId>().swap(features_to_tracks_);
+        features_to_tracks_dirty_ = true;
+      }
       return;
     }
     // Version 1: features_to_tracks_ is not written. It is the inverse of
-    // features_ and is rebuilt on load.
+    // features_ and is rebuilt lazily on demand in GetTrack().
     ar(name_,
        timestamp_,
        is_estimated_,
@@ -154,10 +162,8 @@ class View {
        orientation_prior_sqrt_information_,
        has_orientation_prior_);
     if constexpr (Archive::is_loading::value) {
-      features_to_tracks_.clear();
-      for (const auto& [track_id, feature] : features_) {
-        features_to_tracks_[feature] = track_id;
-      }
+      std::unordered_map<Feature, TrackId>().swap(features_to_tracks_);
+      features_to_tracks_dirty_ = true;
     }
   }
 
@@ -167,7 +173,8 @@ class View {
   class Camera camera_;
   struct CameraIntrinsicsPrior camera_intrinsics_prior_;
   std::unordered_map<TrackId, Feature> features_;
-  std::unordered_map<Feature, TrackId> features_to_tracks_;
+  mutable std::unordered_map<Feature, TrackId> features_to_tracks_;
+  mutable bool features_to_tracks_dirty_{true};
 
   // A prior on an absolute position (e.g. GPS)
   Eigen::Vector3d position_prior_{Eigen::Vector3d::Zero()};

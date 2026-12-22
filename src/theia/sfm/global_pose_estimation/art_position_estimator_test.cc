@@ -2,7 +2,7 @@
 
 #include <Eigen/Core>
 #include <Eigen/Geometry>
-#include <ceres/rotation.h>
+#include "theia/math/rotation_utils.h"
 
 #include <algorithm>
 #include <cmath>
@@ -34,7 +34,7 @@ using Eigen::Vector4d;
 
 Matrix3d AngleAxisToMatrix(const Vector3d& angle_axis) {
   Matrix3d rotation;
-  ceres::AngleAxisToRotationMatrix(angle_axis.data(), rotation.data());
+  theia::AngleAxisToRotationMatrix(angle_axis.data(), rotation.data());
   return rotation;
 }
 

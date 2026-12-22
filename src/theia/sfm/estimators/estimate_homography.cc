@@ -113,7 +113,63 @@ class HomographyEstimator
         .squaredNorm();
   }
 
+  // Vectorized reprojection residuals for all correspondences at once. Packs
+  // point coordinates in SoA layout lazily on first call and reuses them
+  // across RANSAC iterations with zero intermediate allocations.
+  std::vector<double> Residuals(
+      const std::vector<FeatureCorrespondence>& correspondences,
+      const Eigen::Matrix3d& homography) const override {
+    const int n = static_cast<int>(correspondences.size());
+    if (cached_correspondences_ != &correspondences ||
+        cached_data_ != correspondences.data() ||
+        static_cast<int>(cached_x1x_.size()) != n) {
+      cached_x1x_.resize(n);
+      cached_x1y_.resize(n);
+      cached_x2x_.resize(n);
+      cached_x2y_.resize(n);
+      for (int i = 0; i < n; ++i) {
+        cached_x1x_[i] = correspondences[i].feature1.point_.x();
+        cached_x1y_[i] = correspondences[i].feature1.point_.y();
+        cached_x2x_[i] = correspondences[i].feature2.point_.x();
+        cached_x2y_[i] = correspondences[i].feature2.point_.y();
+      }
+      cached_correspondences_ = &correspondences;
+      cached_data_ = correspondences.data();
+    }
+
+    const double h00 = homography(0, 0);
+    const double h01 = homography(0, 1);
+    const double h02 = homography(0, 2);
+    const double h10 = homography(1, 0);
+    const double h11 = homography(1, 1);
+    const double h12 = homography(1, 2);
+    const double h20 = homography(2, 0);
+    const double h21 = homography(2, 1);
+    const double h22 = homography(2, 2);
+
+    std::vector<double> residuals(n);
+    const double* x1 = cached_x1x_.data();
+    const double* y1 = cached_x1y_.data();
+    const double* x2 = cached_x2x_.data();
+    const double* y2 = cached_x2y_.data();
+    double* out = residuals.data();
+    for (int i = 0; i < n; ++i) {
+      const double px = x1[i];
+      const double py = y1[i];
+      const double inv_w = 1.0 / (h20 * px + h21 * py + h22);
+      const double dx = (h00 * px + h01 * py + h02) * inv_w - x2[i];
+      const double dy = (h10 * px + h11 * py + h12) * inv_w - y2[i];
+      out[i] = dx * dx + dy * dy;
+    }
+    return residuals;
+  }
+
  private:
+  mutable std::vector<double> cached_x1x_, cached_x1y_, cached_x2x_,
+      cached_x2y_;
+  mutable const std::vector<FeatureCorrespondence>* cached_correspondences_ =
+      nullptr;
+  mutable const FeatureCorrespondence* cached_data_ = nullptr;
   DISALLOW_COPY_AND_ASSIGN(HomographyEstimator);
 };
 

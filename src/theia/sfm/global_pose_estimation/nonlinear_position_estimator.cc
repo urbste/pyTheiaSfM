@@ -36,13 +36,16 @@
 
 #include <Eigen/Core>
 #include <algorithm>
-#include <ceres/ceres.h>
-#include <ceres/rotation.h>
 #include <unordered_map>
 #include <unordered_set>
 #include <utility>
 #include <vector>
 
+#include "theia/math/rotation_utils.h"
+#include "theia/opt/cost_function.h"
+#include "theia/opt/loss_function.h"
+#include "theia/opt/problem.h"
+#include "theia/opt/solver.h"
 #include "theia/sfm/global_pose_estimation/pairwise_translation_error.h"
 #include "theia/sfm/reconstruction.h"
 #include "theia/sfm/types.h"
@@ -59,9 +62,9 @@ using Eigen::Vector3d;
 Vector3d GetRotatedTranslation(const Vector3d& rotation_angle_axis,
                                const Vector3d& translation) {
   Matrix3d rotation;
-  ceres::AngleAxisToRotationMatrix(
+  theia::AngleAxisToRotationMatrix(
       rotation_angle_axis.data(),
-      ceres::ColumnMajorAdapter3x3(rotation.data()));
+      theia::ColumnMajorAdapter3x3(rotation.data()));
   return rotation.transpose() * translation;
 }
 
@@ -97,8 +100,9 @@ struct RigOffsetError {
     return true;
   }
 
-  static ceres::CostFunction* Create(const Vector3d& delta, double weight) {
-    return new ceres::AutoDiffCostFunction<RigOffsetError, 3, 3, 3>(
+  static theia::opt::CostFunction* Create(const Vector3d& delta,
+                                          double weight) {
+    return new theia::opt::AutoDiffCostFunction<RigOffsetError, 3, 3, 3>(
         new RigOffsetError(delta, weight));
   }
 
@@ -170,7 +174,7 @@ bool NonlinearPositionEstimator::EstimatePositions(
     return false;
   }
   triangulated_points_.clear();
-  problem_.reset(new ceres::Problem());
+  problem_.reset(new theia::opt::Problem());
   view_pairs_ = &view_pairs;
 
   // Iterative schur is only used if the problem is large enough, otherwise
@@ -209,7 +213,7 @@ bool NonlinearPositionEstimator::EstimatePositions(
   }
 
   // Set the solver options.
-  ceres::Solver::Summary summary;
+  theia::opt::Solver::Summary summary;
   solver_options_.num_threads = options_.num_threads;
   solver_options_.max_num_iterations = options_.max_num_iterations;
 
@@ -219,21 +223,21 @@ bool NonlinearPositionEstimator::EstimatePositions(
   // optimization.
   if (positions->size() > kMinNumCamerasForIterativeSolve) {
     if (options_.min_num_points_per_view > 0) {
-      solver_options_.linear_solver_type = ceres::ITERATIVE_SCHUR;
-      solver_options_.preconditioner_type = ceres::SCHUR_JACOBI;
+      solver_options_.linear_solver_type = theia::opt::ITERATIVE_SCHUR;
+      solver_options_.preconditioner_type = theia::opt::SCHUR_JACOBI;
     } else {
-      solver_options_.linear_solver_type = ceres::CGNR;
-      solver_options_.preconditioner_type = ceres::JACOBI;
+      solver_options_.linear_solver_type = theia::opt::CGNR;
+      solver_options_.preconditioner_type = theia::opt::JACOBI;
     }
   } else {
     if (options_.min_num_points_per_view > 0) {
-      solver_options_.linear_solver_type = ceres::SPARSE_SCHUR;
+      solver_options_.linear_solver_type = theia::opt::SPARSE_SCHUR;
     } else {
-      solver_options_.linear_solver_type = ceres::SPARSE_NORMAL_CHOLESKY;
+      solver_options_.linear_solver_type = theia::opt::SPARSE_NORMAL_CHOLESKY;
     }
   }
 
-  ceres::Solve(solver_options_, problem_.get(), &summary);
+  theia::opt::Solve(solver_options_, problem_.get(), &summary);
   LOG(INFO) << summary.FullReport();
   return summary.IsSolutionUsable();
 }
@@ -324,11 +328,11 @@ void NonlinearPositionEstimator::AddCameraToCameraConstraints(
     const Vector3d translation_direction = GetRotatedTranslation(
         FindOrDie(orientations, view_id1), view_pair.second.position_2);
 
-    ceres::CostFunction* cost_function =
+    theia::opt::CostFunction* cost_function =
         PairwiseTranslationError::Create(translation_direction, 1.0, view_pair.second.scale_estimate);
 
     problem_->AddResidualBlock(cost_function,
-                               new ceres::HuberLoss(options_.robust_loss_width),
+                               new theia::opt::HuberLoss(options_.robust_loss_width),
                                position1->data(),
                                position2->data());
   }
@@ -481,12 +485,12 @@ void NonlinearPositionEstimator::AddTrackToProblem(
 
     // Rotate the relative translation so that it is aligned to the global
     // orientation frame.
-    ceres::CostFunction* cost_function =
+    theia::opt::CostFunction* cost_function =
         PairwiseTranslationError::Create(feature_ray, point_to_camera_weight, -1.0);
 
     // Add the residual block
     problem_->AddResidualBlock(cost_function,
-                               new ceres::HuberLoss(options_.robust_loss_width),
+                               new theia::opt::HuberLoss(options_.robust_loss_width),
                                camera_position.data(),
                                point.data());
   }
@@ -500,8 +504,8 @@ void NonlinearPositionEstimator::AddCamerasAndPointsToParameterGroups(
 
   // Create a custom ordering for Schur-based problems.
   solver_options_.linear_solver_ordering.reset(
-      new ceres::ParameterBlockOrdering);
-  ceres::ParameterBlockOrdering* parameter_ordering =
+      new theia::opt::ParameterBlockOrdering);
+  theia::opt::ParameterBlockOrdering* parameter_ordering =
       solver_options_.linear_solver_ordering.get();
   // Add point parameters to group 0.
   for (auto& point : triangulated_points_) {

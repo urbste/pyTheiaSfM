@@ -34,17 +34,12 @@
 
 #include "theia/math/rotation.h"
 
-#include <ceres/autodiff_cost_function.h>
-#include <ceres/cost_function.h>
-#include <ceres/problem.h>
-#include <ceres/rotation.h>
-#include <ceres/solver.h>
-
 #include <Eigen/Core>
 #include <Eigen/Geometry>
 #include <glog/logging.h>
 #include <limits>
 
+#include "theia/math/rotation_utils.h"
 #include "theia/math/util.h"
 #include "theia/util/map_util.h"
 
@@ -56,12 +51,12 @@ namespace theia {
 Eigen::Vector3d MultiplyRotations(const Eigen::Vector3d& rotation1,
                                   const Eigen::Vector3d& rotation2) {
   Eigen::Matrix3d rotation1_mat, rotation2_mat;
-  ceres::AngleAxisToRotationMatrix(rotation1.data(), rotation1_mat.data());
-  ceres::AngleAxisToRotationMatrix(rotation2.data(), rotation2_mat.data());
+  theia::AngleAxisToRotationMatrix(rotation1.data(), rotation1_mat.data());
+  theia::AngleAxisToRotationMatrix(rotation2.data(), rotation2_mat.data());
 
   const Eigen::Matrix3d rotation = rotation1_mat * rotation2_mat;
   Eigen::Vector3d rotation_aa;
-  ceres::RotationMatrixToAngleAxis(rotation.data(), rotation_aa.data());
+  theia::RotationMatrixToAngleAxis(rotation.data(), rotation_aa.data());
   return rotation_aa;
 }
 
@@ -70,7 +65,7 @@ Eigen::Vector3d RelativeTranslationFromTwoPositions(
     const Eigen::Vector3d& position2,
     const Eigen::Vector3d& rotation1) {
   Eigen::Matrix3d rotation_matrix1;
-  ceres::AngleAxisToRotationMatrix(rotation1.data(), rotation_matrix1.data());
+  theia::AngleAxisToRotationMatrix(rotation1.data(), rotation_matrix1.data());
   const Eigen::Vector3d relative_translation =
       rotation_matrix1 * (position2 - position1).normalized();
   return relative_translation;
@@ -123,8 +118,8 @@ Eigen::MatrixXd ProjectToSOd(const Eigen::MatrixXd& M) {
 Eigen::Vector3d RelativeRotationFromTwoRotations(
     const Eigen::Vector3d& rotation1, const Eigen::Vector3d& rotation2) {
   Eigen::Matrix3d rotation_matrix1, rotation_matrix2;
-  ceres::AngleAxisToRotationMatrix(rotation1.data(), rotation_matrix1.data());
-  ceres::AngleAxisToRotationMatrix(rotation2.data(), rotation_matrix2.data());
+  theia::AngleAxisToRotationMatrix(rotation1.data(), rotation_matrix1.data());
+  theia::AngleAxisToRotationMatrix(rotation2.data(), rotation_matrix2.data());
 
   const Eigen::AngleAxisd relative_rotation(rotation_matrix2 *
                                             rotation_matrix1.transpose());
@@ -142,8 +137,8 @@ Eigen::Vector3d RelativeRotationFromTwoRotations(
           .toRotationMatrix();
 
   Eigen::Matrix3d rotation_matrix1, rotation_matrix2;
-  ceres::AngleAxisToRotationMatrix(rotation1.data(), rotation_matrix1.data());
-  ceres::AngleAxisToRotationMatrix(rotation2.data(), rotation_matrix2.data());
+  theia::AngleAxisToRotationMatrix(rotation1.data(), rotation_matrix1.data());
+  theia::AngleAxisToRotationMatrix(rotation2.data(), rotation_matrix2.data());
 
   const Eigen::AngleAxisd relative_rotation(noisy_rotation * rotation_matrix2 *
                                             rotation_matrix1.transpose());
@@ -155,16 +150,16 @@ Eigen::Vector3d ApplyRelativeRotation(
     const Eigen::Vector3d& relative_rotation) {
   Eigen::Vector3d rotation2;
   Eigen::Matrix3d rotation1_matrix, relative_rotation_matrix;
-  ceres::AngleAxisToRotationMatrix(
-      rotation1.data(), ceres::ColumnMajorAdapter3x3(rotation1_matrix.data()));
-  ceres::AngleAxisToRotationMatrix(
+  theia::AngleAxisToRotationMatrix(
+      rotation1.data(), theia::ColumnMajorAdapter3x3(rotation1_matrix.data()));
+  theia::AngleAxisToRotationMatrix(
       relative_rotation.data(),
-      ceres::ColumnMajorAdapter3x3(relative_rotation_matrix.data()));
+      theia::ColumnMajorAdapter3x3(relative_rotation_matrix.data()));
 
   const Eigen::Matrix3d rotation2_matrix =
       relative_rotation_matrix * rotation1_matrix;
-  ceres::RotationMatrixToAngleAxis(
-      ceres::ColumnMajorAdapter3x3(rotation2_matrix.data()), rotation2.data());
+  theia::RotationMatrixToAngleAxis(
+      theia::ColumnMajorAdapter3x3(rotation2_matrix.data()), rotation2.data());
   return rotation2;
 }
 

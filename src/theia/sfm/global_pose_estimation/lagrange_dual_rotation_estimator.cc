@@ -34,7 +34,6 @@
 
 #include "theia/sfm/global_pose_estimation/lagrange_dual_rotation_estimator.h"
 
-#include <ceres/rotation.h>
 #include <glog/logging.h>
 #include <omp.h>
 
@@ -52,6 +51,7 @@
 #include "theia/math/rank_restricted_sdp_solver.h"
 #include "theia/math/rbr_sdp_solver.h"
 #include "theia/math/riemannian_staircase.h"
+#include "theia/math/rotation_utils.h"
 #include "theia/sfm/global_pose_estimation/rotation_estimator_util.h"
 
 namespace theia {
@@ -192,7 +192,7 @@ void LagrangeDualRotationEstimator::RetrieveRotations(
     // CHECK_NEAR(R.determinant(), 1, 1e-8);
 
     Eigen::Vector3d angle_axis;
-    ceres::RotationMatrixToAngleAxis(R.data(), angle_axis.data());
+    theia::RotationMatrixToAngleAxis(R.data(), angle_axis.data());
     // LOG(INFO) << angle_axis.norm();
     (*global_rotations)[view_id] = angle_axis;
   }
@@ -209,7 +209,7 @@ void LagrangeDualRotationEstimator::FillinRelativeGraph(
     const int j = view_id_to_index_[it->first.second];
     // CHECK_LT(i, j);
     Eigen::Matrix3d R_ij;
-    ceres::AngleAxisToRotationMatrix(it->second.rotation_2.data(), R_ij.data());
+    theia::AngleAxisToRotationMatrix(it->second.rotation_2.data(), R_ij.data());
 
     // After fixing Eq.(9)
     // R.block(3 * i, 3 * j, 3, 3) = R_ij.transpose();

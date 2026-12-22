@@ -3,8 +3,8 @@
 
 #include <Eigen/Core>
 #include <Eigen/Geometry>
-#include <ceres/ceres.h>
-#include <ceres/rotation.h>
+#include "theia/math/rotation_utils.h"
+#include "theia/opt/cost_function.h"
 
 #include <algorithm>
 #include <chrono>
@@ -39,7 +39,7 @@ using Eigen::Vector4d;
 
 Matrix3d AngleAxisToMatrix(const Vector3d& angle_axis) {
   Matrix3d rotation;
-  ceres::AngleAxisToRotationMatrix(angle_axis.data(), rotation.data());
+  theia::AngleAxisToRotationMatrix(angle_axis.data(), rotation.data());
   return rotation;
 }
 
@@ -379,7 +379,7 @@ TEST(RotationOnlyRefinerTest, TripletCostGradientMatchesFiniteDifferences) {
   ASSERT_TRUE(rotation_only_internal::ComputeTheorem1Baselines(
       x_i, x_l, x_j, a[0], a[1], a[2], Vector3d(1.0, 2.0, 3.0).normalized(),
       &b_il, &b_ij));
-  std::unique_ptr<ceres::CostFunction> cost(
+  std::unique_ptr<theia::opt::CostFunction> cost(
       rotation_only_internal::CreateTripletCostFunctionForTest(x_i, x_l, x_j,
                                                                b_il));
   const int num_residuals = cost->num_residuals();

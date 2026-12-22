@@ -547,44 +547,51 @@ Fields BuildFields(ReconstructionEstimatorOptions* o) {
        {"XYZW_MANIFOLD", TrackParametrizationType::XYZW_MANIFOLD},
        {"INVERSE_DEPTH", TrackParametrizationType::INVERSE_DEPTH}});
 
-  // Ceres solver selection. Ceres enums are unscoped, so their members are
-  // referenced as ceres::NAME.
-  AddEnum<ceres::DenseLinearAlgebraLibraryType>(
+  // Native solver selection.
+  AddEnum<theia::opt::DenseLinearAlgebraLibraryType>(
       &f, "dense_linear_algebra_library_type", &o->dense_linear_algebra_library_type,
-      {{"EIGEN", ceres::EIGEN}, {"LAPACK", ceres::LAPACK}, {"CUDA", ceres::CUDA}});
-  AddEnum<ceres::SparseLinearAlgebraLibraryType>(
+      {{"EIGEN", theia::opt::EIGEN}, {"LAPACK", theia::opt::LAPACK}, {"CUDA", theia::opt::CUDA}});
+  AddEnum<theia::opt::SparseLinearAlgebraLibraryType>(
       &f, "sparse_linear_algebra_library_type", &o->sparse_linear_algebra_library_type,
-      {{"SUITE_SPARSE", ceres::SUITE_SPARSE},
-       {"EIGEN_SPARSE", ceres::EIGEN_SPARSE},
-       {"ACCELERATE_SPARSE", ceres::ACCELERATE_SPARSE},
-       {"CUDA_SPARSE", ceres::CUDA_SPARSE},
-       {"NO_SPARSE", ceres::NO_SPARSE}});
-  AddEnum<ceres::LinearSolverType>(
+      {{"SUITE_SPARSE", theia::opt::SUITE_SPARSE},
+       {"EIGEN_SPARSE", theia::opt::EIGEN_SPARSE},
+       {"ACCELERATE_SPARSE", theia::opt::ACCELERATE_SPARSE},
+       {"CUDA_SPARSE", theia::opt::CUDA_SPARSE},
+       {"NO_SPARSE", theia::opt::NO_SPARSE}});
+  AddEnum<theia::opt::LinearSolverType>(
       &f, "linear_solver_type", &o->linear_solver_type,
-      {{"DENSE_NORMAL_CHOLESKY", ceres::DENSE_NORMAL_CHOLESKY},
-       {"DENSE_QR", ceres::DENSE_QR},
-       {"SPARSE_NORMAL_CHOLESKY", ceres::SPARSE_NORMAL_CHOLESKY},
-       {"DENSE_SCHUR", ceres::DENSE_SCHUR},
-       {"SPARSE_SCHUR", ceres::SPARSE_SCHUR},
-       {"ITERATIVE_SCHUR", ceres::ITERATIVE_SCHUR},
-       {"CGNR", ceres::CGNR}});
-  AddEnum<ceres::PreconditionerType>(
+      {{"DENSE_NORMAL_CHOLESKY", theia::opt::DENSE_NORMAL_CHOLESKY},
+       {"DENSE_QR", theia::opt::DENSE_QR},
+       {"SPARSE_NORMAL_CHOLESKY", theia::opt::SPARSE_NORMAL_CHOLESKY},
+       {"DENSE_SCHUR", theia::opt::DENSE_SCHUR},
+       {"SPARSE_SCHUR", theia::opt::SPARSE_SCHUR},
+       {"ITERATIVE_SCHUR", theia::opt::ITERATIVE_SCHUR},
+       {"CGNR", theia::opt::CGNR}});
+  AddEnum<theia::opt::PreconditionerType>(
       &f, "preconditioner_type", &o->preconditioner_type,
-      {{"IDENTITY", ceres::IDENTITY},
-       {"JACOBI", ceres::JACOBI},
-       {"SCHUR_JACOBI", ceres::SCHUR_JACOBI},
-       {"SCHUR_POWER_SERIES_EXPANSION", ceres::SCHUR_POWER_SERIES_EXPANSION},
-       {"CLUSTER_JACOBI", ceres::CLUSTER_JACOBI},
-       {"CLUSTER_TRIDIAGONAL", ceres::CLUSTER_TRIDIAGONAL},
-       {"SUBSET", ceres::SUBSET}});
-  AddEnum<ceres::VisibilityClusteringType>(
+      {{"IDENTITY", theia::opt::IDENTITY},
+       {"JACOBI", theia::opt::JACOBI},
+       {"SCHUR_JACOBI", theia::opt::SCHUR_JACOBI},
+       {"SCHUR_POWER_SERIES_EXPANSION", theia::opt::SCHUR_POWER_SERIES_EXPANSION},
+       {"CLUSTER_JACOBI", theia::opt::CLUSTER_JACOBI},
+       {"CLUSTER_TRIDIAGONAL", theia::opt::CLUSTER_TRIDIAGONAL},
+       {"SUBSET", theia::opt::SUBSET}});
+  AddEnum<theia::opt::VisibilityClusteringType>(
       &f, "visibility_clustering_type", &o->visibility_clustering_type,
-      {{"CANONICAL_VIEWS", ceres::CANONICAL_VIEWS},
-       {"SINGLE_LINKAGE", ceres::SINGLE_LINKAGE}});
+      {{"CANONICAL_VIEWS", theia::opt::CANONICAL_VIEWS},
+       {"SINGLE_LINKAGE", theia::opt::SINGLE_LINKAGE}});
   AddInt(&f, "max_num_iterations", &o->max_num_iterations);
   AddInt(&f, "use_inner_iterations", &o->use_inner_iterations);  // int in the header
   AddBool(&f, "optimize_for_forward_facing_trajectory",
           &o->optimize_for_forward_facing_trajectory);
+  AddEnum<theia::BundleAdjustmentBackend>(
+      &f, "bundle_adjustment_backend", &o->bundle_adjustment_backend,
+      {{"GENERAL", theia::BundleAdjustmentBackend::GENERAL},
+       {"CERES", theia::BundleAdjustmentBackend::CERES},
+       {"FAST_NATIVE", theia::BundleAdjustmentBackend::FAST_NATIVE},
+       {"AUTO", theia::BundleAdjustmentBackend::AUTO}});
+  AddInt(&f, "fast_ba_max_avg_bandwidth", &o->fast_ba_max_avg_bandwidth);
+  AddBool(&f, "use_mixed_precision_solves", &o->use_mixed_precision_solves);
 
   // Track subsampling.
   AddBool(&f, "subsample_tracks_for_bundle_adjustment",

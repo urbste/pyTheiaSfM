@@ -37,10 +37,13 @@ target_include_directories(${PACKAGE_NAME} PRIVATE
   $<BUILD_INTERFACE:${CMAKE_SOURCE_DIR}/libraries/stlplus3>
 )
 
-target_link_libraries(${PACKAGE_NAME} PRIVATE ${CMAKE_PROJECT_NAME})
-target_compile_definitions(${PACKAGE_NAME} PRIVATE
-  THEIA_CERES_HAS_CUDA_DENSE=${THEIA_CERES_HAS_CUDA_DENSE_VALUE}
-  THEIA_CERES_HAS_CUDA_SPARSE=${THEIA_CERES_HAS_CUDA_SPARSE_VALUE})
+if (UNIX AND NOT APPLE)
+    # Link libgcc_s before libTHEIA (whose distro glog pulls in libunwind.so) so
+    # libgcc_s handles C++ exception unwinding across the Python/C++ boundary.
+    target_link_libraries(${PACKAGE_NAME} PRIVATE gcc_s ${CMAKE_PROJECT_NAME})
+else()
+    target_link_libraries(${PACKAGE_NAME} PRIVATE ${CMAKE_PROJECT_NAME})
+endif()
 if (WIN32)
     target_link_options(${PACKAGE_NAME} PUBLIC "/force:multiple")
 endif()

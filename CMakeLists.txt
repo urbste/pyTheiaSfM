@@ -173,75 +173,11 @@ else (GLOG_FOUND)
     "GLOG_LIBRARY")
 endif (GLOG_FOUND)
 
-# Ceres
-message("-- Check for Ceres")
-find_package(Ceres)
-if (CERES_FOUND)
-  message("-- Found Ceres: ${CERES_INCLUDE_DIRS}")
-else (CERES_FOUND)
-  message(FATAL_ERROR "Can't find Ceres. Please set CERES_INCLUDE_DIR & "
-    "CERES_LIBRARY")
-endif (CERES_FOUND)
-
-# Detect whether Ceres was built with CUDA (for dense linear algebra fallback in BA).
-# Ceres defines CERES_NO_CUDA when built without CUDA; we compile a small check.
-if (DEFINED THEIA_CERES_USE_CUDA)
-  set(THEIA_CERES_HAS_CUDA_DENSE ${THEIA_CERES_USE_CUDA})
-  message("-- Ceres CUDA for BA: ${THEIA_CERES_HAS_CUDA_DENSE} (user override)")
-else ()
-  try_compile(THEIA_CERES_HAS_CUDA_DENSE
-    "${CMAKE_BINARY_DIR}/CheckCeresCuda"
-    "${CMAKE_SOURCE_DIR}/cmake/CheckCeresCuda"
-    CheckCeresCuda
-    CMAKE_FLAGS "-DCERES_INCLUDE_DIRS:STRING=${CERES_INCLUDE_DIRS}"
-  )
-  if (THEIA_CERES_HAS_CUDA_DENSE)
-    message("-- Ceres was built with CUDA (dense linear algebra available)")
-  else ()
-    message("-- Ceres was built without CUDA; BA will fall back to EIGEN if CUDA is requested")
-  endif ()
-endif ()
-if (THEIA_CERES_HAS_CUDA_DENSE)
-  set(THEIA_CERES_HAS_CUDA_DENSE_VALUE 1)
-else ()
-  set(THEIA_CERES_HAS_CUDA_DENSE_VALUE 0)
-endif ()
-
-# Detect whether Ceres was built with CUDA sparse (cuDSS). Use Ceres' CERES_COMPILED_COMPONENTS
-# (set by find_package(Ceres) in Config mode): cuDSS is only present when Ceres was built with
-# cuDSS. The enum CUDA_SPARSE exists in headers even without cuDSS, so try_compile would
-# give false positives.
-if (DEFINED THEIA_CERES_USE_CUDA_SPARSE)
-  set(THEIA_CERES_HAS_CUDA_SPARSE ${THEIA_CERES_USE_CUDA_SPARSE})
-  message("-- Ceres CUDA sparse (cuDSS) for BA: ${THEIA_CERES_HAS_CUDA_SPARSE} (user override)")
-else ()
-  list(FIND CERES_COMPILED_COMPONENTS "cuDSS" CUDSS_COMPONENT_INDEX)
-  if (CUDSS_COMPONENT_INDEX GREATER_EQUAL 0)
-    set(THEIA_CERES_HAS_CUDA_SPARSE TRUE)
-    message("-- Ceres was built with CUDA sparse (cuDSS); BA can use CUDA_SPARSE")
-  else ()
-    set(THEIA_CERES_HAS_CUDA_SPARSE FALSE)
-    message("-- Ceres was built without CUDA sparse (cuDSS); CUDA_SPARSE not available")
-  endif ()
-endif ()
-if (THEIA_CERES_HAS_CUDA_SPARSE)
-  set(THEIA_CERES_HAS_CUDA_SPARSE_VALUE 1)
-else ()
-  set(THEIA_CERES_HAS_CUDA_SPARSE_VALUE 0)
-endif ()
-
-# NOTE: This fix came from Ceres solver with the following comment:
+# Native optimization backend (theia::opt + FastBundleAdjuster) requires only
+# Eigen, gflags, and glog (no Ceres Solver or SuiteSparse dependency).
 #
-# Eigen SparseQR generates various compiler warnings related to unused and
-# uninitialised local variables, which prevents Ceres compilation as we use
-# -Werror.  To avoid having to individually suppress these warnings around
-# the #include statments for Eigen headers across all GCC/Clang versions, we
-# tell CMake to treat Eigen headers as system headers.  This results in all
-# compiler warnings from them being suppressed.
-#
-# Note that this is *not* propagated to clients, ie CERES_INCLUDE_DIRS
-# used by clients after find_package(Ceres) does not identify Eigen as
-# as system headers.
+# Treat Eigen headers as system headers so compiler warnings inside Eigen
+# headers do not pollute build logs.
 
 # build Third party libraries included in distro.
 add_subdirectory(libraries)

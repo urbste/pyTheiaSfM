@@ -41,10 +41,10 @@
 #include <cereal/cereal.hpp>
 #include <cereal/types/base_class.hpp>
 #include <cereal/types/polymorphic.hpp>
-#include <ceres/jet.h>
 #include <stdint.h>
 #include <vector>
 
+#include "theia/math/jet.h"
 #include "theia/sfm/camera/camera_intrinsics_model.h"
 #include "theia/sfm/camera/distortion_inversion.h"
 #include "theia/sfm/camera_intrinsics_prior.h"
@@ -264,10 +264,10 @@ bool FisheyeCameraModel::DistortPoint(const T* intrinsic_parameters,
     return true;
   }
 
-  const T r_numerator = ceres::sqrt(r_sq);
+  const T r_numerator = theia::sqrt(r_sq);
   // Using atan2 should be more stable than dividing by the denominator for
   // small z-values (i.e. viewing angles approaching 180 deg FOV).
-  const T theta = ceres::atan2(r_numerator, ceres::abs(undistorted_point[2]));
+  const T theta = theia::atan2(r_numerator, theia::abs(undistorted_point[2]));
   const T theta_sq = theta * theta;
   const T theta_d =
       theta * (1.0 + radial_distortion1 * theta_sq +
