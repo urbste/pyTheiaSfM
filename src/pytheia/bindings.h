@@ -37,6 +37,8 @@
 // std or Eigen type gets converted in different ways (and violates the ODR).
 // So this is the only header which includes nanobind, and the binding files
 // include nothing else of it.
+#include <cstdlib>
+
 #include <nanobind/nanobind.h>
 #include <nanobind/ndarray.h>
 #include <nanobind/operators.h>
@@ -73,8 +75,12 @@ nb::enum_<E> MakeEnum(nb::handle scope, const char* name) {
                         nb::detail::make_caster<E>>,
       "Add the enum to enum_casters.h.");
   nb::enum_<E> type(scope, name, nb::is_arithmetic());
-  type.attr("__repr__") =
-      nb::module_::import_("enum").attr("Enum").attr("__repr__");
+  // nanobind's stubgen copies repr(value) into the stubs, where it needs
+  // nanobind's own "Type.NAME".
+  if (std::getenv("NB_STUBGEN") == nullptr) {
+    type.attr("__repr__") =
+        nb::module_::import_("enum").attr("Enum").attr("__repr__");
+  }
   return type;
 }
 

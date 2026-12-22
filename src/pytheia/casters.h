@@ -89,6 +89,11 @@ struct type_caster<pytheia::Bool> {
 // and zip objects.
 template <typename List, typename Entry>
 struct iterable_list_caster : list_caster<List, Entry> {
+  // For the stubs: nanobind's "Sequence[...]" would reject numpy arrays.
+  static constexpr auto Name =
+      io_name("collections.abc.Iterable", "list") + const_name("[") +
+      make_caster<Entry>::Name + const_name("]");
+
   bool from_python(handle src, uint32_t flags, cleanup_list* cleanup) noexcept {
     PyObject* o = src.ptr();
     object list;

@@ -77,6 +77,36 @@ if (WIN32)
     target_link_options(${PACKAGE_NAME} PUBLIC "/force:multiple")
 endif()
 
+# Type stubs. nanobind's stubgen imports the built extension, so this needs an
+# interpreter which can run it (switch off when cross compiling). The stubs end
+# up in lib/stubs/pytheia/pytheia/ and are copied next to the extension.
+option(PYTHEIA_GENERATE_STUBS "Generate the .pyi stubs of the extension" ON)
+if(PYTHEIA_GENERATE_STUBS)
+  # A stand-in for the package which holds nothing but the extension, so that
+  # it is imported under its real name without the Python sources around it.
+  set(_stage "${CMAKE_BINARY_DIR}/lib/stubs/stage")
+  file(GENERATE OUTPUT "${_stage}/pytheia/__init__.py" CONTENT "")
+  set(_stub_dir "${CMAKE_BINARY_DIR}/lib/stubs/pytheia")
+  set(_stubs
+      __init__.pyi io.pyi matching.pyi math/__init__.pyi math/Sophus.pyi
+      mvs.pyi sfm.pyi solvers.pyi)
+  list(TRANSFORM _stubs PREPEND "${_stub_dir}/pytheia/")
+
+  add_custom_command(TARGET ${PACKAGE_NAME} POST_BUILD
+    COMMAND ${CMAKE_COMMAND} -E copy $<TARGET_FILE:${PACKAGE_NAME}>
+            "${_stage}/pytheia/$<TARGET_FILE_NAME:${PACKAGE_NAME}>"
+    VERBATIM)
+
+  nanobind_add_stub(${PACKAGE_NAME}_stub
+    MODULE pytheia.pytheia
+    RECURSIVE
+    OUTPUT_PATH "${_stub_dir}"
+    OUTPUT ${_stubs}
+    PATTERN_FILE "${CMAKE_CURRENT_SOURCE_DIR}/stubs.pat"
+    PYTHON_PATH "${_stage}"
+    DEPENDS ${PACKAGE_NAME})
+endif()
+
 # Use `make pip-package` to create the pip package in the build directory
 # add_custom_target(pip-package
 #     COMMAND ${PYTHON_EXECUTABLE} setup.py bdist_wheel --dist-dir pip_package
