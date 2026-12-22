@@ -229,97 +229,97 @@ ReconstructionEstimatorSummary IncrementalReconstructionEstimator::Estimate(
   int num_refinements = 0;
   const int max_num_refinements = view_ids.size();
   while (true) {
-  failed_localization_attempts = -1;
-  views_to_localize.clear();
-  while (!unlocalized_views_.empty() &&
-         failed_localization_attempts != views_to_localize.size()) {
-    failed_localization_attempts = 0;
+    failed_localization_attempts = -1;
     views_to_localize.clear();
+    while (!unlocalized_views_.empty() &&
+           failed_localization_attempts != views_to_localize.size()) {
+      failed_localization_attempts = 0;
+      views_to_localize.clear();
 
-    // Step 4: Localize new views.
-    // Compute the 2D-3D point count to determine which views should be
-    // localized.
-    timer.Reset();
-    FindViewsToLocalize(&views_to_localize);
-    summary_.pose_estimation_time += timer.ElapsedTimeInSeconds();
-    std::cout << "Will try to localize " << views_to_localize.size()
-              << " views." << std::endl;
-    // Attempt to localize all candidate views and estimate new 3D
-    // points. Bundle Adjustment is run as either partial or full BA depending
-    // on the current state of the reconstruction.
-    for (int i = 0; i < views_to_localize.size(); i++) {
+      // Step 4: Localize new views.
+      // Compute the 2D-3D point count to determine which views should be
+      // localized.
       timer.Reset();
-      RansacSummary unused_ransac_summary;
-      if (!LocalizeViewToReconstruction(views_to_localize[i],
-                                        localization_options_,
-                                        reconstruction_,
-                                        &unused_ransac_summary)) {
-        ++failed_localization_attempts;
-        continue;
-      }
+      FindViewsToLocalize(&views_to_localize);
       summary_.pose_estimation_time += timer.ElapsedTimeInSeconds();
-
-      reconstructed_views_.push_back(views_to_localize[i]);
-      unlocalized_views_.erase(views_to_localize[i]);
-      unlocalized_view_pyramids_.erase(views_to_localize[i]);
-
-      // Remove any tracks that have very bad 3D point reprojections after the
-      // new view has been merged. This can happen when a new observation of a
-      // 3D point has a very high reprojection error in the newly localized
-      // view.
-      const View* new_view = reconstruction_->View(reconstructed_views_.back());
-      std::unordered_set<TrackId> tracks_in_new_view;
-      tracks_in_new_view.reserve(new_view->NumFeatures());
-      for (const auto& track_and_feature : new_view->Features()) {
-        tracks_in_new_view.insert(track_and_feature.first);
-      }
-      RemoveOutlierTracks(
-          tracks_in_new_view,
-          triangulation_options_.max_acceptable_reprojection_error_pixels);
-
-      // Step 5: Estimate new 3D points. and Step 6: Bundle adjustment.
-      bool ba_success = false;
-      if (UnoptimizedGrowthPercentage() <
-          options_.full_bundle_adjustment_growth_percent) {
-        // Step 5: Perform triangulation on the most recent view.
+      std::cout << "Will try to localize " << views_to_localize.size()
+                << " views." << std::endl;
+      // Attempt to localize all candidate views and estimate new 3D
+      // points. Bundle Adjustment is run as either partial or full BA depending
+      // on the current state of the reconstruction.
+      for (int i = 0; i < views_to_localize.size(); i++) {
         timer.Reset();
-        EstimateStructure(reconstructed_views_.back());
-        summary_.triangulation_time += timer.ElapsedTimeInSeconds();
-
-        // Step 6: Then perform partial Bundle Adjustment.
-        timer.Reset();
-        ba_success = PartialBundleAdjustment();
-        summary_.bundle_adjustment_time += timer.ElapsedTimeInSeconds();
-      } else {
-        // Step 5: Perform triangulation on all views.
-        timer.Reset();
-        TrackEstimator track_estimator(triangulation_options_, reconstruction_);
-        const TrackEstimator::Summary triangulation_summary =
-            track_estimator.EstimateAllTracks();
-        if (visibility_pyramids_initialized_) {
-          AddTracksToVisibilityPyramids(triangulation_summary.estimated_tracks);
+        RansacSummary unused_ransac_summary;
+        if (!LocalizeViewToReconstruction(views_to_localize[i],
+                                          localization_options_,
+                                          reconstruction_,
+                                          &unused_ransac_summary)) {
+          ++failed_localization_attempts;
+          continue;
         }
-        summary_.triangulation_time += timer.ElapsedTimeInSeconds();
+        summary_.pose_estimation_time += timer.ElapsedTimeInSeconds();
 
-        // Step 6: Full Bundle Adjustment.
-        timer.Reset();
-        ba_success = FullBundleAdjustment();
-        summary_.bundle_adjustment_time += timer.ElapsedTimeInSeconds();
+        reconstructed_views_.push_back(views_to_localize[i]);
+        unlocalized_views_.erase(views_to_localize[i]);
+        unlocalized_view_pyramids_.erase(views_to_localize[i]);
+
+        // Remove any tracks that have very bad 3D point reprojections after the
+        // new view has been merged. This can happen when a new observation of a
+        // 3D point has a very high reprojection error in the newly localized
+        // view.
+        const View* new_view = reconstruction_->View(reconstructed_views_.back());
+        std::unordered_set<TrackId> tracks_in_new_view;
+        tracks_in_new_view.reserve(new_view->NumFeatures());
+        for (const auto& track_and_feature : new_view->Features()) {
+          tracks_in_new_view.insert(track_and_feature.first);
+        }
+        RemoveOutlierTracks(
+            tracks_in_new_view,
+            triangulation_options_.max_acceptable_reprojection_error_pixels);
+
+        // Step 5: Estimate new 3D points. and Step 6: Bundle adjustment.
+        bool ba_success = false;
+        if (UnoptimizedGrowthPercentage() <
+            options_.full_bundle_adjustment_growth_percent) {
+          // Step 5: Perform triangulation on the most recent view.
+          timer.Reset();
+          EstimateStructure(reconstructed_views_.back());
+          summary_.triangulation_time += timer.ElapsedTimeInSeconds();
+
+          // Step 6: Then perform partial Bundle Adjustment.
+          timer.Reset();
+          ba_success = PartialBundleAdjustment();
+          summary_.bundle_adjustment_time += timer.ElapsedTimeInSeconds();
+        } else {
+          // Step 5: Perform triangulation on all views.
+          timer.Reset();
+          TrackEstimator track_estimator(triangulation_options_, reconstruction_);
+          const TrackEstimator::Summary triangulation_summary =
+              track_estimator.EstimateAllTracks();
+          if (visibility_pyramids_initialized_) {
+            AddTracksToVisibilityPyramids(triangulation_summary.estimated_tracks);
+          }
+          summary_.triangulation_time += timer.ElapsedTimeInSeconds();
+
+          // Step 6: Full Bundle Adjustment.
+          timer.Reset();
+          ba_success = FullBundleAdjustment();
+          summary_.bundle_adjustment_time += timer.ElapsedTimeInSeconds();
+        }
+
+        SetUnderconstrainedAsUnestimated();
+
+        if (!ba_success) {
+          LOG(WARNING) << "Bundle adjustment failed!";
+          summary_.success = false;
+          return summary_;
+        }
+
+        // Force exiting the loop so that the next best view scores are
+        // recomputed.
+        break;
       }
-
-      SetUnderconstrainedAsUnestimated();
-
-      if (!ba_success) {
-        LOG(WARNING) << "Bundle adjustment failed!";
-        summary_.success = false;
-        return summary_;
-      }
-
-      // Force exiting the loop so that the next best view scores are
-      // recomputed.
-      break;
     }
-  }
 
     if (static_cast<int>(reconstructed_views_.size()) ==
             num_views_at_last_refinement ||
@@ -461,6 +461,9 @@ void IncrementalReconstructionEstimator::
 
   // Collect the number of inliers for each view pair. The tuples store:
   //     # homography inliers, negative of essential matrix inliers, ViewIdPair
+  //
+  // EstimateTwoViewInfo does not set the number of homography inliers, so unless
+  // the caller sets it the pairs are ordered by the number of verified matches.
   //
   // We store the negative of the essential matrix inliers because we want a
   // view pair with the fewest homography inliers but the greatest number of
