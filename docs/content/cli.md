@@ -133,7 +133,7 @@ make -j
 cmake --install . --prefix /usr/local     # optional: installs the binaries to PREFIX/bin (and the library and headers, as for any build)
 ```
 
-Use `-DPYTHON_BUILD=OFF` for a native build. The wheel build (`setup.py`) never sets `BUILD_APPS`, so the applications are not in the wheel.
+Use `-DPYTHON_BUILD=OFF` for a native build. The wheel build never sets `BUILD_APPS`, so the applications are not in the wheel.
 
 | Binary | Purpose |
 |--------|---------|

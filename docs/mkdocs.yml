@@ -82,6 +82,7 @@ nav:
   - Performance: performance.md
   - Contributing: contributions.md
   - Releases: releases.md
+  - Migrating to 2.0: migrating.md
   - Bibliography: bibliography.md
   - License: license.md
 

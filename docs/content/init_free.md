@@ -342,7 +342,7 @@ The reduced camera system of each VarPro step has the same structure as the Schu
 Both use the CUDA host libraries only (cudart, cuBLAS, cuSPARSE, cuSOLVER), so no CUDA compiler is needed:
 
 ```bash
-CMAKE_ARGS="-DTHEIA_WITH_CUDA_SOLVERS=ON" python setup.py bdist_wheel
+CMAKE_ARGS="-DTHEIA_WITH_CUDA_SOLVERS=ON" pip install .
 python -c "import pytheia as pt; print(pt.sfm.CudaReducedCameraSolverAvailable())"
 ```
 

@@ -235,12 +235,13 @@ The optional CUDA solvers of the initialization-free estimator (`-DTHEIA_WITH_CU
 
 More details, including logging and the documentation build: **`docs/content/building.md`** (also rendered as **Building** on the project docs site).
 
-## How to build Python wheels
-### Local build
-Tested on Ubuntu. In your Python >= 3.8 environment of choice run:
+## Installing and developing the Python package
 ```bash
-sh build_and_install.sh
+pip install pytheia      # released wheel (Linux x86_64, CPython 3.10 or newer)
+pip install .            # build from a checkout
+pip install -e .         # editable install for development
 ```
+Building in place to run with `PYTHONPATH=src`, the build options (`BUILD_MARCH_NATIVE`, `CMAKE_ARGS`) and building the wheels with cibuildwheel are described in **[docs/content/building.md](docs/content/building.md)**. Coming from 1.x, read **[Migrating to 2.0](docs/content/migrating.md)**.
 
 If you have problems like **/lib/libstdc++.so.6: version `GLIBCXX_3.4.30' not found** on Ubuntu 22.04 in an Anaconda environment try:
 ```bash
@@ -254,36 +255,12 @@ strings /usr/lib/x86_64-linux-gnu/libstdc++.so.6 | grep GLIBCXX
 ln -sf /usr/lib/x86_64-linux-gnu/libstdc++.so.6 ${CONDA_PREFIX}/lib/libstdc++.so.6
 ```
 
-### With Docker
-The docker build produces manylinux_2_28 wheels for Linux (Python 3.10–3.13) directly from `quay.io/pypa/manylinux_2_28_x86_64` (no custom base image needed since Eigen 5.0 headers are the only external dependency).
-There are two ways to do that. One writes the wheel directly to `./wheelhouse/`:
-```bash
-# e.g. for python 3.12
-docker run --rm -e PYTHON_VERSION="cp312-cp312" -v `pwd`:/home quay.io/pypa/manylinux_2_28_x86_64 /home/pypackage/build-wheel-linux.sh
-```
-
-The other one is cleaner but you will have to copy the wheels out of the docker container afterwards:
-```bash
-docker build -t pytheia:1.0 .
-docker run -it pytheia:1.0
-```
-Then all the wheels will be inside the container in the folder /home/wheelhouse.
-Open a second terminal and run
-```bash
-docker ps # this will give you a list of running containers to find the correct CONTAINER_ID
-docker cp CONTAINER_ID:/home/wheelhouse /path/to/result/folder/pytheia_wheels
-```
-
 ## Typing and editor stubs
 To get full function/argument lists and IntelliSense in editors for the native extension:
 
 - Stubs ship with the package under `src/pytheia/pytheia/`, with `py.typed`. After `pip install`, editors such as VS Code/Pylance pick them up from the installed package.
 
-- The build generates them from the compiled extension (nanobind's stub generator), so building the package also refreshes them. To skip:
-
-   ```bash
-   GENERATE_STUBS=0 python setup.py bdist_wheel --plat-name=...
-   ```
+- They are generated from the compiled extension with nanobind's stub generator. After changing bindings, run `python dev/stubs.py --write` (see the building documentation).
 
 - The package ships a PEP 561 marker (`py.typed`) so downstream type checkers can consume the bundled stubs.
 

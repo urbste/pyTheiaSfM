@@ -23,9 +23,9 @@ Submodules correspond to the same areas as in the C++ library (see the [API Refe
 
 The wheel ships `py.typed` and `.pyi` stubs next to the extension so editors and mypy/pyright can resolve symbols without loading the binary.
 
--   The build generates them with nanobind's stub generator (`nanobind_add_stub`) from the compiled extension, so they cannot drift from the bindings. Hand-written corrections for what the generator cannot infer are in `src/pytheia/stubs.pat`.
+-   They are generated from the compiled extension with nanobind's stub generator, and CI checks that the committed files match the wheel. Hand-written corrections for what the generator cannot infer are in `src/pytheia/stubs.pat`.
 
--   Regenerate after changing bindings by building the package (`python setup.py build`, or a wheel build), which also copies the stubs to `src/pytheia/pytheia/`. Set `GENERATE_STUBS=0` to skip, for example when cross-compiling.
+-   Regenerate them after changing bindings with `python dev/stubs.py --write`; see [Building](building.md#section-developing).
 
 ## Examples in the repo
 
