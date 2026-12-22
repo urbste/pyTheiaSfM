@@ -1,0 +1,115 @@
+"""Robustness tests for the SfM estimators on small synthetic scenes."""
+
+import subprocess
+import sys
+import textwrap
+
+import numpy as np
+import pytest
+import pytheia as pt
+
+FOCAL = 1000.0
+SIZE = 1000
+
+
+def _rotation(angle_y):
+    c, s = np.cos(angle_y), np.sin(angle_y)
+    return np.array([[c, 0.0, -s], [0.0, 1.0, 0.0], [s, 0.0, c]])
+
+
+def _prior():
+    prior = pt.sfm.CameraIntrinsicsPrior()
+    prior.focal_length.value = [FOCAL]
+    prior.principal_point.value = [SIZE / 2.0, SIZE / 2.0]
+    prior.image_width = prior.image_height = SIZE
+    prior.camera_intrinsics_model_type = "PINHOLE"
+    return prior
+
+
+def _angle_axis(R):
+    angle = np.arccos(np.clip((np.trace(R) - 1.0) / 2.0, -1.0, 1.0))
+    if angle < 1e-12:
+        return np.zeros(3)
+    axis = np.array([R[2, 1] - R[1, 2], R[0, 2] - R[2, 0], R[1, 0] - R[0, 1]])
+    return angle * axis / (2.0 * np.sin(angle))
+
+
+def _scene(num_views=6, num_points=200, noise=0.0, weak_match=False):
+    """Cameras on a line, all looking at the same points.
+
+    With weak_match, the first and last view are only connected by a view pair
+    with 10 verified matches: wrong matches between features that no other view
+    pair uses.
+    """
+    rng = np.random.default_rng(0)
+    points = rng.uniform(-2.0, 2.0, (num_points, 3))
+    poses, pixels = [], []
+    for i in range(num_views):
+        center = np.array([i - (num_views - 1) / 2.0, rng.uniform(-0.2, 0.2), -8.0])
+        R = _rotation(np.arctan2(center[0], 8.0))
+        x = (points - center) @ R.T
+        poses.append((R, center))
+        pixels.append(
+            x[:, :2] / x[:, 2:] * FOCAL + SIZE / 2.0 + noise * rng.normal(size=(num_points, 2))
+        )
+
+    recon = pt.sfm.Reconstruction()
+    ids = []
+    for i in range(num_views):
+        view_id = recon.AddView(str(i), 0, float(i))
+        recon.MutableView(view_id).SetCameraIntrinsicsPrior(_prior())
+        ids.append(view_id)
+    pt.sfm.SetCameraIntrinsicsFromPriors(recon)
+
+    graph = pt.sfm.ViewGraph()
+    builder = pt.sfm.TrackBuilder(2, 50)
+    features = [[pt.sfm.Feature(p) for p in view] for view in pixels]
+    for i in range(num_views):
+        for j in range(i + 1, num_views):
+            weak = weak_match and i == 0 and j == num_views - 1
+            (Ri, Ci), (Rj, Cj) = poses[i], poses[j]
+            info = pt.sfm.TwoViewInfo()
+            info.focal_length_1 = info.focal_length_2 = FOCAL
+            info.rotation_2 = _angle_axis(Rj @ Ri.T)
+            position = Ri @ (Cj - Ci)
+            info.position_2 = position / np.linalg.norm(position)
+            info.num_verified_matches = 10 if weak else num_points
+            graph.AddEdge(ids[i], ids[j], info)
+            if weak:
+                for _ in range(10):
+                    first, second = (pt.sfm.Feature(p) for p in rng.uniform(0, SIZE, (2, 2)))
+                    builder.AddFeatureCorrespondence(ids[i], first, ids[j], second)
+                continue
+            for k in range(num_points):
+                builder.AddFeatureCorrespondence(ids[i], features[i][k], ids[j], features[j][k])
+    builder.BuildTracks(recon)
+    return graph, recon, ids
+
+
+ESTIMATORS = {
+    "global": pt.sfm.GlobalReconstructionEstimator,
+    "incremental": pt.sfm.IncrementalReconstructionEstimator,
+    "hybrid": pt.sfm.HybridReconstructionEstimator,
+}
+
+
+def test_relative_position_with_outliers():
+    rng = np.random.default_rng(1)
+    center = np.array([1.0, 0.2, 0.1])
+    num_inliers, num_outliers = 200, 25
+    points = rng.uniform([-6.0, -4.0, 4.0], [6.0, 4.0, 8.0], (num_inliers, 3))
+    x1 = points[:, :2] / points[:, 2:]
+    x2 = (points - center)[:, :2] / (points - center)[:, 2:]
+    # Wrong matches far from the image centre.
+    y1 = rng.uniform(-1.5, 1.5, (num_outliers, 2))
+    y2 = rng.uniform(-1.5, 1.5, (num_outliers, 2))
+    matches = [
+        pt.matching.FeatureCorrespondence(pt.sfm.Feature(a), pt.sfm.Feature(b))
+        for a, b in zip(np.vstack([x1, y1]), np.vstack([x2, y2]))
+    ]
+    success, position = pt.sfm.OptimizeRelativePositionWithKnownRotation(
+        matches, np.zeros(3), np.zeros(3)
+    )
+    assert success
+    cosine = position @ center / np.linalg.norm(center)
+    assert np.degrees(np.arccos(np.clip(cosine, -1.0, 1.0))) < 0.5

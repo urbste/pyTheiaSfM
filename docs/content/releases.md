@@ -51,6 +51,7 @@ Native optimization backend (Ceres Solver removed), SIMD fast bundle adjustment,
 - **Small view graphs & Lagrange dual error bound**: `LagrangeDualRotationEstimator` threw for fewer than 5 views, and `NormalizedGraphCut` for fewer than 10 nodes; both now work on small graphs. Also fixed `LagrangeDualRotationEstimator::ComputeErrorBound`, which previously summed duplicate diagonal degree triplets (producing $d_i^2$ instead of $d_i$ on the Laplacian diagonal) and used too few Lanczos vectors (`ncv = 5`) on large graphs.
 - **`View.UpdateFeature`** ignored changes that left the point unchanged (covariance, depth prior and its variance). The feature is now always written.
 - **`ParallelFor` after `fork()`**: a forked process (`os.fork`, or `multiprocessing` with the `fork` start method) hung in the first multi-threaded call, or crashed on exit, if the parent had already started the worker pool. The child now starts its own pool.
+- **Global estimator, relative translations**: refining the pairwise translations with the known rotations (`OptimizeRelativePositionWithKnownRotation`) could turn a good two-view estimate into one more than 90 degrees off, when a few of the correspondences collected from the tracks were wrong. It now works on unit bearing vectors, ignores gross outliers and also starts from the two-view estimate. On a scene with repeated structure this took pose AUC@5 from 66-98, depending on the random seed, to 98.
 
 ---
 
