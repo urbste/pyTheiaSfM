@@ -18,9 +18,9 @@ That page covers the mental model, Python ↔ C++ name map, canonical pipelines,
 - **Native module:** `pytheia.pytheia` — the compiled extension. [`src/pytheia/__init__.py`](src/pytheia/__init__.py) re-exports `io`, `math`, `matching`, `mvs`, `sfm`, `solvers`.
 - **C++ namespace:** `theia::` (e.g. `theia::Reconstruction`), includes under `"theia/sfm/..."`.
 
-The [README](README.md) states that **interfaces are still evolving**. Prefer backward-compatible Python API changes; when you change bindings or signatures, **regenerate or hand-update stubs** and keep docs/examples consistent.
+**Interfaces are still evolving** (see the [README](README.md)). Prefer backward-compatible Python API changes; when you change bindings or signatures, **regenerate or hand-update stubs** and keep docs/examples consistent.
 
-**Scope:** pyTheia is not a full end-to-end SfM product. Feature detection, matching, and image preprocessing are intentionally left to the application (see README “Differences to the original library TheiaSfM”).
+**Scope:** pyTheia is not a full end-to-end SfM product. Feature detection, matching, and image preprocessing are intentionally left to the application (see [Differences to TheiaSfM](docs/content/differences.md)).
 
 ## Repository map
 
@@ -58,11 +58,11 @@ flowchart LR
 | Variable | Effect |
 |----------|--------|
 | `BUILD_MARCH_NATIVE` | `1` enables native CPU tuning in CMake; [`build_and_install.sh`](build_and_install.sh) sets `0` for portable wheels. |
-| `GENERATE_STUBS` | Set to `0` to skip stub generation during `setup.py` (see README “Typing and editor stubs”). |
+| `GENERATE_STUBS` | Set to `0` to skip stub generation during `setup.py` (see [Type information](docs/content/python_wrapper.md)). |
 
 ### System dependencies
 
-A local compile needs CMake 3.15+, a C++17 compiler, header-only **Eigen 3.4+**, the system thread library and Python (for the bindings). There are no other external dependencies: the nonlinear solver (`src/theia/opt/`), logging (`src/theia/util/logging.{h,cc}`) and flag parsing are native, and `libraries/miniglog/` provides `<glog/logging.h>` and `<gflags/gflags.h>` shims. The optional `-DTHEIA_WITH_CUDA_SOLVERS=ON` (initialization-free SfM only) needs the CUDA toolkit. See [README.md — Building](README.md) and [`docs/content/building.md`](docs/content/building.md). **Do not duplicate** full install steps here.
+A local compile needs CMake 3.15+, a C++17 compiler, header-only **Eigen 5.0+**, the system thread library and Python (for the bindings). There are no other external dependencies: the nonlinear solver (`src/theia/opt/`), logging (`src/theia/util/logging.{h,cc}`) and flag parsing are native, and `libraries/miniglog/` provides `<glog/logging.h>` and `<gflags/gflags.h>` shims. The optional `-DTHEIA_WITH_CUDA_SOLVERS=ON` (initialization-free SfM only) needs the CUDA toolkit. See [`docs/content/building.md`](docs/content/building.md). **Do not duplicate** full install steps here.
 
 Convenience script (cleans artifacts, builds wheel, reinstalls): `sh build_and_install.sh`.
 
@@ -77,11 +77,11 @@ Root [`CMakeLists.txt`](CMakeLists.txt) defines `PYTHON_BUILD` and other build o
 After C++ or binding changes:
 
 - Run **`python -m pytest pytests/`** from the repository root (with `PYTHONPATH` including the built package, typically `src`, or after `pip install -e .` / wheel install).
-- Run targeted scripts when appropriate, e.g. **`python pytests/sfm_pipeline.py --image_path ...`** (see README).
+- Run targeted scripts when appropriate, e.g. **`python pytests/sfm_pipeline.py --image_path ...`** (see [Examples showcase](docs/content/examples_showcase.md)). `pytests/test_readme_examples.py` runs the Python blocks of the README.
 
 **C++ tests:** ~118 `*_test.cc` files exist under `src/theia/`, but most are commented out in `src/theia/CMakeLists.txt` and wheel builds pass `-DBUILD_TESTING=OFF`. Re-enabling a core subset is a separate effort.
 
-If `import pytheia` fails on Linux with **GLIBCXX** errors (often in Conda), see the troubleshooting notes in [README.md](README.md).
+If `import pytheia` fails on Linux with **GLIBCXX** errors (often in Conda), see [Building: GLIBCXX](docs/content/building.md#section-glibcxx).
 
 ## CI and release
 

@@ -35,6 +35,14 @@ The wheel ships `py.typed` and `.pyi` stubs next to the extension so editors and
 
     The project build (`python setup.py bdist_wheel`) runs the same step when `pybind11-stubgen` is installed and `GENERATE_STUBS` is not `0`.
 
+-   `dev/generate_stubs.sh` regenerates the `.pyi` files under `src/pytheia/` (it needs a built extension and `pybind11-stubgen`).
+
+-   To skip stub generation in a wheel build, set `GENERATE_STUBS=0`:
+
+    ``` bash
+    GENERATE_STUBS=0 python setup.py bdist_wheel --plat-name=...
+    ```
+
 ## Examples in the repo
 
 - **`pyexamples/`** — small, self-contained scripts (OpenCV features, classic matchers, NeRFStudio export helpers). Fewer optional dependencies.

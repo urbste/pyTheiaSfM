@@ -37,13 +37,60 @@ Without sudo, add `-DCMAKE_INSTALL_PREFIX=$HOME/eigen` to the first `cmake` comm
 export CMAKE_ARGS="-DEigen3_DIR=$HOME/eigen/share/eigen3/cmake"
 ```
 
-Then build the **Python** package from the pyTheia repo root (see repository `README.md` for `build_and_install.sh` and wheel flows):
+Then build the **Python** package from the pyTheia repo root:
 
 ```bash
 python3 -m pip install -e .   # or: python3 setup.py bdist_wheel && pip install dist/*.whl
 ```
 
-Manylinux wheels can be built with Docker or scripts under `pypackage/` (see README).
+## Building Python wheels {#section-wheels}
+
+### Local build
+
+Tested on Ubuntu. In the Python environment of your choice run:
+
+```bash
+sh build_and_install.sh
+```
+
+### With Docker
+
+The Docker build produces manylinux_2_28 wheels for Linux directly from `quay.io/pypa/manylinux_2_28_x86_64` (no custom base image is needed, since the Eigen 5.0 headers are the only external dependency). There are two ways. One writes the wheel directly to `./wheelhouse/`:
+
+```bash
+# e.g. for Python 3.12
+docker run --rm -e PYTHON_VERSION="cp312-cp312" -v `pwd`:/home quay.io/pypa/manylinux_2_28_x86_64 /home/pypackage/build-wheel-linux.sh
+```
+
+The other one is cleaner, but you have to copy the wheels out of the container afterwards:
+
+```bash
+docker build -t pytheia:1.0 .
+docker run -it pytheia:1.0
+```
+
+All wheels are then in the folder `/home/wheelhouse` inside the container. In a second terminal run:
+
+```bash
+docker ps # lists the running containers, to find the CONTAINER_ID
+docker cp CONTAINER_ID:/home/wheelhouse /path/to/result/folder/pytheia_wheels
+```
+
+## Troubleshooting: GLIBCXX {#section-glibcxx}
+
+If `import pytheia` fails with **/lib/libstdc++.so.6: version `GLIBCXX_3.4.30' not found** on Ubuntu 22.04 in an Anaconda environment, try:
+
+```bash
+conda install -c conda-forge libstdcxx-ng
+```
+
+Another solution is to check the GLIBCXX versions. If the version that the library needs is installed on the system, you can link it into the conda environment:
+
+```bash
+strings /usr/lib/x86_64-linux-gnu/libstdc++.so.6 | grep GLIBCXX
+# if the GLIBCXX version is available then do:
+ln -sf /usr/lib/x86_64-linux-gnu/libstdc++.so.6 ${CONDA_PREFIX}/lib/libstdc++.so.6
+```
 
 ## Logging {#section-logging}
 

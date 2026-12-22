@@ -52,6 +52,7 @@ nav:
       - Overview: examples_showcase.md
       - "vismatch + SfM": examples_vismatch_sfm.md
   - Building: building.md
+  - Differences to TheiaSfM: differences.md
   - Python API overview: python_wrapper.md
   - Browser viewer: viewer.md
   - Agent usage guide: agent_usage.md
