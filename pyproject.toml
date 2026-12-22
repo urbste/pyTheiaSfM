@@ -48,9 +48,9 @@ cmake.version = ">=3.26"
 # Without this a build would use a serial make when ninja is missing.
 ninja.make-fallback = false
 wheel.packages = ["src/pytheia"]
-# From CPython 3.12 on, build one stable ABI (abi3) wheel. Older and
-# free-threaded interpreters ignore this and get their own wheel.
-wheel.py-api = "cp312"
+# wheel.py-api = "cp312" would build one stable ABI (abi3) wheel for CPython
+# 3.12 and newer. It needs src/pytheia/casters.h to compile with Py_LIMITED_API,
+# which it does not do yet.
 # C++ sources of the bindings, which live inside the package folder.
 wheel.exclude = ["**.cc", "**.h", "pytheia/CMakeLists.txt", "pytheia/stubs.pat"]
 # Only the extension: not the C++ headers and static library of Theia.
@@ -74,8 +74,8 @@ BUILD_WITH_MARCH_NATIVE = { env = "BUILD_MARCH_NATIVE", default = "OFF" }
 PYTHEIA_GENERATE_STUBS = "OFF"
 
 [tool.cibuildwheel]
-# cp312 builds the abi3 wheel. cibuildwheel tests it again for 3.13, 3.14 and
-# 3.15 instead of building for them.
+# With an abi3 wheel (wheel.py-api above) cibuildwheel does not build for
+# 3.13 and newer, but tests the cp312 wheel there.
 build = [
     "cp310-*", "cp311-*", "cp312-*", "cp313-*", "cp314-*", "cp314t-*",
     "cp315-*", "cp315t-*",
