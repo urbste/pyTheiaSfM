@@ -11,6 +11,10 @@
 #include <thread>
 #include <vector>
 
+#if !defined(_WIN32)
+#include <pthread.h>
+#endif
+
 namespace theia {
 
 namespace internal {
@@ -171,9 +175,50 @@ class ParallelForPool {
   bool shutdown_ = false;
 };
 
+// The process-wide pool. Constant-initialized, so the fork handler can reset it
+// without taking any lock (including a static initialization guard).
+inline std::atomic<ParallelForPool*>& ParallelForPoolSlot() {
+  static std::atomic<ParallelForPool*> slot{nullptr};
+  return slot;
+}
+
+#if !defined(_WIN32)
+// A forked child has a copy of the pool but none of its worker threads, and the
+// pool's mutexes may have been locked by threads that no longer exist. Drop the
+// pool without destroying it (the destructor would join those threads); it is
+// deliberately leaked and the child creates a new one on first use. A child
+// forked from inside a ParallelFor task must exec or _exit rather than return
+// from the task.
+inline void ResetParallelForAfterFork() {
+  ParallelForPoolSlot().store(nullptr, std::memory_order_relaxed);
+  InParallelForFlag() = false;
+}
+#endif
+
+// Registers the fork handler and shuts the pool down on program exit.
+struct ParallelForPoolOwner {
+  ParallelForPoolOwner() {
+#if !defined(_WIN32)
+    pthread_atfork(nullptr, nullptr, &ResetParallelForAfterFork);
+#endif
+  }
+  ~ParallelForPoolOwner() { delete ParallelForPoolSlot().exchange(nullptr); }
+};
+
 inline ParallelForPool& GetParallelForPool() {
-  static ParallelForPool pool;
-  return pool;
+  static ParallelForPoolOwner owner;
+  std::atomic<ParallelForPool*>& slot = ParallelForPoolSlot();
+  ParallelForPool* pool = slot.load(std::memory_order_acquire);
+  if (pool == nullptr) {
+    ParallelForPool* fresh = new ParallelForPool;
+    if (slot.compare_exchange_strong(pool, fresh, std::memory_order_acq_rel,
+                                     std::memory_order_acquire)) {
+      pool = fresh;
+    } else {
+      delete fresh;  // another thread won; it has no workers yet
+    }
+  }
+  return *pool;
 }
 
 }  // namespace internal
