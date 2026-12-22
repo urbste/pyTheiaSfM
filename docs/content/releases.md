@@ -50,6 +50,7 @@ Native optimization backend (Ceres Solver removed), SIMD fast bundle adjustment,
 - **Incremental estimator**: `SetUnderconstrainedAsUnestimated` now returns all underconstrained views to the set of views to localize. Before, views removed in an earlier pass could be left out.
 - **Small view graphs & Lagrange dual error bound**: `LagrangeDualRotationEstimator` threw for fewer than 5 views, and `NormalizedGraphCut` for fewer than 10 nodes; both now work on small graphs. Also fixed `LagrangeDualRotationEstimator::ComputeErrorBound`, which previously summed duplicate diagonal degree triplets (producing $d_i^2$ instead of $d_i$ on the Laplacian diagonal) and used too few Lanczos vectors (`ncv = 5`) on large graphs.
 - **`View.UpdateFeature`** ignored changes that left the point unchanged (covariance, depth prior and its variance). The feature is now always written.
+- **`ParallelFor` after `fork()`**: a forked process (`os.fork`, or `multiprocessing` with the `fork` start method) hung in the first multi-threaded call, or crashed on exit, if the parent had already started the worker pool. The child now starts its own pool.
 
 ---
 
