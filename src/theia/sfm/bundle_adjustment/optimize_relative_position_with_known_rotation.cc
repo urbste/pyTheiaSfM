@@ -157,7 +157,7 @@ bool OptimizeRelativePositionWithKnownRotation(
     // Solve for the relative position which is the null vector of the weighted
     // constraints.
     const Eigen::Vector3d new_relative_position =
-        lhs.jacobiSvd(Eigen::ComputeFullU).matrixU().rightCols<1>();
+        lhs.jacobiSvd<Eigen::ComputeFullU>().matrixU().rightCols<1>();
 
     // Update the weights based on the current errors.
     weights =

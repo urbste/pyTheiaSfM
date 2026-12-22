@@ -4,7 +4,7 @@
 
 1. **Problem.** Tracks (and, for `POSE_ROT`, the relative rotations of the view graph) become an `OseProblem`.
 2. **OSE stage.** Random cameras are sampled, and an OSE objective is minimized with variable projection (VarPro). The result is a projective reconstruction.
-3. **Projective refinement** *(optional)*. Projective bundle adjustment with Ceres (cameras and homogeneous points on unit spheres) removes the bias that the α-weighted affine term of pOSE leaves in the OSE minimum. Optionally with a robust loss (`robust_loss_width`, `loss_function_type`) and an outlier rejection that removes observations above a threshold and solves again (`outlier_rejection_rounds`, `outlier_threshold`); both are needed for real tracks (see *Real matches*). With several restarts, the restarts are ranked by the reprojection RMS after refinement (`restart_selection = REPROJECTION_ERROR`, the default; with outlier rejection, the RMS with every error capped at the threshold) or by the OSE cost.
+3. **Projective refinement** *(optional)*. Projective bundle adjustment with the native solver (cameras and homogeneous points on unit spheres) removes the bias that the α-weighted affine term of pOSE leaves in the OSE minimum. Optionally with a robust loss (`robust_loss_width`, `loss_function_type`) and an outlier rejection that removes observations above a threshold and solves again (`outlier_rejection_rounds`, `outlier_threshold`); both are needed for real tracks (see *Real matches*). With several restarts, the restarts are ranked by the reprojection RMS after refinement (`restart_selection = REPROJECTION_ERROR`, the default; with outlier rejection, the RMS with every error capped at the threshold) or by the OSE cost.
 4. **Metric upgrade with validity checks.** The restarts are upgraded in ranked order, and the first one whose metric upgrade succeeds and passes the checks is used (see *Restarts and validity checks*). The upgrade is self-calibration with the absolute dual quadric: known intrinsics for `CALIBRATED_RAYS`, one focal length per camera for `PIXEL_ISOTROPIC`. A linear estimate, optionally refined nonlinearly. A few cameras that collapsed during the projective refinement are dropped instead of failing the restart.
 5. **Metric bundle adjustment.** The standard pyTheia BA, configured by `ReconstructionEstimatorOptions`. Tracks with an observation rejected in step 3 are left out. After the BA, outlier tracks are removed as in the global pipeline, and the BA runs again if any were removed.
 
@@ -128,7 +128,7 @@ The two-view weights stay better than the best scalar weight for `rotation_weigh
 - **`CALIBRATED_RAYS`**: `K_i = I`, five linear equations per camera.
 - **`PIXEL_ISOTROPIC`**: `K_i = diag(f_i, f_i, 1)` in the normalized pixel frame. This assumes zero skew, unit aspect ratio and the principal point at the image center. The linear step uses the weighted equations of Pollefeys et al. (2004). They contain soft priors on the aspect ratio, skew and principal point, plus a weak prior `f_i ≈ 1`, and are reweighted by `1/(P₃ΩP₃ᵀ)`. Needs at least 3 cameras.
 
-The linear `Ω` is truncated to rank 3. With `nonlinear_refinement` (`LINEAR_AND_NONLINEAR` in the estimator), `Ω = BBᵀ` with `B` a 4 × 3 matrix, which keeps `Ω` positive semidefinite with rank 3. `B` and the focal lengths are refined with Ceres to minimize `Σ_i ‖3E_i / tr(E_i) − I‖²_F`, with `E_i = K_i⁻¹P_iBBᵀP_iᵀK_i⁻ᵀ`. The refinement drops the priors, and with them their bias. With `shared_focal_length`, one focal length is used for all cameras.
+The linear `Ω` is truncated to rank 3. With `nonlinear_refinement` (`LINEAR_AND_NONLINEAR` in the estimator), `Ω = BBᵀ` with `B` a 4 × 3 matrix, which keeps `Ω` positive semidefinite with rank 3. `B` and the focal lengths are refined with the native solver to minimize `Σ_i ‖3E_i / tr(E_i) − I‖²_F`, with `E_i = K_i⁻¹P_iBBᵀP_iᵀK_i⁻ᵀ`. The refinement drops the priors, and with them their bias. With `shared_focal_length`, one focal length is used for all cameras.
 
 **Radial cameras** (`radial_cameras = True`, used by `RPOSE`) keep only rows 0 and 1 of each camera, and the metric camera has the form `P₁₂H = s[R₁₂ | t₁₂]` with orthonormal rows in `R₁₂`. The linear step uses two equations per camera (equal diagonal and zero off-diagonal entry of `P₁₂ΩP₁₂ᵀ`), so at least five cameras are needed. The optional refinement fits `Ω = BBᵀ` to the same constraint, without priors. Two candidates, `H` and `H·diag(1, 1, −1, 1)`, are built: per camera, the sign of the first two rows is chosen so that the 2D directions agree with the observations, and the forward translation `t₃` (and, for `PIXEL_ISOTROPIC`, the focal length) is fit by least squares to `m(r₃ᵀX + t₃) = f(R₁₂X + t₁₂)`. The candidate with more points in front is kept. Measured with the default `α = 0.05`: on a noise-free 15-view scene, the linear radial upgrade is off by up to 13° (the RPOSE affine term biases the OSE solution) and the refinement by up to 1.3°, with all observations in front; end to end with 1 px noise, the worst relative rotation error after bundle adjustment is 0.25° with `LINEAR_AND_NONLINEAR`, and 0.25° with `LINEAR` too, since the estimator always runs the refinement for radial cameras. For `PIXEL_ISOTROPIC`, the focal error on noise-free data is 16 % at `α = 0.05` and 0.9 % at `α = 0.001`, because the same bias shrinks as `α` does.
 
@@ -250,7 +250,7 @@ The per-observation confidence `c_ij` of the paper is not defined there. Here it
 
 ### Joint metric refinement
 
-After the DOSE stage, each restart that passes the pre-refinement check (see below) is refined jointly as a metric reconstruction (`RefineDoseReconstruction`, Levenberg-Marquardt in Ceres). The restarts are ranked by the RMS reprojection error after the refinement. The unknowns are the Euclidean cameras `P_i = [R_i | t_i]` (camera 0 fixed), the points `X_j` and one depth scale `α_i` per image, because the monocular depth priors are only known up to a scale per image. With `y = R_i X_j + t_i`, `m̃ = [m; 1]`, `q = m̃ / ‖m̃‖²`, the focal length `f_i` in pixels and `D = α_i d_ij` (the depth prior `d_ij` scaled by the image's `α_i`), the residuals are
+After the DOSE stage, each restart that passes the pre-refinement check (see below) is refined jointly as a metric reconstruction (`RefineDoseReconstruction`, Levenberg-Marquardt in `theia::opt`). The restarts are ranked by the RMS reprojection error after the refinement. The unknowns are the Euclidean cameras `P_i = [R_i | t_i]` (camera 0 fixed), the points `X_j` and one depth scale `α_i` per image, because the monocular depth priors are only known up to a scale per image. With `y = R_i X_j + t_i`, `m̃ = [m; 1]`, `q = m̃ / ‖m̃‖²`, the focal length `f_i` in pixels and `D = α_i d_ij` (the depth prior `d_ij` scaled by the image's `α_i`), the residuals are
 
 ```
 image:       f_i (y_{1:2} / y_3 − m)                               Huber, width image_huber_width_px [px]
@@ -273,9 +273,9 @@ All fields are in `DoseRefinementOptions`, available as `InitFreeOptions.dose_re
 
 | Option | Default | Meaning |
 |---|---|---|
-| `max_num_iterations` | `100` | Maximum Ceres iterations. `0` disables the stage; the DOSE solution then goes directly to the metric bundle adjustment. |
-| `function_tolerance` | `1e-10` | Ceres function tolerance. |
-| `parameter_tolerance` | `1e-8` | Ceres parameter tolerance. |
+| `max_num_iterations` | `100` | Maximum solver iterations. `0` disables the stage; the DOSE solution then goes directly to the metric bundle adjustment. |
+| `function_tolerance` | `1e-10` | Solver function tolerance. |
+| `parameter_tolerance` | `1e-8` | Solver parameter tolerance. |
 | `image_huber_width_px` | `2.0` | Huber width of the image residual (pixels). |
 | `reprojection_image_residual` | `True` | Image residual is the reprojection error `f (y_{1:2} / y_3 − m)`. `False`: the object-space form of Eq. 13 (see `image_residual_uses_depth_scale`). |
 | `image_residual_uses_depth_scale` | `False` | Only if `reprojection_image_residual = False`: divide the object-space residual by `α_i d_ij` (`True`, Eq. 13) instead of the fixed `d_ij` (`False`). |
@@ -441,7 +441,7 @@ With the robust settings the estimator succeeds on 12 of 13 scenes, with errors 
 4. *The metric BA* included the tracks with outliers and made every scene worse (relief_2: 0.11° after the upgrade, 0.66° after BA). Tracks with a rejected observation are now left out of it. A reprojection filter before the BA would also remove good tracks, because the upgraded cameras are not yet accurate (office: 37 % of the tracks).
 5. *Playground* still fails: on every restart 13 to 20 of 38 cameras are broken after the refinement, and the unrefined OSE solutions do not pass the checks either. This is a wrong local minimum, not an outlier problem.
 
-The multithreaded Ceres evaluation in the refinement made the first runs differ between repetitions (office: 0.76 to 1.5°). The differences start at 1e-16 and grow through the outlier rejection, the ranking and the upgrade. `projective_refinement.deterministic` (default) solves with one thread; this doubles the refinement time, (facade: 205 instead of 127 s in total).
+The multithreaded solver evaluation in the refinement made the first runs differ between repetitions (office: 0.76 to 1.5°). The differences start at 1e-16 and grow through the outlier rejection, the ranking and the upgrade. `projective_refinement.deterministic` (default) solves with one thread; this doubles the refinement time, (facade: 205 instead of 127 s in total).
 
 ### Robust projective refinement
 

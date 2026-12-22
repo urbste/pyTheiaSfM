@@ -42,7 +42,7 @@ class ThinPrismFisheyeCameraModel : public CameraIntrinsicsModel {
   ThinPrismFisheyeCameraModel();
   ~ThinPrismFisheyeCameraModel() {}
 
-  static const int kIntrinsicsSize = 12;
+  static constexpr int kIntrinsicsSize = 12;
 
   enum InternalParametersIndex {
     FOCAL_LENGTH = 0,

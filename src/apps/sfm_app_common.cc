@@ -134,7 +134,6 @@ int RunSfmApp(int argc, char** argv, theia::ReconstructionEstimatorType method) 
   std::vector<char*> remaining = ExtractRepeatedFlag("set", argc, argv, &set_values);
 
   google::InitGoogleLogging(argv[0]);
-  FLAGS_logtostderr = true;
   THEIA_GFLAGS_NAMESPACE::SetUsageMessage(Usage(program, method_name));
   int remaining_argc = static_cast<int>(remaining.size());
   char** remaining_argv = remaining.data();

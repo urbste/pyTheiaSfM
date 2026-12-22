@@ -34,9 +34,8 @@
 
 #include <Eigen/Core>
 #include <Eigen/Geometry>
-#include <ceres/ceres.h>
-#include <ceres/rotation.h>
 
+#include "theia/math/rotation_utils.h"
 #include "theia/math/util.h"
 #include "theia/sfm/global_pose_estimation/pairwise_rotation_error.h"
 #include "gtest/gtest.h"
@@ -55,10 +54,10 @@ void PairwiseRotationErrorTest(const Matrix3d& relative_rot_mat,
                                const Matrix3d& global_rot_1_mat,
                                const Matrix3d& global_rot_2_mat) {
   Vector3d relative_rot, rotation1, rotation2;
-  ceres::RotationMatrixToAngleAxis(relative_rot_mat.data(),
+  theia::RotationMatrixToAngleAxis(relative_rot_mat.data(),
                                    relative_rot.data());
-  ceres::RotationMatrixToAngleAxis(global_rot_1_mat.data(), rotation1.data());
-  ceres::RotationMatrixToAngleAxis(global_rot_2_mat.data(), rotation2.data());
+  theia::RotationMatrixToAngleAxis(global_rot_1_mat.data(), rotation1.data());
+  theia::RotationMatrixToAngleAxis(global_rot_2_mat.data(), rotation2.data());
 
   // Compute ground truth angular error.
   const AngleAxisd loop_rotation(global_rot_2_mat *
@@ -68,7 +67,7 @@ void PairwiseRotationErrorTest(const Matrix3d& relative_rot_mat,
 
   // Convert matrices to angle-axis.
   Vector3d gt_rotation_error;
-  ceres::RotationMatrixToAngleAxis(gt_rotation_error_mat.data(),
+  theia::RotationMatrixToAngleAxis(gt_rotation_error_mat.data(),
                                    gt_rotation_error.data());
   gt_rotation_error *= weight;
 

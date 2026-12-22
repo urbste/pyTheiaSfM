@@ -47,7 +47,7 @@ class RadTanThinPrismFisheyeCameraModel : public CameraIntrinsicsModel {
   RadTanThinPrismFisheyeCameraModel();
   ~RadTanThinPrismFisheyeCameraModel() {}
 
-  static const int kIntrinsicsSize = 16;
+  static constexpr int kIntrinsicsSize = 16;
 
   enum InternalParametersIndex {
     FOCAL_LENGTH = 0,

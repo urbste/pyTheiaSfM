@@ -55,17 +55,27 @@ VisibilityPyramid::VisibilityPyramid(const int width,
   CHECK_GT(height_, 0);
   CHECK_GT(num_pyramid_levels_, 0);
 
-  pyramid_.resize(num_pyramid_levels);
+  level_offsets_.resize(num_pyramid_levels_);
+  level_weights_.resize(num_pyramid_levels_);
   // Create the occupancy pyramid such that the coarsest level is a 2x2 grid.
-  for (int i = 0; i < pyramid_.size(); i++) {
+  int total_cells = 0;
+  for (int i = 0; i < num_pyramid_levels_; ++i) {
     const int num_grid_cells_per_dimension = 1 << (1 + i);
-    pyramid_[i].setZero(num_grid_cells_per_dimension,
-                        num_grid_cells_per_dimension);
+    const int num_cells_in_level =
+        num_grid_cells_per_dimension * num_grid_cells_per_dimension;
+    level_offsets_[i] = total_cells;
+    level_weights_[i] = num_cells_in_level;
+    total_cells += num_cells_in_level;
   }
+  cells_.assign(total_cells, 0);
 }
 
 // Add a point to the visibility pyramid.
 void VisibilityPyramid::AddPoint(const Eigen::Vector2d& point) {
+  if (num_pyramid_levels_ <= 0) {
+    return;
+  }
+
   // Determine the grid cell of the point in the highest-resolution level of the
   // pyramid.
   int grid_cell_x = theia::Clamp(
@@ -77,29 +87,72 @@ void VisibilityPyramid::AddPoint(const Eigen::Vector2d& point) {
       0,
       max_cells_in_dimension_ - 1);
 
+  ++num_points_;
+
   // Go through the pyramid from fine to coarse and add the observation to the
-  // occupancy grid.
-  for (int i = pyramid_.size() - 1; i >= 0; --i) {
-    pyramid_[i](grid_cell_x, grid_cell_y) += 1;
+  // occupancy grid. Whenever a cell transitions 0 -> 1, accumulate its level's
+  // weight into the score.
+  for (int i = num_pyramid_levels_ - 1; i >= 0; --i) {
+    int& cell =
+        cells_[level_offsets_[i] + (grid_cell_y << (1 + i)) + grid_cell_x];
+    if (cell == 0) {
+      score_ += level_weights_[i];
+    }
+    ++cell;
 
     // The next coarsest level of the pyramid will have half the number of grid
     // cells so we can use a simple bitshift to get the next pyramid level's
     // grid cells.
-    grid_cell_x = grid_cell_x >> 1;
-    grid_cell_y = grid_cell_y >> 1;
+    grid_cell_x >>= 1;
+    grid_cell_y >>= 1;
   }
 }
 
-// The score is accumulated by counting the number of grid cells in each level
-// of the pyramid. The score for each level is weighted by the number of grid
-// cells in that level of the pyramid. This scheme favors good spatial
-// distribution at high resolutions.
-int VisibilityPyramid::ComputeScore() const {
-  int score = 0;
-  for (int i = 0; i < pyramid_.size(); i++) {
-    score += pyramid_[i].count() * pyramid_[i].size();
+// Remove a previously added point from the visibility pyramid.
+void VisibilityPyramid::RemovePoint(const Eigen::Vector2d& point) {
+  if (num_pyramid_levels_ <= 0) {
+    return;
   }
-  return score;
+
+  // Determine the grid cell of the point in the highest-resolution level of the
+  // pyramid.
+  int grid_cell_x = theia::Clamp(
+      static_cast<int>(max_cells_in_dimension_ * point.x() / width_),
+      0,
+      max_cells_in_dimension_ - 1);
+  int grid_cell_y = theia::Clamp(
+      static_cast<int>(max_cells_in_dimension_ * point.y() / height_),
+      0,
+      max_cells_in_dimension_ - 1);
+
+  // Guard against removing a point that is not present in the finest cell so
+  // coarser ancestor cells and num_points_ remain consistent.
+  const int finest_level = num_pyramid_levels_ - 1;
+  if (cells_[level_offsets_[finest_level] +
+             (grid_cell_y << (1 + finest_level)) + grid_cell_x] <= 0) {
+    return;
+  }
+
+  if (num_points_ > 0) {
+    --num_points_;
+  }
+
+  // Go through the pyramid from fine to coarse and remove the observation from
+  // the occupancy grid. Whenever a cell transitions 1 -> 0, subtract its
+  // level's weight from the score.
+  for (int i = finest_level; i >= 0; --i) {
+    int& cell =
+        cells_[level_offsets_[i] + (grid_cell_y << (1 + i)) + grid_cell_x];
+    if (cell > 0) {
+      --cell;
+      if (cell == 0) {
+        score_ -= level_weights_[i];
+      }
+    }
+
+    grid_cell_x >>= 1;
+    grid_cell_y >>= 1;
+  }
 }
 
 }  // namespace theia

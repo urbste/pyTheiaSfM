@@ -35,52 +35,66 @@
 #include "theia/sfm/set_outlier_tracks_to_unestimated.h"
 
 #include <Eigen/Core>
+#include <cmath>
 #include <glog/logging.h>
 #include <unordered_set>
+#include <vector>
 
+#include "theia/math/util.h"
 #include "theia/sfm/camera/camera.h"
 #include "theia/sfm/reconstruction.h"
 #include "theia/sfm/track.h"
-#include "theia/sfm/triangulation/triangulation.h"
 #include "theia/sfm/types.h"
 #include "theia/sfm/view.h"
 
 namespace theia {
+namespace {
 
-int SetOutlierTracksToUnestimated(const double max_inlier_reprojection_error,
-                                  const double min_triangulation_angle_degrees,
-                                  Reconstruction* reconstruction) {
-  const auto& track_ids = reconstruction->TrackIds();
-  const std::unordered_set<TrackId> all_tracks(track_ids.begin(),
-                                               track_ids.end());
-  return SetOutlierTracksToUnestimated(all_tracks,
-                                       max_inlier_reprojection_error,
-                                       min_triangulation_angle_degrees,
-                                       reconstruction);
+bool HasSufficientTriangulationAngle(const Eigen::Vector3d* ray_directions,
+                                     const int num_rays,
+                                     const double cos_of_min_angle) {
+  for (int i = 0; i < num_rays; ++i) {
+    for (int j = i + 1; j < num_rays; ++j) {
+      if (ray_directions[i].dot(ray_directions[j]) < cos_of_min_angle) {
+        return true;
+      }
+    }
+  }
+  return false;
 }
 
-int SetOutlierTracksToUnestimated(const std::unordered_set<TrackId>& track_ids,
-                                  const double max_inlier_reprojection_error,
-                                  const double min_triangulation_angle_degrees,
-                                  Reconstruction* reconstruction) {
+template <typename TrackContainer>
+int SetOutlierTracksImpl(const TrackContainer& track_ids,
+                         const double max_inlier_reprojection_error,
+                         const double min_triangulation_angle_degrees,
+                         Reconstruction* reconstruction) {
   const double max_sq_reprojection_error =
       max_inlier_reprojection_error * max_inlier_reprojection_error;
+  const double cos_of_min_angle =
+      std::cos(DegToRad(min_triangulation_angle_degrees));
 
-  int num_estimated_tracks = 0;
+  constexpr int kStackRayCapacity = 32;
+  Eigen::Vector3d stack_rays[kStackRayCapacity];
+  std::vector<Eigen::Vector3d> overflow_rays;
+
   int num_bad_reprojections = 0;
   int num_insufficient_viewing_angles = 0;
 
   for (const TrackId track_id : track_ids) {
     Track* track = reconstruction->MutableTrack(track_id);
-    if (!track->IsEstimated()) {
+    if (track == nullptr || !track->IsEstimated()) {
       continue;
     }
-    ++num_estimated_tracks;
 
-    std::vector<Eigen::Vector3d> ray_directions;
     const auto& view_ids = track->ViewIds();
+    const Eigen::Vector4d& point = track->Point();
+    const Eigen::Vector3d point3d = point.hnormalized();
+
     int num_projections = 0;
-    double mean_sq_reprojection_error = 0;
+    double sum_sq_reprojection_error = 0.0;
+    bool use_overflow = false;
+    bool behind_camera = false;
+
     for (const ViewId view_id : view_ids) {
       const View* view = CHECK_NOTNULL(reconstruction->View(view_id));
       if (!view->IsEstimated()) {
@@ -88,39 +102,57 @@ int SetOutlierTracksToUnestimated(const std::unordered_set<TrackId>& track_ids,
       }
 
       const Camera& camera = view->Camera();
-      const Eigen::Vector3d ray_direction =
-          track->Point().hnormalized() - camera.GetPosition();
-      ray_directions.push_back(ray_direction.normalized());
-
-      // Check the reprojection error.
       const Feature* feature = view->GetFeature(track_id);
       // Reproject the observations.
       Eigen::Vector2d projection;
-      const double depth = camera.ProjectPoint(track->Point(), &projection);
-      // Remove the feature if the reprojection is behind the camera.
+      const double depth = camera.ProjectPoint(point, &projection);
+      // Remove the track if the reprojection is behind the camera.
       if (depth < 0) {
         ++num_bad_reprojections;
         track->SetEstimated(false);
+        behind_camera = true;
         break;
       }
-      mean_sq_reprojection_error +=
-          (projection - (*feature).point_).squaredNorm();
+      sum_sq_reprojection_error +=
+          (projection - feature->point_).squaredNorm();
+
+      const Eigen::Vector3d ray_direction =
+          (point3d - camera.GetPosition()).normalized();
+      if (!use_overflow) {
+        if (num_projections < kStackRayCapacity) {
+          stack_rays[num_projections] = ray_direction;
+        } else {
+          overflow_rays.assign(stack_rays, stack_rays + kStackRayCapacity);
+          overflow_rays.push_back(ray_direction);
+          use_overflow = true;
+        }
+      } else {
+        overflow_rays.push_back(ray_direction);
+      }
       ++num_projections;
     }
 
-    mean_sq_reprojection_error /= static_cast<double>(num_projections);
-    if (track->IsEstimated() &&
-        mean_sq_reprojection_error > max_sq_reprojection_error) {
-      ++num_bad_reprojections;
-      track->SetEstimated(false);
+    if (behind_camera) {
+      continue;
+    }
+
+    if (num_projections > 0) {
+      const double mean_sq_reprojection_error =
+          sum_sq_reprojection_error / static_cast<double>(num_projections);
+      if (mean_sq_reprojection_error > max_sq_reprojection_error) {
+        ++num_bad_reprojections;
+        track->SetEstimated(false);
+        continue;
+      }
     }
 
     // The track will remain estimated if the reprojection errors were all
     // good. We then test that the track is properly constrained by having at
     // least two cameras view it with a sufficient viewing angle.
-    if (track->IsEstimated() &&
-        !SufficientTriangulationAngle(ray_directions,
-                                      min_triangulation_angle_degrees)) {
+    const Eigen::Vector3d* rays =
+        use_overflow ? overflow_rays.data() : stack_rays;
+    if (!HasSufficientTriangulationAngle(
+            rays, num_projections, cos_of_min_angle)) {
       ++num_insufficient_viewing_angles;
       track->SetEstimated(false);
     }
@@ -134,6 +166,28 @@ int SetOutlierTracksToUnestimated(const std::unordered_set<TrackId>& track_ids,
          "and were poorly constrained.";
 
   return num_bad_reprojections + num_insufficient_viewing_angles;
+}
+
+}  // namespace
+
+int SetOutlierTracksToUnestimated(const double max_inlier_reprojection_error,
+                                  const double min_triangulation_angle_degrees,
+                                  Reconstruction* reconstruction) {
+  const std::vector<TrackId> track_ids = reconstruction->TrackIds();
+  return SetOutlierTracksImpl(track_ids,
+                              max_inlier_reprojection_error,
+                              min_triangulation_angle_degrees,
+                              reconstruction);
+}
+
+int SetOutlierTracksToUnestimated(const std::unordered_set<TrackId>& track_ids,
+                                  const double max_inlier_reprojection_error,
+                                  const double min_triangulation_angle_degrees,
+                                  Reconstruction* reconstruction) {
+  return SetOutlierTracksImpl(track_ids,
+                              max_inlier_reprojection_error,
+                              min_triangulation_angle_degrees,
+                              reconstruction);
 }
 
 }  // namespace theia

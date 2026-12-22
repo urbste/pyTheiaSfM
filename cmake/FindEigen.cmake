@@ -226,16 +226,37 @@ if (NOT EIGEN_FOUND)
   set(EIGEN_FOUND TRUE)
 endif()
 
-# Extract Eigen version from Eigen/src/Core/util/Macros.h, unless Eigen's
-# CMake package configuration already provided it.
+# Extract Eigen version from Eigen/Version (Eigen 5.0+) or
+# Eigen/src/Core/util/Macros.h (Eigen 3.x), unless Eigen's CMake package
+# configuration already provided it.
 if (EIGEN_INCLUDE_DIR AND NOT EIGEN_VERSION)
+  set(EIGEN_NEW_VERSION_FILE ${EIGEN_INCLUDE_DIR}/Eigen/Version)
   set(EIGEN_VERSION_FILE ${EIGEN_INCLUDE_DIR}/Eigen/src/Core/util/Macros.h)
-  if (NOT EXISTS ${EIGEN_VERSION_FILE})
+  if (EXISTS ${EIGEN_NEW_VERSION_FILE})
+    file(READ ${EIGEN_NEW_VERSION_FILE} EIGEN_VERSION_FILE_CONTENTS)
+
+    string(REGEX MATCH "#define EIGEN_MAJOR_VERSION [0-9]+"
+      EIGEN_MAJOR_VERSION "${EIGEN_VERSION_FILE_CONTENTS}")
+    string(REGEX REPLACE "#define EIGEN_MAJOR_VERSION ([0-9]+)" "\\1"
+      EIGEN_MAJOR_VERSION "${EIGEN_MAJOR_VERSION}")
+
+    string(REGEX MATCH "#define EIGEN_MINOR_VERSION [0-9]+"
+      EIGEN_MINOR_VERSION "${EIGEN_VERSION_FILE_CONTENTS}")
+    string(REGEX REPLACE "#define EIGEN_MINOR_VERSION ([0-9]+)" "\\1"
+      EIGEN_MINOR_VERSION "${EIGEN_MINOR_VERSION}")
+
+    string(REGEX MATCH "#define EIGEN_PATCH_VERSION [0-9]+"
+      EIGEN_PATCH_VERSION "${EIGEN_VERSION_FILE_CONTENTS}")
+    string(REGEX REPLACE "#define EIGEN_PATCH_VERSION ([0-9]+)" "\\1"
+      EIGEN_PATCH_VERSION "${EIGEN_PATCH_VERSION}")
+
+    set(EIGEN_VERSION "${EIGEN_MAJOR_VERSION}.${EIGEN_MINOR_VERSION}.${EIGEN_PATCH_VERSION}")
+  elseif (NOT EXISTS ${EIGEN_VERSION_FILE})
     eigen_report_not_found(
       "Could not find file: ${EIGEN_VERSION_FILE} "
       "containing version information in Eigen install located at: "
       "${EIGEN_INCLUDE_DIR}.")
-  else (NOT EXISTS ${EIGEN_VERSION_FILE})
+  else ()
     file(READ ${EIGEN_VERSION_FILE} EIGEN_VERSION_FILE_CONTENTS)
 
     string(REGEX MATCH "#define EIGEN_WORLD_VERSION [0-9]+"
@@ -256,7 +277,7 @@ if (EIGEN_INCLUDE_DIR AND NOT EIGEN_VERSION)
     # This is on a single line s/t CMake does not interpret it as a list of
     # elements and insert ';' separators which would result in 3.;2.;0 nonsense.
     set(EIGEN_VERSION "${EIGEN_WORLD_VERSION}.${EIGEN_MAJOR_VERSION}.${EIGEN_MINOR_VERSION}")
-  endif (NOT EXISTS ${EIGEN_VERSION_FILE})
+  endif ()
 endif (EIGEN_INCLUDE_DIR AND NOT EIGEN_VERSION)
 
 # Set standard CMake FindPackage variables if found.

@@ -59,22 +59,22 @@ namespace {
 using Eigen::Matrix3d;
 using Eigen::Vector3d;
 
-Vector3d GetRotatedTranslation(const Vector3d& rotation_angle_axis,
-                               const Vector3d& translation) {
+Matrix3d AngleAxisToRotationMatrixTranspose(const Vector3d& angle_axis) {
   Matrix3d rotation;
   theia::AngleAxisToRotationMatrix(
-      rotation_angle_axis.data(),
+      angle_axis.data(),
       theia::ColumnMajorAdapter3x3(rotation.data()));
-  return rotation.transpose() * translation;
+  return rotation.transpose();
 }
 
 Vector3d GetRotatedFeatureRay(const Camera& camera,
                               const Vector3d& orientation,
                               const Feature& feature) {
-  Camera temp_camera = camera;
-  temp_camera.SetOrientationFromAngleAxis(orientation);
-  // Get the image ray rotated into the world reference frame.
-  return camera.PixelToUnitDepthRay(feature.point_).normalized();
+  // Get the image ray rotated into the world reference frame without copying
+  // the Camera object.
+  return (AngleAxisToRotationMatrixTranspose(orientation) *
+          camera.PixelToNormalizedCoordinates(feature.point_))
+      .normalized();
 }
 
 // Sorts the pairs such that the number of views (i.e. the int) is sorted in
@@ -84,30 +84,48 @@ bool CompareViewsPerTrack(const std::pair<TrackId, int>& t1,
   return t1.second > t2.second;
 }
 
-// Residual w * (c_view - c_anchor - delta) for a rigid rig offset.
-struct RigOffsetError {
-  RigOffsetError(const Vector3d& delta, double weight)
+// Analytic residual w * (c_view - c_anchor - delta) for a rigid rig offset.
+class RigOffsetError final : public theia::opt::SizedCostFunction<3, 3, 3> {
+ public:
+  RigOffsetError(const Vector3d& delta, const double weight)
       : delta_(delta), weight_(weight) {}
+  ~RigOffsetError() override = default;
 
-  template <typename T>
-  bool operator()(const T* const view_position,
-                  const T* const anchor_position,
-                  T* residuals) const {
-    for (int i = 0; i < 3; ++i) {
-      residuals[i] = T(weight_) *
-                     (view_position[i] - anchor_position[i] - T(delta_[i]));
+  bool Evaluate(double const* const* parameters,
+                double* residuals,
+                double** jacobians) const override {
+    const double* view_pos = parameters[0];
+    const double* anchor_pos = parameters[1];
+
+    residuals[0] = weight_ * (view_pos[0] - anchor_pos[0] - delta_[0]);
+    residuals[1] = weight_ * (view_pos[1] - anchor_pos[1] - delta_[1]);
+    residuals[2] = weight_ * (view_pos[2] - anchor_pos[2] - delta_[2]);
+
+    if (jacobians != nullptr) {
+      if (jacobians[0] != nullptr) {
+        double* j0 = jacobians[0];
+        j0[0] = weight_; j0[1] = 0.0;     j0[2] = 0.0;
+        j0[3] = 0.0;     j0[4] = weight_; j0[5] = 0.0;
+        j0[6] = 0.0;     j0[7] = 0.0;     j0[8] = weight_;
+      }
+      if (jacobians[1] != nullptr) {
+        double* j1 = jacobians[1];
+        j1[0] = -weight_; j1[1] = 0.0;      j1[2] = 0.0;
+        j1[3] = 0.0;      j1[4] = -weight_; j1[5] = 0.0;
+        j1[6] = 0.0;      j1[7] = 0.0;      j1[8] = -weight_;
+      }
     }
     return true;
   }
 
   static theia::opt::CostFunction* Create(const Vector3d& delta,
-                                          double weight) {
-    return new theia::opt::AutoDiffCostFunction<RigOffsetError, 3, 3, 3>(
-        new RigOffsetError(delta, weight));
+                                          const double weight) {
+    return new RigOffsetError(delta, weight);
   }
 
-  Vector3d delta_;
-  double weight_;
+ private:
+  const Vector3d delta_;
+  const double weight_;
 };
 
 }  // namespace
@@ -311,6 +329,16 @@ void NonlinearPositionEstimator::AddRigConstraintResiduals(
 void NonlinearPositionEstimator::AddCameraToCameraConstraints(
     const std::unordered_map<ViewId, Vector3d>& orientations,
     std::unordered_map<ViewId, Vector3d>* positions) {
+  // Precompute R^T once per positioned view instead of per pairwise edge.
+  std::unordered_map<ViewId, Matrix3d> rot_transpose;
+  rot_transpose.reserve(positions->size());
+  for (const auto& entry : orientations) {
+    if (ContainsKey(*positions, entry.first)) {
+      rot_transpose.emplace(entry.first,
+                            AngleAxisToRotationMatrixTranspose(entry.second));
+    }
+  }
+
   for (const auto& view_pair : *view_pairs_) {
     const ViewId view_id1 = view_pair.first.first;
     const ViewId view_id2 = view_pair.first.second;
@@ -322,11 +350,10 @@ void NonlinearPositionEstimator::AddCameraToCameraConstraints(
       continue;
     }
 
-
     // Rotate the relative translation so that it is aligned to the global
     // orientation frame.
-    const Vector3d translation_direction = GetRotatedTranslation(
-        FindOrDie(orientations, view_id1), view_pair.second.position_2);
+    const Vector3d translation_direction =
+        FindOrDie(rot_transpose, view_id1) * view_pair.second.position_2;
 
     theia::opt::CostFunction* cost_function =
         PairwiseTranslationError::Create(translation_direction, 1.0, view_pair.second.scale_estimate);
@@ -359,18 +386,52 @@ void NonlinearPositionEstimator::AddPointToCameraConstraints(
       static_cast<double>(num_camera_to_camera_constraints) /
       static_cast<double>(num_point_to_camera_constraints);
 
+  // Precompute R^T once per positioned view for estimated track rays.
+  std::unordered_map<ViewId, Matrix3d> rot_transpose;
+  bool rot_transpose_built = false;
+
   triangulated_points_.reserve(tracks_to_add.size());
-  for (const auto track : tracks_to_add) {
+  for (const auto& track : tracks_to_add) {
     // if track is estimated
     if (track.second) {
-        triangulated_points_[track.first] = reconstruction_.Track(track.first)->Point().hnormalized();
+      if (!rot_transpose_built) {
+        rot_transpose.reserve(positions->size());
+        for (const auto& entry : orientations) {
+          if (ContainsKey(*positions, entry.first)) {
+            rot_transpose.emplace(
+                entry.first, AngleAxisToRotationMatrixTranspose(entry.second));
+          }
+        }
+        rot_transpose_built = true;
+      }
 
-        AddTrackToProblem(
-          track.first, orientations, point_to_camera_weight, positions);
+      Vector3d& point = triangulated_points_[track.first];
+      point = reconstruction_.Track(track.first)->Point().hnormalized();
+
+      for (const ViewId view_id : reconstruction_.Track(track.first)->ViewIds()) {
+        Vector3d* camera_position = FindOrNull(*positions, view_id);
+        if (camera_position == nullptr) {
+          continue;
+        }
+        const View* view = reconstruction_.View(view_id);
+        const Vector3d feature_ray =
+            (FindOrDie(rot_transpose, view_id) *
+             view->Camera().PixelToNormalizedCoordinates(
+                 view->GetFeature(track.first)->point_))
+                .normalized();
+
+        theia::opt::CostFunction* cost_function =
+            PairwiseTranslationError::Create(
+                feature_ray, point_to_camera_weight, -1.0);
+        problem_->AddResidualBlock(
+            cost_function,
+            new theia::opt::HuberLoss(options_.robust_loss_width),
+            camera_position->data(),
+            point.data());
+      }
     } else {
-        triangulated_points_[track.first] = 100.0 * rng_->RandVector3d();
+      triangulated_points_[track.first] = 100.0 * rng_->RandVector3d();
     }
-
   }
 
   VLOG(2) << num_point_to_camera_constraints
@@ -385,6 +446,7 @@ int NonlinearPositionEstimator::FindTracksForProblem(
   CHECK_NOTNULL(tracks_to_add)->clear();
 
   std::unordered_map<ViewId, int> tracks_per_camera;
+  tracks_per_camera.reserve(positions.size());
   for (const auto& position : positions) {
     tracks_per_camera[position.first] = 0;
   }
@@ -392,6 +454,9 @@ int NonlinearPositionEstimator::FindTracksForProblem(
   // Add the tracks that see the most views until each camera has the minimum
   // number of tracks.
   for (const auto& position : positions) {
+    if (tracks_per_camera[position.first] >= options_.min_num_points_per_view) {
+      continue;
+    }
     const View* view = reconstruction_.View(position.first);
     if (view == nullptr ||
         view->NumFeatures() < options_.min_num_points_per_view) {
@@ -400,7 +465,7 @@ int NonlinearPositionEstimator::FindTracksForProblem(
 
     // Get the tracks in sorted order so that we add the tracks that see the
     // most cameras first.
-    const std::vector<TrackId>& sorted_tracks =
+    const std::vector<TrackId> sorted_tracks =
         GetTracksSortedByNumViews(reconstruction_, *view, *tracks_to_add);
 
     for (size_t i = 0;
@@ -408,9 +473,9 @@ int NonlinearPositionEstimator::FindTracksForProblem(
          tracks_per_camera[position.first] < options_.min_num_points_per_view;
          i++) {
       // Update the number of point to camera constraints for each camera.
-      (*tracks_to_add)[sorted_tracks[i]] = reconstruction_.Track(sorted_tracks[i])->IsEstimated();
-      for (const ViewId view_id :
-           reconstruction_.Track(sorted_tracks[i])->ViewIds()) {
+      const Track* track = reconstruction_.Track(sorted_tracks[i]);
+      (*tracks_to_add)[sorted_tracks[i]] = track->IsEstimated();
+      for (const ViewId view_id : track->ViewIds()) {
         if (!ContainsKey(positions, view_id)) {
           continue;
         }
@@ -432,19 +497,21 @@ std::vector<TrackId> NonlinearPositionEstimator::GetTracksSortedByNumViews(
     const std::unordered_map<TrackId, bool>& existing_tracks) {
   std::vector<std::pair<TrackId, int> > views_per_track;
   views_per_track.reserve(view.NumFeatures());
-  const auto& track_ids = view.TrackIds();
-  for (const auto& track_id : track_ids) {
+  for (const auto& feature_entry : view.Features()) {
+    const TrackId track_id = feature_entry.first;
+    if (ContainsKey(existing_tracks, track_id)) {
+      continue;
+    }
     const Track* track = reconstruction.Track(track_id);
-
-    if (track == nullptr || ContainsKey(existing_tracks, track_id)) {
+    if (track == nullptr) {
       continue;
     }
     views_per_track.emplace_back(track_id, track->NumViews());
   }
 
   // Return an empty array if no tracks could be found for this view.
-  std::vector<TrackId> sorted_tracks(views_per_track.size());
-  if (views_per_track.size() == 0) {
+  std::vector<TrackId> sorted_tracks;
+  if (views_per_track.empty()) {
     return sorted_tracks;
   }
 
@@ -458,6 +525,7 @@ std::vector<TrackId> NonlinearPositionEstimator::GetTracksSortedByNumViews(
                     views_per_track.end(),
                     CompareViewsPerTrack);
 
+  sorted_tracks.resize(num_tracks_to_sort);
   for (int i = 0; i < num_tracks_to_sort; i++) {
     sorted_tracks[i] = views_per_track[i].first;
   }
@@ -469,19 +537,20 @@ void NonlinearPositionEstimator::AddTrackToProblem(
     const std::unordered_map<ViewId, Vector3d>& orientations,
     const double point_to_camera_weight,
     std::unordered_map<ViewId, Vector3d>* positions) {
+  Vector3d& point = FindOrDie(triangulated_points_, track_id);
   // For each view in the track add the point to camera correspondences.
   for (const ViewId view_id : reconstruction_.Track(track_id)->ViewIds()) {
-    if (!ContainsKey(*positions, view_id)) {
+    Vector3d* camera_position = FindOrNull(*positions, view_id);
+    if (camera_position == nullptr) {
       continue;
     }
-    Vector3d& camera_position = FindOrDie(*positions, view_id);
-    Vector3d& point = FindOrDie(triangulated_points_, track_id);
+    const View* view = reconstruction_.View(view_id);
 
     // Rotate the feature ray to be in the global orientation frame.
     const Vector3d feature_ray = GetRotatedFeatureRay(
-        reconstruction_.View(view_id)->Camera(),
+        view->Camera(),
         FindOrDie(orientations, view_id),
-        *reconstruction_.View(view_id)->GetFeature(track_id));
+        *view->GetFeature(track_id));
 
     // Rotate the relative translation so that it is aligned to the global
     // orientation frame.
@@ -491,7 +560,7 @@ void NonlinearPositionEstimator::AddTrackToProblem(
     // Add the residual block
     problem_->AddResidualBlock(cost_function,
                                new theia::opt::HuberLoss(options_.robust_loss_width),
-                               camera_position.data(),
+                               camera_position->data(),
                                point.data());
   }
 }

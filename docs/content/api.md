@@ -15,6 +15,6 @@ The chapters below document the underlying **C++** Theia library (classes, funct
 - [Rigs](rigs.md) — stereo / multi-camera `CameraRig`, captures, incremental & global reconstructors  
 - [Matching](matching.md) — correspondences, match database, `FeatureMatcherOptions` (`src/pytheia/matching`)  
 - [MVS](mvs.md) — view selection for MVSNet-style pipelines (`pytheia.mvs`)  
-- [Bundle adjustment](bundle_adjustment.md) — Ceres-based joint refinement  
+- [Bundle adjustment](bundle_adjustment.md) — joint refinement of cameras and points  
 - [Transformations](transformations.md) — Sim3 / Umeyama alignment, gDLS, transform reconstructions  
 - [IO](io.md) — reading and writing reconstruction data  

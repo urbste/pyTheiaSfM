@@ -4,71 +4,37 @@ Source and issues: [pyTheiaSfM on GitHub](https://github.com/urbste/pyTheiaSfM).
 
 ## Dependencies {#section-dependencies}
 
-pyTheia / Theia need a **C++17-capable** toolchain, **CMake 3.15+** (see root `CMakeLists.txt`), and:
-
 | Dependency | Role |
 |------------|------|
-| **[Eigen3](https://eigen.tuxfamily.org/)** | Dense linear algebra |
-| **[Ceres Solver](http://ceres-solver.org/)** | Non-linear least squares (bundle adjustment, many pose / alignment solvers) |
-| **glog**, **gflags** | Logging and flags (typical Ceres dependencies) |
+| C++17 compiler, **CMake 3.15+** | Toolchain |
+| **[Eigen](https://eigen.tuxfamily.org/) 5.0+** | Linear algebra (header-only; auto-fetched if not installed) |
+| System thread library | Multithreading |
+| Python with development headers | Python bindings |
 
-Install Eigen and Ceres from your distribution or build from source. Follow **[Ceres installation](http://ceres-solver.org/installation.html)** for BLAS/LAPACK or **SuiteSparse** choices; this fork does not require SuiteSparse in pyTheia’s math layer, but Ceres may still use it if you enable it there.
+Eigen is the only external library (and CMake automatically fetches Eigen 5.0.1 headers when Eigen 5.0+ is not installed locally; pass `-DTHEIA_FETCH_EIGEN=OFF` for offline builds). The nonlinear solver, logging and command line flags are part of pyTheia, and the other third-party code is in `libraries/`. NEON kernels for ARM64 are included.
 
-### Ceres version
-
-Use a **current Ceres 2.x** release (build from the latest stable tag in [ceres-solver/ceres-solver](https://github.com/ceres-solver/ceres-solver/releases)). Older 2.1.x builds remain fine for **CPU-only** workflows; **CUDA sparse** (cuDSS) support needs a Ceres version and build that actually compile the **cuDSS** component (see Ceres release notes and installation guide).
-
-### Optional: Ceres with CUDA (dense and sparse solvers)
-
-Ceres can accelerate **bundle adjustment** (and other solves that use Ceres’ linear algebra backends) on NVIDIA GPUs:
-
-1. **CUDA dense** — Ceres built with **CUDA** enabled (`USE_CUDA=ON` in Ceres; see upstream docs). Exposes Ceres’ **`CUDA`** dense linear algebra backend (`DenseLinearAlgebraLibraryType`). Typical pairing: dense Schur-style solvers with `dense_linear_algebra_library_type = ceres::CUDA`.
-2. **CUDA sparse** — Ceres built with **NVIDIA cuDSS** so the compiled library includes the **cuDSS** component (see Ceres documentation for cuDSS paths and CMake hints). Exposes **`CUDA_SPARSE`** (`SparseLinearAlgebraLibraryType`) for sparse Schur / sparse normal Cholesky–style solves.
-
-When you **configure pyTheia**, CMake detects what your installed Ceres supports:
-
-- **Dense CUDA:** a small `try_compile` check against Ceres headers (or override with `-DTHEIA_CERES_USE_CUDA=ON|OFF`).
-- **Sparse CUDA:** inspection of `CERES_COMPILED_COMPONENTS` for `cuDSS` (or override with `-DTHEIA_CERES_USE_CUDA_SPARSE=ON|OFF`).
-
-Configure log lines look like:
-
-- `Ceres was built with CUDA (dense linear algebra available)` or the fallback message if not.
-- `Ceres was built with CUDA sparse (cuDSS); BA can use CUDA_SPARSE` if cuDSS is present.
-
-These flags are passed into the **pybind11** extension so bindings match your Ceres capabilities. At **runtime**, GPU use is still controlled by **`BundleAdjustmentOptions`** (and the same Ceres enums elsewhere), e.g. `dense_linear_algebra_library_type` / `sparse_linear_algebra_library_type` — see [Bundle adjustment](bundle_adjustment.md).
-
-!!! note
-    Manylinux **wheels** shipped by the project are built against a **CPU** Ceres in the base image. To use **CUDA** dense or **CUDA_SPARSE** in Python, build pyTheia locally against a Ceres that was compiled with the desired GPU options.
+The optional CUDA solvers of the [initialization-free estimator](init_free.md) (`-DTHEIA_WITH_CUDA_SOLVERS=ON`, default `OFF`) also need the CUDA toolkit (host libraries only, no CUDA compiler). Bundle adjustment has no GPU backend.
 
 ## Building on Linux or WSL2 (on Windows) {#section-building}
 
-Example: Eigen and Ceres from source on Ubuntu (adjust paths and generators as needed).
+On Ubuntu:
 
 ```bash
-sudo apt install cmake build-essential libgflags-dev libgoogle-glog-dev libatlas-base-dev
-# optional: NVIDIA CUDA toolkit + cuDSS for Ceres GPU backends (see Ceres docs)
+sudo apt install cmake build-essential python3-dev
+```
 
-mkdir -p LIBS && cd LIBS
+To install Eigen 5.0.1 locally (instead of letting CMake fetch it automatically):
 
-# Eigen (example: 3.4.x)
-git clone https://gitlab.com/libeigen/eigen.git
-cd eigen && git checkout 3.4.0
-mkdir -p build && cd build && cmake .. && sudo cmake --install .
+```bash
+git clone --branch 5.0.1 --depth 1 https://gitlab.com/libeigen/eigen.git
+cmake -S eigen -B eigen/build -DBUILD_TESTING=OFF -DEIGEN_BUILD_BLAS=OFF -DEIGEN_BUILD_LAPACK=OFF -DEIGEN_BUILD_DEMOS=OFF -DEIGEN_BUILD_DOC=OFF
+sudo cmake --install eigen/build
+```
 
-# Ceres — use a current 2.x release; add -DUSE_CUDA=ON and cuDSS hints per Ceres docs for GPU
-cd ../../
-git clone https://github.com/ceres-solver/ceres-solver.git
-cd ceres-solver && git fetch --tags && git checkout "$(git tag -l '2.*' | sort -V | tail -1)"
-mkdir build && cd build
-cmake .. \
-  -DBUILD_TESTING=OFF \
-  -DBUILD_EXAMPLES=OFF \
-  -DBUILD_BENCHMARKS=OFF
-# Example GPU Ceres line (details in Ceres installation guide):
-# cmake .. ... -DUSE_CUDA=ON
+Without sudo, add `-DCMAKE_INSTALL_PREFIX=$HOME/eigen` to the first `cmake` command, drop `sudo`, and pass the location to the pyTheia build:
 
-cmake --build . -j"$(nproc)"
-sudo cmake --install .
+```bash
+export CMAKE_ARGS="-DEigen3_DIR=$HOME/eigen/share/eigen3/cmake"
 ```
 
 Then build the **Python** package from the pyTheia repo root (see repository `README.md` for `build_and_install.sh` and wheel flows):
@@ -78,6 +44,19 @@ python3 -m pip install -e .   # or: python3 setup.py bdist_wheel && pip install 
 ```
 
 Manylinux wheels can be built with Docker or scripts under `pypackage/` (see README).
+
+## Logging {#section-logging}
+
+Log messages go to stderr. Two environment variables control them:
+
+| Variable | Effect |
+|----------|--------|
+| `THEIA_VLOG` | Verbosity of `VLOG(n)` messages (default `0`). |
+| `THEIA_MINLOGLEVEL` | Lowest severity printed: `0` INFO (default), `1` WARNING, `2` ERROR, `3` FATAL. |
+
+`GLOG_v` and `GLOG_minloglevel` are still read if the `THEIA_` variable is not set. From C++, use `theia::SetVlogLevel`, `theia::SetMinLogLevel` and `theia::SetLogSink` ([`theia/util/logging.h`](https://github.com/urbste/pyTheiaSfM/blob/master/src/theia/util/logging.h)).
+
+Existing `#include <glog/logging.h>` and `#include <gflags/gflags.h>` lines keep working through the shims in `libraries/miniglog/`. The shims do not provide glog's `FLAGS_*` variables.
 
 ## Building the documentation (MkDocs) {#section-documentation-mkdocs}
 

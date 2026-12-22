@@ -35,7 +35,6 @@
 #include "theia/io/read_1dsfm.h"
 
 #include <Eigen/Core>
-#include <gflags/gflags.h>
 #include <glog/logging.h>
 
 #include <algorithm>

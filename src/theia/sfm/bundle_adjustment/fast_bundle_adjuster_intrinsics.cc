@@ -29,17 +29,402 @@
 #include "theia/sfm/camera/camera_intrinsics_model.h"
 #include "theia/sfm/camera/camera_intrinsics_model_type.h"
 #include "theia/sfm/feature.h"
-#include "theia/sfm/init_free/parallel_for.h"
 #include "theia/sfm/reconstruction.h"
 #include "theia/sfm/track.h"
 #include "theia/sfm/view.h"
+#include "theia/util/parallel_for.h"
 #include "theia/util/timer.h"
+
+#if defined(__aarch64__) || defined(_M_ARM64)
+#define THEIA_FAST_BA_ARM64_NEON 1
+#include <arm_neon.h>
+#else
+#define THEIA_FAST_BA_ARM64_NEON 0
+#endif
 
 namespace theia {
 namespace {
 
 constexpr int kMaxIntrinsics = 16;  // RAD_TAN_THIN_PRISM_FISHEYE
 constexpr int kMaxCamDof = 6 + kMaxIntrinsics;
+
+// Chunked parallel helper backed by the persistent theia::ParallelFor pool
+// (eliminates per-call std::thread creation/destruction inside LM & PCG loops).
+inline int NumParallelChunks(const int num_threads,
+                             const int num_items,
+                             const int min_items_per_chunk) {
+  if (num_items <= 0) {
+    return 0;
+  }
+  const int by_size =
+      std::max(1, num_items / std::max(1, min_items_per_chunk));
+  return std::max(1, std::min(num_threads, by_size));
+}
+
+template <typename Function>
+void ParallelForChunks(const int num_threads,
+                       const int num_items,
+                       const int min_items_per_chunk,
+                       const Function& fn) {
+  const int num_chunks =
+      NumParallelChunks(num_threads, num_items, min_items_per_chunk);
+  if (num_chunks == 0) {
+    return;
+  }
+  if (num_chunks == 1) {
+    fn(0, num_items, 0);
+    return;
+  }
+  theia::ParallelFor(
+      num_chunks, static_cast<size_t>(num_chunks), [&](const size_t chunk_u) {
+        const int chunk = static_cast<int>(chunk_u);
+        const int begin = static_cast<int>(
+            static_cast<long long>(num_items) * chunk / num_chunks);
+        const int end = static_cast<int>(
+            static_cast<long long>(num_items) * (chunk + 1) / num_chunks);
+        fn(begin, end, chunk);
+      });
+}
+
+#if THEIA_FAST_BA_ARM64_NEON
+// ============================================================================
+// ARM64 NEON FMA microkernels for compact 6x6 Skyline & variable-DOF Schur BA.
+// ============================================================================
+
+// C -= A^T * B for compact 6x6 row-major float blocks (zero transpose).
+inline void SubMat6x6T_Compact_F32_Neon(float* __restrict__ C,
+                                        const float* __restrict__ A,
+                                        const float* __restrict__ B) {
+  float32x4_t b0[6];
+  float32x2_t b4[6];
+  for (int p = 0; p < 6; ++p) {
+    b0[p] = vld1q_f32(B + 6 * p);
+    b4[p] = vld1_f32(B + 6 * p + 4);
+  }
+  for (int r = 0; r < 6; ++r) {
+    float* cr = C + 6 * r;
+    float32x4_t c0 = vld1q_f32(cr);
+    float32x2_t c4 = vld1_f32(cr + 4);
+    for (int p = 0; p < 6; ++p) {
+      const float apr = A[6 * p + r];
+      c0 = vfmsq_n_f32(c0, b0[p], apr);
+      c4 = vfms_n_f32(c4, b4[p], apr);
+    }
+    vst1q_f32(cr, c0);
+    vst1_f32(cr + 4, c4);
+  }
+}
+
+// C -= A^T * B for compact 6x6 row-major double blocks (zero transpose).
+inline void SubMat6x6T_Compact_F64_Neon(double* __restrict__ C,
+                                        const double* __restrict__ A,
+                                        const double* __restrict__ B) {
+  float64x2_t b0[6], b2[6], b4[6];
+  for (int p = 0; p < 6; ++p) {
+    b0[p] = vld1q_f64(B + 6 * p);
+    b2[p] = vld1q_f64(B + 6 * p + 2);
+    b4[p] = vld1q_f64(B + 6 * p + 4);
+  }
+  for (int r = 0; r < 6; ++r) {
+    double* cr = C + 6 * r;
+    float64x2_t c0 = vld1q_f64(cr);
+    float64x2_t c2 = vld1q_f64(cr + 2);
+    float64x2_t c4 = vld1q_f64(cr + 4);
+    for (int p = 0; p < 6; ++p) {
+      const double apr = A[6 * p + r];
+      c0 = vfmsq_n_f64(c0, b0[p], apr);
+      c2 = vfmsq_n_f64(c2, b2[p], apr);
+      c4 = vfmsq_n_f64(c4, b4[p], apr);
+    }
+    vst1q_f64(cr, c0);
+    vst1q_f64(cr + 2, c2);
+    vst1q_f64(cr + 4, c4);
+  }
+}
+
+// Solve U^T * X = X in-place for compact 6x6 row-major upper-triangular U.
+inline void TrsmLeftUpperT6x6_Compact_F32_Neon(const float* __restrict__ U,
+                                               float* __restrict__ X) {
+  float32x4_t x0[6];
+  float32x2_t x4[6];
+  for (int r = 0; r < 6; ++r) {
+    float32x4_t r0 = vld1q_f32(X + 6 * r);
+    float32x2_t r4 = vld1_f32(X + 6 * r + 4);
+    for (int k = 0; k < r; ++k) {
+      const float ukr = U[6 * k + r];
+      r0 = vfmsq_n_f32(r0, x0[k], ukr);
+      r4 = vfms_n_f32(r4, x4[k], ukr);
+    }
+    const float inv_d = 1.0f / U[6 * r + r];
+    x0[r] = vmulq_n_f32(r0, inv_d);
+    x4[r] = vmul_n_f32(r4, inv_d);
+    vst1q_f32(X + 6 * r, x0[r]);
+    vst1_f32(X + 6 * r + 4, x4[r]);
+  }
+}
+
+inline void TrsmLeftUpperT6x6_Compact_F64_Neon(const double* __restrict__ U,
+                                               double* __restrict__ X) {
+  float64x2_t x0[6], x2[6], x4[6];
+  for (int r = 0; r < 6; ++r) {
+    float64x2_t r0 = vld1q_f64(X + 6 * r);
+    float64x2_t r2 = vld1q_f64(X + 6 * r + 2);
+    float64x2_t r4 = vld1q_f64(X + 6 * r + 4);
+    for (int k = 0; k < r; ++k) {
+      const double ukr = U[6 * k + r];
+      r0 = vfmsq_n_f64(r0, x0[k], ukr);
+      r2 = vfmsq_n_f64(r2, x2[k], ukr);
+      r4 = vfmsq_n_f64(r4, x4[k], ukr);
+    }
+    const double inv_d = 1.0 / U[6 * r + r];
+    x0[r] = vmulq_n_f64(r0, inv_d);
+    x2[r] = vmulq_n_f64(r2, inv_d);
+    x4[r] = vmulq_n_f64(r4, inv_d);
+    vst1q_f64(X + 6 * r, x0[r]);
+    vst1q_f64(X + 6 * r + 2, x2[r]);
+    vst1q_f64(X + 6 * r + 4, x4[r]);
+  }
+}
+
+// xj -= Uij^T * xi (Uij compact 6x6 row-major Scalar, xi/xj double[6]).
+template <typename Scalar>
+inline void SubMatTransVec6_Compact_Neon(double* __restrict__ xj,
+                                         const Scalar* __restrict__ Uij,
+                                         const double* __restrict__ xi) {
+  float64x2_t y0 = vld1q_f64(xj);
+  float64x2_t y2 = vld1q_f64(xj + 2);
+  float64x2_t y4 = vld1q_f64(xj + 4);
+  for (int r = 0; r < 6; ++r) {
+    const Scalar* ur = Uij + 6 * r;
+    const double xir = xi[r];
+    if constexpr (std::is_same_v<Scalar, double>) {
+      y0 = vfmsq_n_f64(y0, vld1q_f64(ur), xir);
+      y2 = vfmsq_n_f64(y2, vld1q_f64(ur + 2), xir);
+      y4 = vfmsq_n_f64(y4, vld1q_f64(ur + 4), xir);
+    } else {
+      y0 = vfmsq_n_f64(y0, vcvt_f64_f32(vld1_f32(ur)), xir);
+      y2 = vfmsq_n_f64(y2, vcvt_f64_f32(vld1_f32(ur + 2)), xir);
+      y4 = vfmsq_n_f64(y4, vcvt_f64_f32(vld1_f32(ur + 4)), xir);
+    }
+  }
+  vst1q_f64(xj, y0);
+  vst1q_f64(xj + 2, y2);
+  vst1q_f64(xj + 4, y4);
+}
+
+// xk -= Uki * xi (Uki compact 6x6 row-major Scalar, xi/xk double[6]).
+template <typename Scalar>
+inline void SubMatVec6_Compact_Neon(double* __restrict__ xk,
+                                    const Scalar* __restrict__ Uki,
+                                    const double* __restrict__ xi) {
+  const float64x2_t x0 = vld1q_f64(xi);
+  const float64x2_t x2 = vld1q_f64(xi + 2);
+  const float64x2_t x4 = vld1q_f64(xi + 4);
+  for (int r = 0; r < 6; ++r) {
+    const Scalar* ur = Uki + 6 * r;
+    float64x2_t acc;
+    if constexpr (std::is_same_v<Scalar, double>) {
+      acc = vmulq_f64(vld1q_f64(ur), x0);
+      acc = vfmaq_f64(acc, vld1q_f64(ur + 2), x2);
+      acc = vfmaq_f64(acc, vld1q_f64(ur + 4), x4);
+    } else {
+      acc = vmulq_f64(vcvt_f64_f32(vld1_f32(ur)), x0);
+      acc = vfmaq_f64(acc, vcvt_f64_f32(vld1_f32(ur + 2)), x2);
+      acc = vfmaq_f64(acc, vcvt_f64_f32(vld1_f32(ur + 4)), x4);
+    }
+    xk[r] -= vaddvq_f64(acc);
+  }
+}
+
+// Bcc += jc0 * jc0^T + jc1 * jc1^T for compact 6x6 row-major SchurScalar.
+template <typename SchurScalar>
+inline void AddOuter2x6_Compact_Neon(SchurScalar* __restrict__ Bcc,
+                                     const double jc0[6],
+                                     const double jc1[6]) {
+  const float64x2_t v00 = vld1q_f64(jc0 + 0);
+  const float64x2_t v02 = vld1q_f64(jc0 + 2);
+  const float64x2_t v04 = vld1q_f64(jc0 + 4);
+  const float64x2_t v10 = vld1q_f64(jc1 + 0);
+  const float64x2_t v12 = vld1q_f64(jc1 + 2);
+  const float64x2_t v14 = vld1q_f64(jc1 + 4);
+  for (int r = 0; r < 6; ++r) {
+    const double a0 = jc0[r], a1 = jc1[r];
+    if constexpr (std::is_same_v<SchurScalar, double>) {
+      double* dst = Bcc + 6 * r;
+      float64x2_t c0 = vfmaq_n_f64(vld1q_f64(dst + 0), v00, a0);
+      float64x2_t c2 = vfmaq_n_f64(vld1q_f64(dst + 2), v02, a0);
+      float64x2_t c4 = vfmaq_n_f64(vld1q_f64(dst + 4), v04, a0);
+      c0 = vfmaq_n_f64(c0, v10, a1);
+      c2 = vfmaq_n_f64(c2, v12, a1);
+      c4 = vfmaq_n_f64(c4, v14, a1);
+      vst1q_f64(dst + 0, c0);
+      vst1q_f64(dst + 2, c2);
+      vst1q_f64(dst + 4, c4);
+    } else {
+      float64x2_t s0 = vfmaq_n_f64(vmulq_n_f64(v00, a0), v10, a1);
+      float64x2_t s2 = vfmaq_n_f64(vmulq_n_f64(v02, a0), v12, a1);
+      float64x2_t s4 = vfmaq_n_f64(vmulq_n_f64(v04, a0), v14, a1);
+      float* dst = Bcc + 6 * r;
+      const float32x4_t s03 = vcombine_f32(vcvt_f32_f64(s0), vcvt_f32_f64(s2));
+      const float32x2_t s45 = vcvt_f32_f64(s4);
+      vst1q_f32(dst + 0, vaddq_f32(vld1q_f32(dst + 0), s03));
+      vst1_f32(dst + 4, vadd_f32(vld1_f32(dst + 4), s45));
+    }
+  }
+}
+
+// Sab -= Wa (6x3 double) * Etb (3x6 double) into compact 6x6 row-major block.
+template <typename SchurScalar>
+inline void SubMat6x3_Compact_Neon(SchurScalar* __restrict__ Sab,
+                                   const double* __restrict__ Wa,
+                                   const double* __restrict__ Etb) {
+  const float64x2_t e00 = vld1q_f64(Etb + 0);
+  const float64x2_t e02 = vld1q_f64(Etb + 2);
+  const float64x2_t e04 = vld1q_f64(Etb + 4);
+  const float64x2_t e10 = vld1q_f64(Etb + 6);
+  const float64x2_t e12 = vld1q_f64(Etb + 8);
+  const float64x2_t e14 = vld1q_f64(Etb + 10);
+  const float64x2_t e20 = vld1q_f64(Etb + 12);
+  const float64x2_t e22 = vld1q_f64(Etb + 14);
+  const float64x2_t e24 = vld1q_f64(Etb + 16);
+  for (int r = 0; r < 6; ++r) {
+    const double w0 = Wa[3 * r + 0];
+    const double w1 = Wa[3 * r + 1];
+    const double w2 = Wa[3 * r + 2];
+    if constexpr (std::is_same_v<SchurScalar, double>) {
+      double* dst = Sab + 6 * r;
+      float64x2_t c0 = vfmsq_n_f64(vld1q_f64(dst + 0), e00, w0);
+      float64x2_t c2 = vfmsq_n_f64(vld1q_f64(dst + 2), e02, w0);
+      float64x2_t c4 = vfmsq_n_f64(vld1q_f64(dst + 4), e04, w0);
+      c0 = vfmsq_n_f64(c0, e10, w1);
+      c2 = vfmsq_n_f64(c2, e12, w1);
+      c4 = vfmsq_n_f64(c4, e14, w1);
+      c0 = vfmsq_n_f64(c0, e20, w2);
+      c2 = vfmsq_n_f64(c2, e22, w2);
+      c4 = vfmsq_n_f64(c4, e24, w2);
+      vst1q_f64(dst + 0, c0);
+      vst1q_f64(dst + 2, c2);
+      vst1q_f64(dst + 4, c4);
+    } else {
+      float64x2_t s0 = vmulq_n_f64(e00, w0);
+      float64x2_t s2 = vmulq_n_f64(e02, w0);
+      float64x2_t s4 = vmulq_n_f64(e04, w0);
+      s0 = vfmaq_n_f64(s0, e10, w1);
+      s2 = vfmaq_n_f64(s2, e12, w1);
+      s4 = vfmaq_n_f64(s4, e14, w1);
+      s0 = vfmaq_n_f64(s0, e20, w2);
+      s2 = vfmaq_n_f64(s2, e22, w2);
+      s4 = vfmaq_n_f64(s4, e24, w2);
+      float* dst = Sab + 6 * r;
+      const float32x4_t s03 = vcombine_f32(vcvt_f32_f64(s0), vcvt_f32_f64(s2));
+      const float32x2_t s45 = vcvt_f32_f64(s4);
+      vst1q_f32(dst + 0, vsubq_f32(vld1q_f32(dst + 0), s03));
+      vst1_f32(dst + 4, vsub_f32(vld1_f32(dst + 4), s45));
+    }
+  }
+}
+
+// Bii += jc0 * jc0^T + jc1 * jc1^T for variable D x D row-major block.
+template <typename SchurScalar>
+inline void AddOuter2xD_Full_Neon(SchurScalar* __restrict__ Bii,
+                                  const double* __restrict__ jc0,
+                                  const double* __restrict__ jc1,
+                                  const int D) {
+  for (int r = 0; r < D; ++r) {
+    const double a0 = jc0[r], a1 = jc1[r];
+    SchurScalar* row = Bii + r * D;
+    int c = 0;
+    for (; c + 1 < D; c += 2) {
+      if constexpr (std::is_same_v<SchurScalar, double>) {
+        float64x2_t acc = vfmaq_n_f64(vld1q_f64(row + c), vld1q_f64(jc0 + c), a0);
+        acc = vfmaq_n_f64(acc, vld1q_f64(jc1 + c), a1);
+        vst1q_f64(row + c, acc);
+      } else {
+        float64x2_t s = vfmaq_n_f64(vmulq_n_f64(vld1q_f64(jc0 + c), a0),
+                                    vld1q_f64(jc1 + c), a1);
+        vst1_f32(row + c, vadd_f32(vld1_f32(row + c), vcvt_f32_f64(s)));
+      }
+    }
+    if (c < D) {
+      row[c] += static_cast<SchurScalar>(a0 * jc0[c] + a1 * jc1[c]);
+    }
+  }
+}
+
+// Sab -= Wa (Da x 3 double) * Etb (3 x Db double) into Da x Db row-major block.
+template <typename SchurScalar>
+inline void SubMatDx3_Full_Neon(SchurScalar* __restrict__ Sab,
+                                const double* __restrict__ Wa,
+                                const double* __restrict__ Etb,
+                                const int Da,
+                                const int Db) {
+  const double* e0 = Etb;
+  const double* e1 = Etb + Db;
+  const double* e2 = Etb + 2 * Db;
+  for (int r = 0; r < Da; ++r) {
+    const double w0 = Wa[3 * r + 0];
+    const double w1 = Wa[3 * r + 1];
+    const double w2 = Wa[3 * r + 2];
+    SchurScalar* row = Sab + r * Db;
+    int c = 0;
+    for (; c + 1 < Db; c += 2) {
+      if constexpr (std::is_same_v<SchurScalar, double>) {
+        float64x2_t acc = vfmsq_n_f64(vld1q_f64(row + c), vld1q_f64(e0 + c), w0);
+        acc = vfmsq_n_f64(acc, vld1q_f64(e1 + c), w1);
+        acc = vfmsq_n_f64(acc, vld1q_f64(e2 + c), w2);
+        vst1q_f64(row + c, acc);
+      } else {
+        float64x2_t s = vmulq_n_f64(vld1q_f64(e0 + c), w0);
+        s = vfmaq_n_f64(s, vld1q_f64(e1 + c), w1);
+        s = vfmaq_n_f64(s, vld1q_f64(e2 + c), w2);
+        vst1_f32(row + c, vsub_f32(vld1_f32(row + c), vcvt_f32_f64(s)));
+      }
+    }
+    if (c < Db) {
+      row[c] -= static_cast<SchurScalar>(w0 * e0[c] + w1 * e1[c] + w2 * e2[c]);
+    }
+  }
+}
+
+// Upper-triangular dense Schur update for Mode A kDense.
+template <typename SchurScalar>
+inline void SubMatDx3_Upper_Neon(SchurScalar* __restrict__ S_mat,
+                                 const int P_dim,
+                                 const int oa_g,
+                                 const int ob_g,
+                                 const double* __restrict__ Wa,
+                                 const double* __restrict__ Etb,
+                                 const int Da,
+                                 const int Db,
+                                 const bool same_cam) {
+  const double* e0 = Etb;
+  const double* e1 = Etb + Db;
+  const double* e2 = Etb + 2 * Db;
+  for (int r = 0; r < Da; ++r) {
+    const double w0 = Wa[3 * r + 0];
+    const double w1 = Wa[3 * r + 1];
+    const double w2 = Wa[3 * r + 2];
+    SchurScalar* row = S_mat + static_cast<size_t>(oa_g + r) * P_dim + ob_g;
+    int c = same_cam ? r : 0;
+    for (; c + 1 < Db; c += 2) {
+      if constexpr (std::is_same_v<SchurScalar, double>) {
+        float64x2_t acc = vfmsq_n_f64(vld1q_f64(row + c), vld1q_f64(e0 + c), w0);
+        acc = vfmsq_n_f64(acc, vld1q_f64(e1 + c), w1);
+        acc = vfmsq_n_f64(acc, vld1q_f64(e2 + c), w2);
+        vst1q_f64(row + c, acc);
+      } else {
+        float64x2_t s = vmulq_n_f64(vld1q_f64(e0 + c), w0);
+        s = vfmaq_n_f64(s, vld1q_f64(e1 + c), w1);
+        s = vfmaq_n_f64(s, vld1q_f64(e2 + c), w2);
+        vst1_f32(row + c, vsub_f32(vld1_f32(row + c), vcvt_f32_f64(s)));
+      }
+    }
+    if (c < Db) {
+      row[c] -= static_cast<SchurScalar>(w0 * e0[c] + w1 * e1[c] + w2 * e2[c]);
+    }
+  }
+}
+#endif  // THEIA_FAST_BA_ARM64_NEON
 
 // ============================================================================
 // SO(3) and small linear algebra helpers
@@ -390,7 +775,7 @@ double EvaluateVarCost(const VarProblem& P,
   std::vector<double> chunk_cost(n_chunks, 0.0);
 
   if (T > 0) {
-    ParallelFor(
+    ParallelForChunks(
         num_threads, T, 512,
         [&](const int begin, const int end, const int chunk) {
           double local = 0.0;
@@ -794,6 +1179,15 @@ struct CompactSkyline6 {
   }
 
   bool Factorize() {
+#if THEIA_FAST_BA_ARM64_NEON
+    auto sub_at_b = [&](Mat6& C, const Mat6& A, const Mat6& B) {
+      if constexpr (std::is_same_v<Scalar, float>) {
+        SubMat6x6T_Compact_F32_Neon(C.data(), A.data(), B.data());
+      } else {
+        SubMat6x6T_Compact_F64_Neon(C.data(), A.data(), B.data());
+      }
+    };
+#else
     const bool use_avx512 = theia::opt::detail::HasAvx512FBsc();
     const bool use_avx2 = theia::opt::detail::HasAvx2FmaBsc();
     auto sub_at_b = [&](Mat6& C, const Mat6& A, const Mat6& B) {
@@ -803,6 +1197,7 @@ struct CompactSkyline6 {
       theia::opt::detail::SubMulTransDispatch<Scalar, 6>(
           C.data(), At.data(), Bt.data(), use_avx512, use_avx2);
     };
+#endif
     for (int j = 0; j < N; ++j) {
       const int top_j = col_top[j];
       for (int i = top_j; i < j; ++i) {
@@ -813,11 +1208,19 @@ struct CompactSkyline6 {
         }
         const Mat6& Uii = Block(i, i);
         // Solve Uii^T * X = Uij
+#if THEIA_FAST_BA_ARM64_NEON
+        if constexpr (std::is_same_v<Scalar, float>) {
+          TrsmLeftUpperT6x6_Compact_F32_Neon(Uii.data(), Uij.data());
+        } else {
+          TrsmLeftUpperT6x6_Compact_F64_Neon(Uii.data(), Uij.data());
+        }
+#else
         for (int r = 0; r < 6; ++r) {
           const Scalar inv_d = Scalar(1) / Uii(r, r);
           for (int k = 0; k < r; ++k) Uij.row(r) -= Uii(k, r) * Uij.row(k);
           Uij.row(r) *= inv_d;
         }
+#endif
       }
       Mat6& Ujj = Block(j, j);
       for (int k = top_j; k < j; ++k) {
@@ -856,11 +1259,15 @@ struct CompactSkyline6 {
       for (int i = col_top[j]; i < j; ++i) {
         const Mat6& Uij = Block(i, j);
         const double* xi = x + 6 * i;
+#if THEIA_FAST_BA_ARM64_NEON
+        SubMatTransVec6_Compact_Neon<Scalar>(xj, Uij.data(), xi);
+#else
         for (int c = 0; c < 6; ++c) {
           double acc = 0.0;
           for (int r = 0; r < 6; ++r) acc += static_cast<double>(Uij(r, c)) * xi[r];
           xj[c] -= acc;
         }
+#endif
       }
       const Mat6& Ujj = Block(j, j);
       for (int r = 0; r < 6; ++r) {
@@ -881,11 +1288,15 @@ struct CompactSkyline6 {
       for (int k = col_top[i]; k < i; ++k) {
         const Mat6& Uki = Block(k, i);
         double* xk = x + 6 * k;
+#if THEIA_FAST_BA_ARM64_NEON
+        SubMatVec6_Compact_Neon<Scalar>(xk, Uki.data(), xi);
+#else
         for (int r = 0; r < 6; ++r) {
           double acc = 0.0;
           for (int c = 0; c < 6; ++c) acc += static_cast<double>(Uki(r, c)) * xi[c];
           xk[r] -= acc;
         }
+#endif
       }
     }
   }
@@ -1301,7 +1712,7 @@ void RunPerCameraFusedLM(VarProblem& P,
 
     // 3. Parallel Fused Projection + Analytic Jacobians + Point Schur
     if (T > 0) {
-      ParallelFor(
+      ParallelForChunks(
           n_chunks, n_chunks, 1,
           [&](const int ch_begin, const int ch_end, const int) {
             std::vector<int> cams_t;
@@ -1505,12 +1916,16 @@ void RunPerCameraFusedLM(VarProblem& P,
                     SchurScalar* Bii = (tier == PerCamTier::kBlockSparse)
                                            ? (sparse_chunks[ch].diag.data() + diag_off[cid])
                                            : (diag_chunks[ch].bcc_diag.data() + diag_off[cid]);
+#if THEIA_FAST_BA_ARM64_NEON
+                    AddOuter2xD_Full_Neon<SchurScalar>(Bii, jc0, jc1, D);
+#else
                     for (int a = 0; a < D; ++a) {
                       SchurScalar* row = Bii + a * D;
                       for (int b = 0; b < D; ++b) {
                         row[b] += static_cast<SchurScalar>(jc0[a] * jc0[b] + jc1[a] * jc1[b]);
                       }
                     }
+#endif
                     if (depth_w != 0.0f) {
                       for (int a = 0; a < 6; ++a) {
                         SchurScalar* row = Bii + a * D;
@@ -1622,6 +2037,9 @@ void RunPerCameraFusedLM(VarProblem& P,
                   if (tier == PerCamTier::kIterativePcg) {
                     const double* Eta = Et_buf.data() + et_offs[a];
                     SchurScalar* Sii = diag_chunks[ch].s_diag.data() + diag_off[ca];
+#if THEIA_FAST_BA_ARM64_NEON
+                    SubMatDx3_Full_Neon<SchurScalar>(Sii, Wa, Eta, Da, Da);
+#else
                     for (int r = 0; r < Da; ++r) {
                       const double w0 = Wa[3 * r], w1 = Wa[3 * r + 1], w2 = Wa[3 * r + 2];
                       SchurScalar* row = Sii + r * Da;
@@ -1630,6 +2048,7 @@ void RunPerCameraFusedLM(VarProblem& P,
                             w0 * Eta[c] + w1 * Eta[Da + c] + w2 * Eta[2 * Da + c]);
                       }
                     }
+#endif
                     continue;
                   }
                   for (int b = a; b < nf; ++b) {
@@ -1639,6 +2058,11 @@ void RunPerCameraFusedLM(VarProblem& P,
                     if (tier == PerCamTier::kDense) {
                       const int oa_g = cam_off[ca], ob_g = cam_off[cb];
                       SchurScalar* S_mat = dense_chunks[ch].S.data();
+#if THEIA_FAST_BA_ARM64_NEON
+                      SubMatDx3_Upper_Neon<SchurScalar>(S_mat, P_dim, oa_g, ob_g,
+                                                        Wa, Etb, Da, Db,
+                                                        ca == cb);
+#else
                       for (int r = 0; r < Da; ++r) {
                         const double w0 = Wa[3 * r], w1 = Wa[3 * r + 1], w2 = Wa[3 * r + 2];
                         SchurScalar* row =
@@ -1649,10 +2073,14 @@ void RunPerCameraFusedLM(VarProblem& P,
                               w0 * Etb[c] + w1 * Etb[Db + c] + w2 * Etb[2 * Db + c]);
                         }
                       }
+#endif
                     } else {
                       SchurScalar* Sab = (ca == cb)
                                              ? (sparse_chunks[ch].diag.data() + diag_off[ca])
                                              : sparse_chunks[ch].GetOff(ca, cb);
+#if THEIA_FAST_BA_ARM64_NEON
+                      SubMatDx3_Full_Neon<SchurScalar>(Sab, Wa, Etb, Da, Db);
+#else
                       for (int r = 0; r < Da; ++r) {
                         const double w0 = Wa[3 * r], w1 = Wa[3 * r + 1], w2 = Wa[3 * r + 2];
                         SchurScalar* row = Sab + r * Db;
@@ -1661,6 +2089,7 @@ void RunPerCameraFusedLM(VarProblem& P,
                               w0 * Etb[c] + w1 * Etb[Db + c] + w2 * Etb[2 * Db + c]);
                         }
                       }
+#endif
                     }
                   }
                 }
@@ -1831,7 +2260,7 @@ void RunPerCameraFusedLM(VarProblem& P,
             yb.noalias() += Hab.transpose() * va;
           }
           if (T > 0) {
-            ParallelFor(
+            ParallelForChunks(
                 num_threads, T, 512,
                 [&](const int begin, const int end, const int chunk) {
                   auto& ly = pcg_ty[chunk];
@@ -2021,7 +2450,7 @@ void RunPerCameraFusedLM(VarProblem& P,
     const int bsub_chunks = (T > 0) ? NumParallelChunks(num_threads, T, 512) : 1;
     std::vector<double> pred_pt_chunks(bsub_chunks, 0.0);
     if (T > 0) {
-      ParallelFor(
+      ParallelForChunks(
           num_threads, T, 512,
           [&](const int begin, const int end, const int chunk) {
             double local_pred = 0.0;
@@ -2370,7 +2799,7 @@ void RunSharedBorderLM(VarProblem& P,
 
     // 3. Parallel Track Schur Elimination into S_cc, S_ck, S_kk
     if (T > 0) {
-      ParallelFor(
+      ParallelForChunks(
           n_chunks, n_chunks, 1,
           [&](const int ch_begin, const int ch_end, const int) {
             std::vector<int> cams_t;
@@ -2499,10 +2928,17 @@ void RunSharedBorderLM(VarProblem& P,
                     for (int a = 0; a < 6; ++a) {
                       ck.gc[6 * cid + a] -= jc0[a] * r0 + jc1[a] * r1;
                       chunk_raw_cam_diag[ch][6 * cid + a] += jc0[a] * jc0[a] + jc1[a] * jc1[a];
+                    }
+#if THEIA_FAST_BA_ARM64_NEON
+                    AddOuter2x6_Compact_Neon<SchurScalar>(ck.diag_cc[cid].data(),
+                                                          jc0, jc1);
+#else
+                    for (int a = 0; a < 6; ++a) {
                       for (int b = 0; b < 6; ++b)
                         ck.diag_cc[cid](a, b) +=
                             static_cast<SchurScalar>(jc0[a] * jc0[b] + jc1[a] * jc1[b]);
                     }
+#endif
                     double jdc[6] = {0};
                     if (depth_w != 0.0f) {
                       if (!fix_pos) {
@@ -2661,21 +3097,29 @@ void RunSharedBorderLM(VarProblem& P,
                   if (tier == SharedTier::kIterativePcg) {
                     const double* Eta = Et_c.data() + 18 * a;
                     Mat6& Sii = ck.s_diag_cc[ca];
+#if THEIA_FAST_BA_ARM64_NEON
+                    SubMat6x3_Compact_Neon<SchurScalar>(Sii.data(), Wa, Eta);
+#else
                     for (int r = 0; r < 6; ++r)
                       for (int c = 0; c < 6; ++c)
                         Sii(r, c) -= static_cast<SchurScalar>(
                             Wa[3 * r] * Eta[c] + Wa[3 * r + 1] * Eta[6 + c] +
                             Wa[3 * r + 2] * Eta[12 + c]);
+#endif
                   } else {
                     for (int b = a; b < nf; ++b) {
                       const int cb = cams_t[b];
                       const double* Etb = Et_c.data() + 18 * b;
                       Mat6& Sab = (ca == cb) ? ck.diag_cc[ca] : ck.GetOff(ca, cb);
+#if THEIA_FAST_BA_ARM64_NEON
+                      SubMat6x3_Compact_Neon<SchurScalar>(Sab.data(), Wa, Etb);
+#else
                       for (int r = 0; r < 6; ++r)
                         for (int c = 0; c < 6; ++c)
                           Sab(r, c) -= static_cast<SchurScalar>(
                               Wa[3 * r] * Etb[c] + Wa[3 * r + 1] * Etb[6 + c] +
                               Wa[3 * r + 2] * Etb[12 + c]);
+#endif
                     }
                   }
                   // Subtract S_ck -= W_c * Et_k (not needed for PCG)
@@ -2889,7 +3333,7 @@ void RunSharedBorderLM(VarProblem& P,
           yb.noalias() += Hab.transpose() * va;
         }
         if (T > 0) {
-          ParallelFor(
+          ParallelForChunks(
               num_threads, T, 512,
               [&](const int begin, const int end, const int chunk) {
                 auto& ly = pcg_ty[chunk];
@@ -3112,7 +3556,7 @@ void RunSharedBorderLM(VarProblem& P,
     const int bsub_chunks = (T > 0) ? NumParallelChunks(num_threads, T, 512) : 1;
     std::vector<double> pred_pt_chunks(bsub_chunks, 0.0);
     if (T > 0) {
-      ParallelFor(
+      ParallelForChunks(
           num_threads, T, 512,
           [&](const int begin, const int end, const int chunk) {
             double local_pred = 0.0;
@@ -3768,7 +4212,7 @@ bool TryFastBundleAdjustVarIntrinsics(
 
   // Sort observations within each track by ascending cam_idx (guarantees ca <= cb).
   if (num_tracks > 0) {
-    ParallelFor(
+    ParallelForChunks(
         std::max(1, options.num_threads), num_tracks, 512,
         [&](const int begin, const int end, const int) {
           for (int nt = begin; nt < end; ++nt) {

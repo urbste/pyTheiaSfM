@@ -55,6 +55,8 @@ namespace theia {
 //   https://github.com/colmap/colmap/blob/master/src/base/visibility_pyramid.h
 class VisibilityPyramid {
  public:
+  VisibilityPyramid() = default;
+
   // The inputs are the view/image width and height, as well as the number of
   // desired levels in the image pyramid.
   VisibilityPyramid(const int width,
@@ -64,18 +66,30 @@ class VisibilityPyramid {
   // Add a point to the visibility pyramid.
   void AddPoint(const Eigen::Vector2d& point);
 
+  // Remove a previously added point from the visibility pyramid.
+  void RemovePoint(const Eigen::Vector2d& point);
+
   // Compute the score of the visibility pyramid. Higher scores indicate that
   // the view is better constrained by the points.
-  int ComputeScore() const;
+  int ComputeScore() const { return score_; }
+
+  // Return the number of points currently in the visibility pyramid.
+  int NumPoints() const { return num_points_; }
 
  private:
-  const int width_, height_, num_pyramid_levels_, max_cells_in_dimension_;
-  // The pyramid represents all levels of image grids that keep track of the
-  // features. The score of the pyramid may be efficiently computed with the
-  // count() method that Eigen provides to determine occupancy.
-  //
-  // The pyramid is stored from coarse to fine and is indexed as (x, y).
-  std::vector<Eigen::MatrixXi> pyramid_;
+  int width_ = 0;
+  int height_ = 0;
+  int num_pyramid_levels_ = 0;
+  int max_cells_in_dimension_ = 0;
+  int score_ = 0;
+  int num_points_ = 0;
+
+  // All pyramid levels packed contiguously from coarse (level 0, 2x2) to fine
+  // (level num_pyramid_levels_ - 1). Each cell stores the count of points
+  // falling into that cell.
+  std::vector<int> cells_;
+  std::vector<int> level_offsets_;
+  std::vector<int> level_weights_;
 };
 }  // namespace theia
 

@@ -6,7 +6,7 @@ pyTheia provides extensive Python wrappers for Theia and actually extends the or
 
 -   Dependencies adjusted: RapidJSON is vendored via cereal headers; raster image I/O and OpenImageIO were removed from the C++ tree (use Python/OpenCV for images)
 -   Image processing and feature detection is supposed to be done in Python
--   GPL SuiteSparse: Optional for ceres, however all GPL related code was removed from src/math/matrix/sparse_cholesky_llt.cc (cholmod -\> Eigen::SimplicialLDLT). This will probably be slower on large problems and potentially numerically a bit more unstable.
+-   Ceres Solver, SuiteSparse, glog and gflags were removed: the nonlinear solver and logging are native, and Eigen is the only external library to install
 -   Added GlobalSfM methods
 -   Added some pose algorithms
 -   Added camera models (DoubleSphere, EUCM, Orthographic)

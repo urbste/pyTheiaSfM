@@ -35,8 +35,10 @@
 #include "theia/sfm/filter_view_graph_cycles_by_rotation.h"
 
 #include <Eigen/Core>
+#include <cmath>
 #include <glog/logging.h>
 #include <unordered_map>
+#include <unordered_set>
 #include <vector>
 
 #include "theia/math/graph/triplet_extractor.h"
@@ -47,47 +49,17 @@
 #include "theia/sfm/view_graph/view_graph.h"
 #include "theia/sfm/view_triplet.h"
 #include "theia/util/hash.h"
+#include "theia/util/map_util.h"
 
 namespace theia {
 namespace {
 
-double ComputeLoopRotationError(const TwoViewInfo& info_one_two,
-                                const TwoViewInfo& info_one_three,
-                                const TwoViewInfo& info_two_three) {
-  // Get relative rotation matrices.
-  Eigen::Matrix3d rotation1_2, rotation1_3, rotation2_3;
-  theia::AngleAxisToRotationMatrix(
-      info_one_two.rotation_2.data(),
-      theia::ColumnMajorAdapter3x3(rotation1_2.data()));
-  theia::AngleAxisToRotationMatrix(
-      info_one_three.rotation_2.data(),
-      theia::ColumnMajorAdapter3x3(rotation1_3.data()));
-  theia::AngleAxisToRotationMatrix(
-      info_two_three.rotation_2.data(),
-      theia::ColumnMajorAdapter3x3(rotation2_3.data()));
-
-  // Compute loop rotation.
-  const Eigen::Matrix3d loop_rotation =
-      rotation2_3 * rotation1_2 * rotation1_3.transpose();
-  Eigen::Vector3d loop_rotation_angle_axis;
-  theia::RotationMatrixToAngleAxis(
-      theia::ColumnMajorAdapter3x3(loop_rotation.data()),
-      loop_rotation_angle_axis.data());
-
-  // Return the angle of the loop rotation which is the error of the
-  // concatenated triplet rotation.
-  return RadToDeg(loop_rotation_angle_axis.norm());
-}
-
-void RemoveTripletEdgesFromInvalidViewPairs(
-    const ViewIdTriplet& triplet,
-    std::unordered_set<ViewIdPair>* invalid_view_pairs) {
-  const ViewIdPair pair_01(std::get<0>(triplet), std::get<1>(triplet));
-  const ViewIdPair pair_02(std::get<0>(triplet), std::get<2>(triplet));
-  const ViewIdPair pair_12(std::get<1>(triplet), std::get<2>(triplet));
-  invalid_view_pairs->erase(pair_01);
-  invalid_view_pairs->erase(pair_02);
-  invalid_view_pairs->erase(pair_12);
+// For a loop rotation R_loop = R23 * R12 * R13^T, its trace is
+// tr(R_loop) = 1 + 2 * cos(theta) = <(R23 * R12), R13>_F.
+double ComputeLoopRotationTrace(const Eigen::Matrix3d& rotation1_2,
+                                const Eigen::Matrix3d& rotation1_3,
+                                const Eigen::Matrix3d& rotation2_3) {
+  return ((rotation2_3 * rotation1_2).array() * rotation1_3.array()).sum();
 }
 
 }  // namespace
@@ -105,6 +77,17 @@ void FilterViewGraphCyclesByRotation(const double max_loop_error_degrees,
     invalid_view_pairs.insert(view_pair.first);
   }
 
+  // If max_loop_error_degrees <= 0 (or NaN), no rotation angle (which is >= 0)
+  // can be strictly less than max_loop_error_degrees, so all edges are invalid.
+  if (!(max_loop_error_degrees > 0.0)) {
+    VLOG(1) << "Removing " << invalid_view_pairs.size() << " of "
+            << view_pairs.size() << " view pairs from loop rotation filtering.";
+    for (const ViewIdPair& view_pair_id : invalid_view_pairs) {
+      view_graph->RemoveEdge(view_pair_id.first, view_pair_id.second);
+    }
+    return;
+  }
+
   // Find all triplets.
   TripletExtractor<ViewId> triplet_extractor;
   std::vector<std::vector<ViewIdTriplet> > connected_triplets;
@@ -112,25 +95,79 @@ void FilterViewGraphCyclesByRotation(const double max_loop_error_degrees,
                                           &connected_triplets))
       << "Could not extract triplets from view pairs.";
 
-  // Examine the cycles of size 3 to determine invalid view pairs from the
-  // rotations.
-  for (const auto& triplets : connected_triplets) {
-    for (const ViewIdTriplet& triplet : triplets) {
-      const TwoViewInfo& info_one_two =
-          *view_graph->GetEdge(std::get<0>(triplet), std::get<1>(triplet));
-      const TwoViewInfo& info_one_three =
-          *view_graph->GetEdge(std::get<0>(triplet), std::get<2>(triplet));
-      const TwoViewInfo& info_two_three =
-          *view_graph->GetEdge(std::get<1>(triplet), std::get<2>(triplet));
+  if (max_loop_error_degrees > 180.0) {
+    // Every rotation angle is <= 180 deg < max_loop_error_degrees, so all edges
+    // participating in at least one triplet are valid.
+    for (const auto& triplets : connected_triplets) {
+      for (const ViewIdTriplet& triplet : triplets) {
+        invalid_view_pairs.erase(
+            ViewIdPair(std::get<0>(triplet), std::get<1>(triplet)));
+        invalid_view_pairs.erase(
+            ViewIdPair(std::get<0>(triplet), std::get<2>(triplet)));
+        invalid_view_pairs.erase(
+            ViewIdPair(std::get<1>(triplet), std::get<2>(triplet)));
+      }
+    }
+  } else if (!connected_triplets.empty()) {
+    // Precompute each edge's rotation matrix once instead of 3x per triplet.
+    std::unordered_map<ViewIdPair, Eigen::Matrix3d> edge_rotations;
+    edge_rotations.reserve(view_pairs.size());
+    for (const auto& view_pair : view_pairs) {
+      Eigen::Matrix3d rotation;
+      theia::AngleAxisToRotationMatrix(
+          view_pair.second.rotation_2.data(),
+          theia::ColumnMajorAdapter3x3(rotation.data()));
+      edge_rotations.emplace(view_pair.first, rotation);
+    }
 
-      // Compute loop rotation error.
-      const double loop_rotation_error_degrees = ComputeLoopRotationError(
-          info_one_two, info_one_three, info_two_three);
+    // For 0 < max_loop_error_degrees <= 180, angle < max_loop_error_degrees is
+    // equivalent to tr(R_loop) > 1 + 2 * cos(DegToRad(max_loop_error_degrees)).
+    const double min_valid_trace =
+        (max_loop_error_degrees == 180.0)
+            ? -1.0
+            : (1.0 + 2.0 * std::cos(DegToRad(max_loop_error_degrees)));
 
-      // Add the view pairs to the list of valid view pairs if the loop error is
-      // within the designated tolerance.
-      if (loop_rotation_error_degrees < max_loop_error_degrees) {
-        RemoveTripletEdgesFromInvalidViewPairs(triplet, &invalid_view_pairs);
+    // Examine the cycles of size 3 to determine invalid view pairs from the
+    // rotations.
+    for (const auto& triplets : connected_triplets) {
+      for (const ViewIdTriplet& triplet : triplets) {
+        const ViewIdPair pair_01(std::get<0>(triplet), std::get<1>(triplet));
+        const ViewIdPair pair_02(std::get<0>(triplet), std::get<2>(triplet));
+        const ViewIdPair pair_12(std::get<1>(triplet), std::get<2>(triplet));
+
+        const auto end_it = invalid_view_pairs.end();
+        const auto it_01 = invalid_view_pairs.find(pair_01);
+        const auto it_02 = invalid_view_pairs.find(pair_02);
+        const auto it_12 = invalid_view_pairs.find(pair_12);
+        if (it_01 == end_it && it_02 == end_it && it_12 == end_it) {
+          continue;
+        }
+
+        const Eigen::Matrix3d& rotation1_2 =
+            FindOrDieNoPrint(edge_rotations, pair_01);
+        const Eigen::Matrix3d& rotation1_3 =
+            FindOrDieNoPrint(edge_rotations, pair_02);
+        const Eigen::Matrix3d& rotation2_3 =
+            FindOrDieNoPrint(edge_rotations, pair_12);
+
+        if (ComputeLoopRotationTrace(rotation1_2, rotation1_3, rotation2_3) >
+            min_valid_trace) {
+          if (it_01 != end_it) {
+            invalid_view_pairs.erase(it_01);
+          }
+          if (it_02 != end_it) {
+            invalid_view_pairs.erase(it_02);
+          }
+          if (it_12 != end_it) {
+            invalid_view_pairs.erase(it_12);
+          }
+          if (invalid_view_pairs.empty()) {
+            break;
+          }
+        }
+      }
+      if (invalid_view_pairs.empty()) {
+        break;
       }
     }
   }

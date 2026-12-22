@@ -34,11 +34,11 @@
 
 #include <Eigen/Core>
 #include <Eigen/Geometry>
-#include <ceres/rotation.h>
 #include <vector>
 
 #include "gtest/gtest.h"
 
+#include "theia/math/rotation_utils.h"
 #include "theia/sfm/camera/camera.h"
 #include "theia/sfm/feature.h"
 #include "theia/sfm/global_pose_estimation/compute_triplet_baseline_ratios.h"
@@ -55,12 +55,12 @@ void RelativeRotationFromTwoRotations(const Vector3d& rotation1,
                                       const Vector3d& rotation2,
                                       Vector3d* relative_rotation) {
   Eigen::Matrix3d rotation_matrix1, rotation_matrix2;
-  ceres::AngleAxisToRotationMatrix(rotation1.data(), rotation_matrix1.data());
-  ceres::AngleAxisToRotationMatrix(rotation2.data(), rotation_matrix2.data());
+  theia::AngleAxisToRotationMatrix(rotation1.data(), rotation_matrix1.data());
+  theia::AngleAxisToRotationMatrix(rotation2.data(), rotation_matrix2.data());
 
   const Eigen::Matrix3d relative_rotation_mat =
       rotation_matrix2 * rotation_matrix1.transpose();
-  ceres::RotationMatrixToAngleAxis(relative_rotation_mat.data(),
+  theia::RotationMatrixToAngleAxis(relative_rotation_mat.data(),
                                    relative_rotation->data());
 }
 
@@ -69,7 +69,7 @@ void RelativeTranslationFromTwoPositions(const Vector3d& position1,
                                          const Vector3d& rotation1,
                                          Vector3d* translation) {
   Eigen::Matrix3d rotation_matrix1;
-  ceres::AngleAxisToRotationMatrix(rotation1.data(), rotation_matrix1.data());
+  theia::AngleAxisToRotationMatrix(rotation1.data(), rotation_matrix1.data());
   *translation = rotation_matrix1 * (position2 - position1).normalized();
 }
 

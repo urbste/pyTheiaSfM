@@ -95,12 +95,31 @@ set(THEIA_ABI_VERSION ${PROJECT_VERSION})
 set(CMAKE_POSITION_INDEPENDENT_CODE ON)
 #endif (PYTHON_BUILD)
 
-# Eigen
-set(MIN_EIGEN_VERSION 3.4)
-find_package(Eigen ${MIN_EIGEN_VERSION} REQUIRED)
-if (EIGEN_FOUND)
-  message("-- Found Eigen version ${EIGEN_VERSION}: ${EIGEN_INCLUDE_DIRS}")
-endif (EIGEN_FOUND)
+# Eigen (5.0+ required; automatically fetched if not pre-installed)
+set(MIN_EIGEN_VERSION 5.0)
+option(THEIA_FETCH_EIGEN
+  "Automatically download Eigen 5.0.1 headers if Eigen 5.0+ is not found" ON)
+find_package(Eigen ${MIN_EIGEN_VERSION} QUIET)
+if (NOT EIGEN_FOUND AND THEIA_FETCH_EIGEN)
+  message(STATUS "Eigen >= ${MIN_EIGEN_VERSION} not found locally; fetching Eigen 5.0.1 headers...")
+  include(FetchContent)
+  FetchContent_Declare(
+    eigen
+    URL https://gitlab.com/libeigen/eigen/-/archive/5.0.1/eigen-5.0.1.tar.gz
+    DOWNLOAD_EXTRACT_TIMESTAMP TRUE
+  )
+  FetchContent_GetProperties(eigen)
+  if (NOT eigen_POPULATED)
+    FetchContent_Populate(eigen)
+  endif()
+  set(EIGEN_INCLUDE_DIRS "${eigen_SOURCE_DIR}")
+  set(EIGEN_VERSION "5.0.1")
+  set(EIGEN_FOUND TRUE)
+endif()
+if (NOT EIGEN_FOUND)
+  find_package(Eigen ${MIN_EIGEN_VERSION} REQUIRED)
+endif()
+message("-- Found Eigen version ${EIGEN_VERSION}: ${EIGEN_INCLUDE_DIRS}")
 
 # Use a larger inlining threshold for Clang, since it hobbles Eigen,
 # resulting in an unreasonably slow version of the blas routines. The
@@ -153,29 +172,12 @@ else()
   message(STATUS "Link Time Optimization (LTO): DISABLED (PYTHON_BUILD)")
 endif()
 
-# GFlags. The namespace patch is borrow from Ceres Solver (see license in
-# FindGflags.cmake)
-find_package(Gflags REQUIRED)
-if (GFLAGS_FOUND)
-  message("-- Found Google Flags: ${GFLAGS_INCLUDE_DIRS} in namespace: ${GFLAGS_NAMESPACE}")
-  add_definitions(-DTHEIA_GFLAGS_NAMESPACE=${GFLAGS_NAMESPACE})
-else (GFLAGS_FOUND)
-  message(FATAL_ERROR "Can't find Google FLAGS.")
-endif (GFLAGS_FOUND)
+# Zero external compiled dependencies: only header-only Eigen, vendored
+# header-only libraries, and Theia's built-in native logging + flag parser
+# (libraries/miniglog/).
+add_definitions(-DTHEIA_GFLAGS_NAMESPACE=google)
+find_package(Threads REQUIRED)
 
-# Google Logging
-message("-- Check for Google Log")
-find_package(Glog REQUIRED)
-if (GLOG_FOUND)
-  message("-- Found Google Logging: ${GLOG_INCLUDE_DIRS}")
-else (GLOG_FOUND)
-  message(FATAL_ERROR "Can't find Google Logging. Please set GLOG_INCLUDE_DIR & "
-    "GLOG_LIBRARY")
-endif (GLOG_FOUND)
-
-# Native optimization backend (theia::opt + FastBundleAdjuster) requires only
-# Eigen, gflags, and glog (no Ceres Solver or SuiteSparse dependency).
-#
 # Treat Eigen headers as system headers so compiler warnings inside Eigen
 # headers do not pollute build logs.
 
@@ -271,8 +273,6 @@ configure_file("${CMAKE_SOURCE_DIR}/cmake/TheiaConfigVersion.cmake.in"
 install(FILES "${CMAKE_CURRENT_BINARY_DIR}/TheiaConfig.cmake"
               "${CMAKE_CURRENT_BINARY_DIR}/TheiaConfigVersion.cmake"
               "${CMAKE_SOURCE_DIR}/cmake/FindEigen.cmake"
-              "${CMAKE_SOURCE_DIR}/cmake/FindGlog.cmake"
-              "${CMAKE_SOURCE_DIR}/cmake/FindGflags.cmake"
               DESTINATION ${CMAKECONFIG_INSTALL_DIR})
 
 

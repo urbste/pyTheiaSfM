@@ -42,7 +42,7 @@ class RadialFisheyeCameraModel : public CameraIntrinsicsModel {
   RadialFisheyeCameraModel();
   ~RadialFisheyeCameraModel() {}
 
-  static const int kIntrinsicsSize = 6;
+  static constexpr int kIntrinsicsSize = 6;
 
   enum InternalParametersIndex {
     FOCAL_LENGTH = 0,

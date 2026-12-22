@@ -101,6 +101,19 @@ TEST(NormalizedGraphCut, SimpleGraph1) {
   EXPECT_TRUE(ncut.ComputeCut(edge_weights, &subgraph1, &subgraph2, NULL));
 }
 
+TEST(NormalizedGraphCut, TwoNodes) {
+  typedef std::pair<int, int> IntPair;
+  std::unordered_map<std::pair<int, int>, double> edge_weights;
+  edge_weights.emplace(IntPair(0, 1), 1);
+
+  NormalizedGraphCut<int>::Options options;
+  NormalizedGraphCut<int> ncut(options);
+  std::unordered_set<int> subgraph1, subgraph2;
+  EXPECT_TRUE(ncut.ComputeCut(edge_weights, &subgraph1, &subgraph2, NULL));
+  EXPECT_EQ(subgraph1.size(), 1);
+  EXPECT_EQ(subgraph2.size(), 1);
+}
+
 TEST(NormalizedGraphCut, FullyConnected) {
   typedef std::pair<int, int> IntPair;
 

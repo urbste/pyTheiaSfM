@@ -6129,7 +6129,9 @@ class View:
         ...
     @staticmethod
     def GetFeature(*args, **kwargs):
-        ...
+        """
+        Returns a copy of the feature observed for track_id, or None. Use UpdateFeature to modify the feature stored in the view.
+        """
     @staticmethod
     def GetGravityPrior(*args, **kwargs):
         ...

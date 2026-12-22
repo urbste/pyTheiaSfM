@@ -62,7 +62,7 @@ flowchart LR
 
 ### System dependencies
 
-Installing **Ceres Solver** (and its dependencies such as Eigen, gflags, glog) is required for a local compile; use a **current Ceres 2.x** build for best compatibility. Optional **CUDA** (dense and, with cuDSS, **CUDA sparse**) backends require building Ceres with GPU support — see [README.md — Building](README.md) and [`docs/content/building.md`](docs/content/building.md). **Do not duplicate** full install steps here.
+A local compile needs CMake 3.15+, a C++17 compiler, header-only **Eigen 3.4+**, the system thread library and Python (for the bindings). There are no other external dependencies: the nonlinear solver (`src/theia/opt/`), logging (`src/theia/util/logging.{h,cc}`) and flag parsing are native, and `libraries/miniglog/` provides `<glog/logging.h>` and `<gflags/gflags.h>` shims. The optional `-DTHEIA_WITH_CUDA_SOLVERS=ON` (initialization-free SfM only) needs the CUDA toolkit. See [README.md — Building](README.md) and [`docs/content/building.md`](docs/content/building.md). **Do not duplicate** full install steps here.
 
 Convenience script (cleans artifacts, builds wheel, reinstalls): `sh build_and_install.sh`.
 
@@ -85,7 +85,7 @@ If `import pytheia` fails on Linux with **GLIBCXX** errors (often in Conda), see
 
 ## CI and release
 
-[`.github/workflows/build_wheels.yml`](.github/workflows/build_wheels.yml) builds Linux wheels inside Docker (`urbste/pytheia_base:1.4.0`, `build-wheel-linux.sh`). Vendored `libraries/` is already in the repository.
+[`.github/workflows/build_wheels.yml`](.github/workflows/build_wheels.yml) builds Linux wheels inside Docker (`quay.io/pypa/manylinux_2_28_x86_64`, `build-wheel-linux.sh`, installing header-only Eigen 5.0.1). Vendored `libraries/` is already in the repository.
 
 ## Style and contributions
 

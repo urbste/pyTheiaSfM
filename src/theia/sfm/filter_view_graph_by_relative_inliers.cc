@@ -53,7 +53,7 @@ int PruneTracksToViewGraph(const ViewGraph& view_graph,
     if (track == nullptr) {
       continue;
     }
-    const std::unordered_set<ViewId> track_views = track->ViewIds();
+    const auto track_views = track->ViewIds();
     std::vector<ViewId> unsupported;
     for (const ViewId v : track_views) {
       bool supported = false;

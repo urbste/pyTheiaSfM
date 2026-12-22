@@ -118,34 +118,10 @@ else (EIGEN_FOUND)
 endif (EIGEN_FOUND)
 list(APPEND THEIA_INCLUDE_DIRS ${EIGEN_INCLUDE_DIRS})
 
-# Glog.
-# Append the locations of glog when Theia was built to the search path hints.
-list(APPEND GLOG_INCLUDE_DIR_HINTS @GLOG_INCLUDE_DIR@)
-get_filename_component(THEIA_BUILD_GLOG_LIBRARY_DIR @GLOG_LIBRARY@ PATH)
-list(APPEND GLOG_LIBRARY_DIR_HINTS ${THEIA_BUILD_GLOG_LIBRARY_DIR})
-# Search quietly s/t we control the timing of the error message if not found.
-find_package(Glog QUIET)
-if (GLOG_FOUND)
-  message(STATUS "Found required Theia dependency: "
-    "Glog in ${GLOG_INCLUDE_DIRS}")
-else (GLOG_FOUND)
-  theia_report_not_found("Missing required Theia "
-    "dependency: Glog, please set GLOG_INCLUDE_DIR.")
-endif (GLOG_FOUND)
-list(APPEND THEIA_INCLUDE_DIRS ${GLOG_INCLUDE_DIRS})
-
-# GFlags. The namespace patch is borrow from Ceres Solver (see license in
-# FindGflags.cmake)
-find_package(Gflags QUIET)
-if (GFLAGS_FOUND)
-  message(STATUS "Found required Theia dependency: Google Flags in "
-    "${GFLAGS_INCLUDE_DIRS} in namespace: ${GFLAGS_NAMESPACE}")
-  add_definitions(-DTHEIA_GFLAGS_NAMESPACE=${GFLAGS_NAMESPACE})
-else (GFLAGS_FOUND)
-  theia_report_not_found("Missing required Theia dependency: Google Flags, please set "
-    "GFLAGS_INCLUDE_DIR.")
-endif (GFLAGS_FOUND)
-list(APPEND THEIA_INCLUDE_DIRS ${GFLAGS_INCLUDE_DIRS})
+# Built-in miniglog/gflags shims use namespace google; Threads is required by
+# exported target THEIA.
+add_definitions(-DTHEIA_GFLAGS_NAMESPACE=google)
+find_package(Threads REQUIRED)
 
 #find_package(SuiteSparse QUIET)
 #if (SUITESPARSE_FOUND)
@@ -184,6 +160,7 @@ set(THEIA_LIBRARIES THEIA)
 # Add the libraries included with the distribution.
 set(THEIA_INTERNAL_LIB_PREFIX ${THEIA_INCLUDE_DIR}/theia/libraries)
 set(THEIA_INTERNAL_LIBS_INCLUDES
+  ${THEIA_INTERNAL_LIB_PREFIX}/miniglog
   ${THEIA_INTERNAL_LIB_PREFIX}
   ${THEIA_INTERNAL_LIB_PREFIX}/cereal
   ${THEIA_INTERNAL_LIB_PREFIX}/cereal/include

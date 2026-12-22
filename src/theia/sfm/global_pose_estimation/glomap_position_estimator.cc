@@ -8,6 +8,7 @@
 #include <glog/logging.h>
 #include <limits>
 #include <queue>
+#include <unordered_map>
 #include <unordered_set>
 #include <utility>
 #include <vector>
@@ -33,61 +34,101 @@ namespace {
 using Eigen::Matrix3d;
 using Eigen::Vector3d;
 
-struct GlomapRayError {
+class GlomapRayError final : public theia::opt::SizedCostFunction<3, 3, 3, 1> {
+ public:
   GlomapRayError(const Vector3d& ray, const double weight)
       : ray_(ray), weight_(weight) {}
+  ~GlomapRayError() override = default;
 
-  template <typename T>
-  bool operator()(const T* camera_position,
-                  const T* point,
-                  const T* inverse_depth,
-                  T* residuals) const {
-    residuals[0] = T(weight_) *
-                   (T(ray_.x()) -
-                    inverse_depth[0] * (point[0] - camera_position[0]));
-    residuals[1] = T(weight_) *
-                   (T(ray_.y()) -
-                    inverse_depth[0] * (point[1] - camera_position[1]));
-    residuals[2] = T(weight_) *
-                   (T(ray_.z()) -
-                    inverse_depth[0] * (point[2] - camera_position[2]));
+  bool Evaluate(double const* const* parameters,
+                double* residuals,
+                double** jacobians) const override {
+    const double* c = parameters[0];
+    const double* x = parameters[1];
+    const double d = parameters[2][0];
+
+    const double dx = x[0] - c[0];
+    const double dy = x[1] - c[1];
+    const double dz = x[2] - c[2];
+
+    residuals[0] = weight_ * (ray_.x() - d * dx);
+    residuals[1] = weight_ * (ray_.y() - d * dy);
+    residuals[2] = weight_ * (ray_.z() - d * dz);
+
+    if (jacobians != nullptr) {
+      const double wd = weight_ * d;
+      if (jacobians[0] != nullptr) {
+        double* j0 = jacobians[0];
+        j0[0] = wd;  j0[1] = 0.0; j0[2] = 0.0;
+        j0[3] = 0.0; j0[4] = wd;  j0[5] = 0.0;
+        j0[6] = 0.0; j0[7] = 0.0; j0[8] = wd;
+      }
+      if (jacobians[1] != nullptr) {
+        double* j1 = jacobians[1];
+        j1[0] = -wd; j1[1] = 0.0; j1[2] = 0.0;
+        j1[3] = 0.0; j1[4] = -wd; j1[5] = 0.0;
+        j1[6] = 0.0; j1[7] = 0.0; j1[8] = -wd;
+      }
+      if (jacobians[2] != nullptr) {
+        double* j2 = jacobians[2];
+        j2[0] = -weight_ * dx;
+        j2[1] = -weight_ * dy;
+        j2[2] = -weight_ * dz;
+      }
+    }
     return true;
   }
 
   static theia::opt::CostFunction* Create(const Vector3d& ray,
                                           const double weight) {
-    return new theia::opt::AutoDiffCostFunction<GlomapRayError, 3, 3, 3, 1>(
-        new GlomapRayError(ray, weight));
+    return new GlomapRayError(ray, weight);
   }
 
+ private:
   const Vector3d ray_;
   const double weight_;
 };
 
 // Residual enforcing c_view - c_anchor = delta for a rig constraint.
-struct RigOffsetError {
+class RigOffsetError final : public theia::opt::SizedCostFunction<3, 3, 3> {
+ public:
   RigOffsetError(const Vector3d& delta, const double weight)
       : delta_(delta), weight_(weight) {}
+  ~RigOffsetError() override = default;
 
-  template <typename T>
-  bool operator()(const T* view_position,
-                  const T* anchor_position,
-                  T* residuals) const {
-    residuals[0] = T(weight_) *
-                   (view_position[0] - anchor_position[0] - T(delta_.x()));
-    residuals[1] = T(weight_) *
-                   (view_position[1] - anchor_position[1] - T(delta_.y()));
-    residuals[2] = T(weight_) *
-                   (view_position[2] - anchor_position[2] - T(delta_.z()));
+  bool Evaluate(double const* const* parameters,
+                double* residuals,
+                double** jacobians) const override {
+    const double* view_pos = parameters[0];
+    const double* anchor_pos = parameters[1];
+
+    residuals[0] = weight_ * (view_pos[0] - anchor_pos[0] - delta_.x());
+    residuals[1] = weight_ * (view_pos[1] - anchor_pos[1] - delta_.y());
+    residuals[2] = weight_ * (view_pos[2] - anchor_pos[2] - delta_.z());
+
+    if (jacobians != nullptr) {
+      if (jacobians[0] != nullptr) {
+        double* j0 = jacobians[0];
+        j0[0] = weight_; j0[1] = 0.0;     j0[2] = 0.0;
+        j0[3] = 0.0;     j0[4] = weight_; j0[5] = 0.0;
+        j0[6] = 0.0;     j0[7] = 0.0;     j0[8] = weight_;
+      }
+      if (jacobians[1] != nullptr) {
+        double* j1 = jacobians[1];
+        j1[0] = -weight_; j1[1] = 0.0;      j1[2] = 0.0;
+        j1[3] = 0.0;      j1[4] = -weight_; j1[5] = 0.0;
+        j1[6] = 0.0;      j1[7] = 0.0;      j1[8] = -weight_;
+      }
+    }
     return true;
   }
 
   static theia::opt::CostFunction* Create(const Vector3d& delta,
                                           const double weight) {
-    return new theia::opt::AutoDiffCostFunction<RigOffsetError, 3, 3, 3>(
-        new RigOffsetError(delta, weight));
+    return new RigOffsetError(delta, weight);
   }
 
+ private:
   const Vector3d delta_;
   const double weight_;
 };
@@ -98,7 +139,6 @@ struct TrackObservation {
   Vector3d ray;
 };
 
-
 Matrix3d AngleAxisToRotationMatrix(const Vector3d& angle_axis) {
   Matrix3d rotation;
   theia::AngleAxisToRotationMatrix(
@@ -106,17 +146,11 @@ Matrix3d AngleAxisToRotationMatrix(const Vector3d& angle_axis) {
   return rotation;
 }
 
-Vector3d RotateRelativeTranslationIntoWorld(const Vector3d& orientation,
-                                            const Vector3d& translation) {
-  return AngleAxisToRotationMatrix(orientation).transpose() * translation;
-}
-
 Vector3d WorldRayFromFeature(const Camera& camera,
-                             const Vector3d& orientation,
+                             const Matrix3d& rot_transpose,
                              const Feature& feature) {
-  Camera temp_camera = camera;
-  temp_camera.SetOrientationFromAngleAxis(orientation);
-  return temp_camera.PixelToUnitDepthRay(feature.point_).normalized();
+  return (rot_transpose * camera.PixelToNormalizedCoordinates(feature.point_))
+      .normalized();
 }
 
 ViewId SmallestViewId(
@@ -138,7 +172,7 @@ ViewId SmallestViewId(
 // solution. Views that are not reached keep their current position.
 void InitializePositionsFromMetricChain(
     const std::unordered_map<ViewIdPair, TwoViewInfo>& view_pairs,
-    const std::unordered_map<ViewId, Vector3d>& orientations,
+    const std::unordered_map<ViewId, Matrix3d>& rot_transpose,
     const std::vector<std::pair<ViewId, RigOffsetConstraint>>& rig_constraints,
     const ViewId root,
     std::unordered_map<ViewId, Vector3d>* positions) {
@@ -148,14 +182,15 @@ void InitializePositionsFromMetricChain(
     const ViewId first = view_pair.first.first;
     const ViewId second = view_pair.first.second;
     if (view_pair.second.scale_estimate <= 0.0 ||
-        !ContainsKey(*positions, first) || !ContainsKey(*positions, second) ||
-        !ContainsKey(orientations, first)) {
+        !ContainsKey(*positions, first) || !ContainsKey(*positions, second)) {
+      continue;
+    }
+    const Matrix3d* rt = FindOrNull(rot_transpose, first);
+    if (rt == nullptr) {
       continue;
     }
     const Vector3d displacement =
-        view_pair.second.scale_estimate *
-        RotateRelativeTranslationIntoWorld(FindOrDie(orientations, first),
-                                           view_pair.second.position_2);
+        view_pair.second.scale_estimate * ((*rt) * view_pair.second.position_2);
     edges[first].emplace_back(second, displacement);
     edges[second].emplace_back(first, -displacement);
   }
@@ -217,6 +252,15 @@ bool GlomapPositionEstimator::EstimatePositions(
     return false;
   }
 
+  // Precompute R^T once per view to avoid repeated AngleAxisToRotationMatrix
+  // conversions and Camera copies on every track observation and edge.
+  std::unordered_map<ViewId, Matrix3d> rot_transpose;
+  rot_transpose.reserve(orientations.size());
+  for (const auto& entry : orientations) {
+    rot_transpose.emplace(entry.first,
+                          AngleAxisToRotationMatrix(entry.second).transpose());
+  }
+
   std::vector<TrackObservation> observations;
   std::unordered_map<TrackId, Vector3d> points;
   std::unordered_set<ViewId> constrained_views;
@@ -224,6 +268,7 @@ bool GlomapPositionEstimator::EstimatePositions(
   observations.reserve(track_ids.size() * options_.min_track_length);
   points.reserve(track_ids.size());
 
+  std::vector<TrackObservation> track_observations;
   for (const TrackId track_id : track_ids) {
     if (options_.max_num_tracks > 0 &&
         static_cast<int>(points.size()) >= options_.max_num_tracks) {
@@ -236,12 +281,12 @@ bool GlomapPositionEstimator::EstimatePositions(
       continue;
     }
 
-    std::vector<TrackObservation> track_observations;
+    track_observations.clear();
     track_observations.reserve(track->NumViews());
     for (const ViewId view_id : track->ViewIds()) {
       const View* view = reconstruction_->View(view_id);
-      const Vector3d* orientation = FindOrNull(orientations, view_id);
-      if (view == nullptr || orientation == nullptr) {
+      const Matrix3d* rt = FindOrNull(rot_transpose, view_id);
+      if (view == nullptr || rt == nullptr) {
         continue;
       }
       const Feature* feature = view->GetFeature(track_id);
@@ -252,7 +297,7 @@ bool GlomapPositionEstimator::EstimatePositions(
       track_observations.push_back(
           {view_id,
            track_id,
-           WorldRayFromFeature(view->Camera(), *orientation, *feature)});
+           WorldRayFromFeature(view->Camera(), *rt, *feature)});
     }
 
     if (track_observations.size() <
@@ -310,7 +355,7 @@ bool GlomapPositionEstimator::EstimatePositions(
   FindOrDie(*positions, fixed_view_id).setZero();
   if (options_.use_pairwise_scale_priors) {
     InitializePositionsFromMetricChain(
-        view_pairs, orientations, valid_rig_constraints, fixed_view_id,
+        view_pairs, rot_transpose, valid_rig_constraints, fixed_view_id,
         positions);
   }
 
@@ -334,17 +379,18 @@ bool GlomapPositionEstimator::EstimatePositions(
 
   if (options_.use_pairwise_scale_priors) {
     for (const auto& view_pair : view_pairs) {
-      if (view_pair.second.scale_estimate <= 0.0 ||
-          !ContainsKey(*positions, view_pair.first.first) ||
-          !ContainsKey(*positions, view_pair.first.second) ||
-          !ContainsKey(orientations, view_pair.first.first)) {
+      if (view_pair.second.scale_estimate <= 0.0) {
+        continue;
+      }
+      Vector3d* pos1 = FindOrNull(*positions, view_pair.first.first);
+      Vector3d* pos2 = FindOrNull(*positions, view_pair.first.second);
+      const Matrix3d* rt = FindOrNull(rot_transpose, view_pair.first.first);
+      if (pos1 == nullptr || pos2 == nullptr || rt == nullptr) {
         continue;
       }
 
       const Vector3d translation_direction =
-          RotateRelativeTranslationIntoWorld(
-              FindOrDie(orientations, view_pair.first.first),
-              view_pair.second.position_2);
+          (*rt) * view_pair.second.position_2;
       theia::opt::CostFunction* cost_function = PairwiseTranslationError::Create(
           translation_direction,
           options_.pairwise_scale_prior_weight,
@@ -352,8 +398,8 @@ bool GlomapPositionEstimator::EstimatePositions(
       problem.AddResidualBlock(
           cost_function,
           new theia::opt::HuberLoss(options_.robust_loss_width),
-          FindOrDie(*positions, view_pair.first.first).data(),
-          FindOrDie(*positions, view_pair.first.second).data());
+          pos1->data(),
+          pos2->data());
     }
   }
 

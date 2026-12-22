@@ -1873,7 +1873,11 @@ void pytheia_sfm_classes(py::module& m) {
       .def("GetFeature",
            &theia::View::GetFeature,
            py::arg("track_id"),
-           py::return_value_policy::reference_internal)
+           // Copy: features live in a packed array, so a reference would dangle
+           // (or alias another track) once a feature is added or removed.
+           py::return_value_policy::copy,
+           "Returns a copy of the feature observed for track_id, or None. Use "
+           "UpdateFeature to modify the feature stored in the view.")
       .def("GetTrack", &theia::View::GetTrack, py::arg("feature"))
       .def("GetTimestamp", &theia::View::GetTimestamp)
       .def("Camera", &theia::View::Camera, "Camera class object")
@@ -1938,7 +1942,11 @@ void pytheia_sfm_classes(py::module& m) {
       .def("NumViews", &theia::Track::NumViews)
       .def("AddView", &theia::Track::AddView, py::arg("view_id"))
       .def("RemoveView", &theia::Track::RemoveView, py::arg("view_id"))
-      .def("ViewIds", &theia::Track::ViewIds)
+      .def("ViewIds",
+           [](const theia::Track& t) {
+             return std::unordered_set<theia::ViewId>(t.ViewIds().begin(),
+                                                      t.ViewIds().end());
+           })
       .def("Point", &theia::Track::Point)
       .def("SetPoint", &theia::Track::SetPoint, py::arg("point"))
       .def("Color", &theia::Track::Color)

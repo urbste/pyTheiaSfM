@@ -6,9 +6,9 @@
 #include <Eigen/Dense>
 
 #include "gtest/gtest.h"
-#include <ceres/jet.h>
 #include <math.h>
 
+#include "theia/math/jet.h"
 #include "theia/sfm/camera/thin_prism_fisheye_camera_model.h"
 #include "theia/util/random.h"
 
@@ -184,7 +184,7 @@ TEST(ThinPrismFisheyeCameraModel, ProjectionJetMatchesFiniteDifference) {
   camera.SetTangentialDistortion(0.001, -0.0007);
   camera.SetThinPrismDistortion(0.0004, -0.0003);
 
-  using JetT = ceres::Jet<double, ThinPrismFisheyeCameraModel::kIntrinsicsSize>;
+  using JetT = theia::Jet<double, ThinPrismFisheyeCameraModel::kIntrinsicsSize>;
   JetT jet_params[ThinPrismFisheyeCameraModel::kIntrinsicsSize];
   for (int i = 0; i < ThinPrismFisheyeCameraModel::kIntrinsicsSize; ++i) {
     jet_params[i] = JetT(camera.GetParameter(i), i);

@@ -37,6 +37,7 @@
 #define THEIA_SOLVERS_ESTIMATOR_H_
 
 #include <glog/logging.h>
+#include <limits>
 #ifdef THEIA_USE_OPENMP
 #include <omp.h>
 #endif
@@ -124,6 +125,23 @@ class Estimator {
   // Enable a quick check to see if the model is valid. This can be a geometric
   // check or some other verification of the model structure.
   virtual bool ValidModel(const Model& model) const { return true; }
+
+  // Returns true if this estimator overrides FastScore() for zero-allocation
+  // direct scoring with branch-and-bound early bailout.
+  virtual bool SupportsFastScore() const { return false; }
+
+  // Directly scores a candidate model under either InlierSupport
+  // (use_mle == false, outlier count) or MLEQualityMeasurement
+  // (use_mle == true, sum of min(err, error_thresh)) without allocating a
+  // residuals vector. May bail out early and return a value >= best_cost once
+  // the partial score reaches or exceeds best_cost.
+  virtual double FastScore(const std::vector<Datum>& data,
+                           const Model& model,
+                           const double error_thresh,
+                           const bool use_mle,
+                           const double best_cost) const {
+    return std::numeric_limits<double>::max();
+  }
 };
 
 }  // namespace theia

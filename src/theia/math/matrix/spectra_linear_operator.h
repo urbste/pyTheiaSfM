@@ -38,6 +38,7 @@
 #include <Eigen/Core>
 #include <Eigen/SparseCore>
 #include <glog/logging.h>
+#include <memory>
 
 #include "theia/math/matrix/sparse_cholesky_llt.h"
 

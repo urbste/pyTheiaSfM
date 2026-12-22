@@ -7,8 +7,8 @@
 #   theia_convert   reconstruction -> COLMAP text/bin, NVM, Bundler, PLY, nerfstudio,
 #                   transforms.json, JSON
 #
-# The applications use gflags and glog (already required by libTHEIA) and the
-# rapidjson copy that ships with cereal.
+# The applications use Theia's built-in miniglog/gflags shims and the
+# rapidjson copy that ships with cereal (zero external compiled dependencies).
 
 set(THEIA_APPS_COMMON_SRC
   options_json.cc
@@ -16,7 +16,8 @@ set(THEIA_APPS_COMMON_SRC
   )
 
 add_library(theia_apps_common STATIC ${THEIA_APPS_COMMON_SRC})
-target_include_directories(theia_apps_common PRIVATE
+target_include_directories(theia_apps_common BEFORE PRIVATE
+  ${CMAKE_SOURCE_DIR}/libraries/miniglog
   ${CMAKE_SOURCE_DIR}
   ${CMAKE_SOURCE_DIR}/include
   ${CMAKE_SOURCE_DIR}/src
@@ -25,13 +26,9 @@ target_include_directories(theia_apps_common PRIVATE
   ${CMAKE_SOURCE_DIR}/libraries/Sophus
   ${CMAKE_SOURCE_DIR}/libraries/cereal/include
   ${CMAKE_SOURCE_DIR}/libraries/stlplus3
-  ${GFLAGS_INCLUDE_DIRS}
-  ${GLOG_INCLUDE_DIRS}
   )
 target_link_libraries(theia_apps_common PUBLIC
-  ${CMAKE_PROJECT_NAME}
-  ${GFLAGS_LIBRARIES}
-  ${GLOG_LIBRARIES})
+  ${CMAKE_PROJECT_NAME})
 
 set(THEIA_APP_TARGETS
   theia_global_sfm
@@ -43,13 +40,12 @@ set(THEIA_APP_TARGETS
 
 foreach(app_target IN LISTS THEIA_APP_TARGETS)
   add_executable(${app_target} ${app_target}.cc)
-  target_include_directories(${app_target} PRIVATE
+  target_include_directories(${app_target} BEFORE PRIVATE
+    ${CMAKE_SOURCE_DIR}/libraries/miniglog
     ${CMAKE_SOURCE_DIR}
     ${CMAKE_SOURCE_DIR}/include
     ${CMAKE_SOURCE_DIR}/src
-    ${CMAKE_SOURCE_DIR}/libraries/cereal/include
-    ${GFLAGS_INCLUDE_DIRS}
-    ${GLOG_INCLUDE_DIRS})
+    ${CMAKE_SOURCE_DIR}/libraries/cereal/include)
 endforeach()
 
 foreach(sfm_target theia_global_sfm theia_incremental_sfm theia_hybrid_sfm)

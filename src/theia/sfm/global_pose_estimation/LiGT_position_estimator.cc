@@ -775,8 +775,8 @@ Eigen::VectorXd LiGTPositionEstimator::SolveLinearSystem(
     VLOG(2) << "Solving for positions from the eigenvalue problem using "
                "BDCSVD...";
     Eigen::MatrixXd constraint_matrix_dense(constraint_matrix);
-    Eigen::BDCSVD<Eigen::MatrixXd> svd(
-        constraint_matrix_dense, Eigen::ComputeThinU | Eigen::ComputeThinV);
+    Eigen::BDCSVD<Eigen::MatrixXd, Eigen::ComputeThinU | Eigen::ComputeThinV>
+        svd(constraint_matrix_dense);
     solution = svd.matrixV().col(svd.matrixV().cols() - 1);
   }
   return solution;

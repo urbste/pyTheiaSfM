@@ -35,7 +35,6 @@
 #include <Eigen/Core>
 #include <Eigen/LU>
 #include <algorithm>
-#include <ceres/rotation.h>
 #include <glog/logging.h>
 
 #include "theia/matching/feature_correspondence.h"

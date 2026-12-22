@@ -4,7 +4,7 @@
 // BSD-style license (see LICENSE).
 //
 // BSD-clean left-looking Block-Sparse Cholesky (L L^T = P A P^T) with
-// Block-AMD ordering and optional AVX2+FMA 6x6 microkernels.
+// Block-AMD ordering and optional AVX2/AVX-512/NEON FMA block microkernels.
 
 #ifndef THEIA_OPT_BLOCK_SPARSE_CHOLESKY_H_
 #define THEIA_OPT_BLOCK_SPARSE_CHOLESKY_H_
@@ -18,8 +18,10 @@
 #include <cmath>
 #include <cstdint>
 #include <cstring>
-#include <thread>
+#include <type_traits>
 #include <vector>
+
+#include "theia/util/parallel_for.h"
 
 #if defined(__x86_64__) || defined(_M_X64)
 #include <immintrin.h>
@@ -59,284 +61,1144 @@ inline bool HasAvx512FBsc() {
 #endif
 }
 
-// A -= B * C^T for 6x6 row-major float blocks (AVX2+FMA).
+template <int B>
+constexpr int PretransposeStride() {
+  if constexpr (B == 6) {
+    return 8;
+  } else if constexpr (B == 9) {
+    return 16;
+  } else {
+    return B;
+  }
+}
+
+template <typename Scalar, int B>
+inline void PretransposeBlock(const Scalar* __restrict__ C,
+                              Scalar* __restrict__ CT) {
+  constexpr int S = PretransposeStride<B>();
+  for (int k = 0; k < B; ++k) {
+    for (int j = 0; j < B; ++j) {
+      CT[k * S + j] = C[j * B + k];
+    }
+    if constexpr (S > B) {
+      for (int j = B; j < S; ++j) {
+        CT[k * S + j] = Scalar(0);
+      }
+    }
+  }
+}
+
+// A -= B * CT for row-major blocks where CT = C^T is pre-transposed with
+// padded row stride PretransposeStride<B>().
 #if THEIA_BSC_X86_64 && (defined(__GNUC__) || defined(__clang__))
-__attribute__((target("avx2,fma"))) inline void SubMulTrans6x6_F32_Avx2(
+__attribute__((always_inline, target("avx2,fma"))) inline void Store6_F32_Avx2(
+    float* __restrict__ dst, __m256 v) {
+  _mm_storeu_ps(dst, _mm256_castps256_ps128(v));
+  const uint64_t hi = static_cast<uint64_t>(
+      _mm_cvtsi128_si64(_mm_castps_si128(_mm256_extractf128_ps(v, 1))));
+  std::memcpy(dst + 4, &hi, sizeof(hi));
+}
+
+__attribute__((always_inline, target("avx2,fma"))) inline float HSum8_F32_Avx2(
+    __m256 v) {
+  const __m128 lo = _mm256_castps256_ps128(v);
+  const __m128 hi = _mm256_extractf128_ps(v, 1);
+  __m128 s = _mm_add_ps(lo, hi);
+  s = _mm_add_ps(s, _mm_movehl_ps(s, s));
+  s = _mm_add_ss(s, _mm_shuffle_ps(s, s, 1));
+  return _mm_cvtss_f32(s);
+}
+
+__attribute__((always_inline, target("avx2,fma"))) inline double Dot9_F64_Avx2(
+    const double* __restrict__ bi,
+    __m256d c0,
+    __m256d c4,
+    double c8) {
+  const __m256d p = _mm256_fmadd_pd(_mm256_loadu_pd(bi + 4), c4,
+                                    _mm256_mul_pd(_mm256_loadu_pd(bi), c0));
+  const __m128d s = _mm_add_pd(_mm256_castpd256_pd128(p),
+                               _mm256_extractf128_pd(p, 1));
+  return _mm_cvtsd_f64(_mm_add_sd(s, _mm_unpackhi_pd(s, s))) + bi[8] * c8;
+}
+
+__attribute__((target("avx2,fma"))) inline void SubMulPretrans6x6_F32_Avx2(
     float* __restrict__ A,
     const float* __restrict__ B,
-    const float* __restrict__ C) {
-  // Load 6 rows of C (each 6 floats padded or using 256-bit mask/unaligned
-  // 4+2 loads). Since blocks are contiguous 36 floats, use scalar/SSE+AVX
-  // unrolled 6x6 FMA: C^T col k is C row k.
-  // Even cleaner: transpose 6x6 via broadcast B[i,k] * C[j,k] -> Wait:
-  // (B * C^T)[i, j] = sum_k B[i, k] * C[j, k].
-  // Better: compute 4 rows of j at once or 4 cols of k with _mm_fmadd_ps!
-  for (int i = 0; i < 6; ++i) {
-    const float* bi = B + i * 6;
-    __m128 bi0 = _mm_loadu_ps(bi);
-    float bi4 = bi[4], bi5 = bi[5];
-    float* ai = A + i * 6;
-    for (int j = 0; j < 6; ++j) {
-      const float* cj = C + j * 6;
-      __m128 prod = _mm_mul_ps(bi0, _mm_loadu_ps(cj));
-      __m128 shuf = _mm_movehdup_ps(prod);
-      __m128 sums = _mm_add_ps(prod, shuf);
-      shuf = _mm_movehl_ps(shuf, sums);
-      sums = _mm_add_ss(sums, shuf);
-      float dot = _mm_cvtss_f32(sums) + bi4 * cj[4] + bi5 * cj[5];
-      ai[j] -= dot;
-    }
+    const float* __restrict__ CT) {
+  const __m256i mask = _mm256_setr_epi32(-1, -1, -1, -1, -1, -1, 0, 0);
+  const __m256 ct0 = _mm256_load_ps(CT + 0 * 8);
+  const __m256 ct1 = _mm256_load_ps(CT + 1 * 8);
+  const __m256 ct2 = _mm256_load_ps(CT + 2 * 8);
+  const __m256 ct3 = _mm256_load_ps(CT + 3 * 8);
+  const __m256 ct4 = _mm256_load_ps(CT + 4 * 8);
+  const __m256 ct5 = _mm256_load_ps(CT + 5 * 8);
+
+  for (int i = 0; i < 6; i += 3) {
+    const float* b0 = B + (i + 0) * 6;
+    const float* b1 = B + (i + 1) * 6;
+    const float* b2 = B + (i + 2) * 6;
+    float* a0_p = A + (i + 0) * 6;
+    float* a1_p = A + (i + 1) * 6;
+    float* a2_p = A + (i + 2) * 6;
+
+    __m256 a0 = _mm256_maskload_ps(a0_p, mask);
+    __m256 a1 = _mm256_maskload_ps(a1_p, mask);
+    __m256 a2 = _mm256_maskload_ps(a2_p, mask);
+
+    a0 = _mm256_fnmadd_ps(_mm256_set1_ps(b0[0]), ct0, a0);
+    a1 = _mm256_fnmadd_ps(_mm256_set1_ps(b1[0]), ct0, a1);
+    a2 = _mm256_fnmadd_ps(_mm256_set1_ps(b2[0]), ct0, a2);
+
+    a0 = _mm256_fnmadd_ps(_mm256_set1_ps(b0[1]), ct1, a0);
+    a1 = _mm256_fnmadd_ps(_mm256_set1_ps(b1[1]), ct1, a1);
+    a2 = _mm256_fnmadd_ps(_mm256_set1_ps(b2[1]), ct1, a2);
+
+    a0 = _mm256_fnmadd_ps(_mm256_set1_ps(b0[2]), ct2, a0);
+    a1 = _mm256_fnmadd_ps(_mm256_set1_ps(b1[2]), ct2, a1);
+    a2 = _mm256_fnmadd_ps(_mm256_set1_ps(b2[2]), ct2, a2);
+
+    a0 = _mm256_fnmadd_ps(_mm256_set1_ps(b0[3]), ct3, a0);
+    a1 = _mm256_fnmadd_ps(_mm256_set1_ps(b1[3]), ct3, a1);
+    a2 = _mm256_fnmadd_ps(_mm256_set1_ps(b2[3]), ct3, a2);
+
+    a0 = _mm256_fnmadd_ps(_mm256_set1_ps(b0[4]), ct4, a0);
+    a1 = _mm256_fnmadd_ps(_mm256_set1_ps(b1[4]), ct4, a1);
+    a2 = _mm256_fnmadd_ps(_mm256_set1_ps(b2[4]), ct4, a2);
+
+    a0 = _mm256_fnmadd_ps(_mm256_set1_ps(b0[5]), ct5, a0);
+    a1 = _mm256_fnmadd_ps(_mm256_set1_ps(b1[5]), ct5, a1);
+    a2 = _mm256_fnmadd_ps(_mm256_set1_ps(b2[5]), ct5, a2);
+
+    Store6_F32_Avx2(a0_p, a0);
+    Store6_F32_Avx2(a1_p, a1);
+    Store6_F32_Avx2(a2_p, a2);
   }
 }
 
-__attribute__((target("avx2,fma"))) inline void SubMulTrans6x6_F64_Avx2(
+__attribute__((target("avx2,fma"))) inline void SubMulPretrans6x6_F64_Avx2(
     double* __restrict__ A,
     const double* __restrict__ B,
-    const double* __restrict__ C) {
-  for (int i = 0; i < 6; ++i) {
-    const double* bi = B + i * 6;
-    __m256d b0 = _mm256_loadu_pd(bi);
-    __m128d b4 = _mm_loadu_pd(bi + 4);
-    double* ai = A + i * 6;
-    for (int j = 0; j < 6; ++j) {
-      const double* cj = C + j * 6;
-      __m256d p0 = _mm256_mul_pd(b0, _mm256_loadu_pd(cj));
-      __m128d lo = _mm256_castpd256_pd128(p0);
-      __m128d hi = _mm256_extractf128_pd(p0, 1);
-      __m128d s = _mm_add_pd(lo, hi);
-      s = _mm_fmadd_pd(b4, _mm_loadu_pd(cj + 4), s);
-      __m128d h = _mm_unpackhi_pd(s, s);
-      ai[j] -= _mm_cvtsd_f64(_mm_add_sd(s, h));
+    const double* __restrict__ CT) {
+  for (int i = 0; i < 6; i += 3) {
+    const double* b0 = B + (i + 0) * 6;
+    const double* b1 = B + (i + 1) * 6;
+    const double* b2 = B + (i + 2) * 6;
+    double* a0 = A + (i + 0) * 6;
+    double* a1 = A + (i + 1) * 6;
+    double* a2 = A + (i + 2) * 6;
+
+    __m256d a0_0 = _mm256_loadu_pd(a0);
+    __m128d a0_4 = _mm_loadu_pd(a0 + 4);
+    __m256d a1_0 = _mm256_loadu_pd(a1);
+    __m128d a1_4 = _mm_loadu_pd(a1 + 4);
+    __m256d a2_0 = _mm256_loadu_pd(a2);
+    __m128d a2_4 = _mm_loadu_pd(a2 + 4);
+
+    for (int k = 0; k < 6; ++k) {
+      const __m256d ct_lo = _mm256_load_pd(CT + k * 8);
+      const __m128d ct_hi = _mm_load_pd(CT + k * 8 + 4);
+
+      const __m256d vb0 = _mm256_set1_pd(b0[k]);
+      a0_0 = _mm256_fnmadd_pd(vb0, ct_lo, a0_0);
+      a0_4 = _mm_fnmadd_pd(_mm256_castpd256_pd128(vb0), ct_hi, a0_4);
+
+      const __m256d vb1 = _mm256_set1_pd(b1[k]);
+      a1_0 = _mm256_fnmadd_pd(vb1, ct_lo, a1_0);
+      a1_4 = _mm_fnmadd_pd(_mm256_castpd256_pd128(vb1), ct_hi, a1_4);
+
+      const __m256d vb2 = _mm256_set1_pd(b2[k]);
+      a2_0 = _mm256_fnmadd_pd(vb2, ct_lo, a2_0);
+      a2_4 = _mm_fnmadd_pd(_mm256_castpd256_pd128(vb2), ct_hi, a2_4);
     }
+
+    _mm256_storeu_pd(a0, a0_0);
+    _mm_storeu_pd(a0 + 4, a0_4);
+    _mm256_storeu_pd(a1, a1_0);
+    _mm_storeu_pd(a1 + 4, a1_4);
+    _mm256_storeu_pd(a2, a2_0);
+    _mm_storeu_pd(a2 + 4, a2_4);
   }
 }
 
-__attribute__((target("avx2,fma"))) inline void SubMulTrans9x9_F32_Avx2(
+__attribute__((target("avx2,fma"))) inline void SubMulPretrans9x9_F32_Avx2(
     float* __restrict__ A,
     const float* __restrict__ B,
-    const float* __restrict__ C) {
-  alignas(32) float CT[9][12];
-  for (int j = 0; j < 9; ++j) {
-    for (int k = 0; k < 9; ++k) CT[k][j] = C[j * 9 + k];
-  }
-  for (int i = 0; i < 9; ++i) {
-    const float* bi = B + i * 9;
-    float* ai = A + i * 9;
-    __m256 a0 = _mm256_loadu_ps(ai);
-    float a8 = ai[8];
-    for (int k = 0; k < 9; ++k) {
-      const float bik = bi[k];
-      a0 = _mm256_fnmadd_ps(_mm256_set1_ps(bik), _mm256_loadu_ps(CT[k]), a0);
-      a8 -= bik * CT[k][8];
-    }
-    _mm256_storeu_ps(ai, a0);
-    ai[8] = a8;
+    const float* __restrict__ CT) {
+  const __m256 ct0 = _mm256_load_ps(CT + 0 * 16);
+  const __m256 ct1 = _mm256_load_ps(CT + 1 * 16);
+  const __m256 ct2 = _mm256_load_ps(CT + 2 * 16);
+  const __m256 ct3 = _mm256_load_ps(CT + 3 * 16);
+  const __m256 ct4 = _mm256_load_ps(CT + 4 * 16);
+  const __m256 ct5 = _mm256_load_ps(CT + 5 * 16);
+  const __m256 ct6 = _mm256_load_ps(CT + 6 * 16);
+  const __m256 ct7 = _mm256_load_ps(CT + 7 * 16);
+  const __m256 ct8 = _mm256_load_ps(CT + 8 * 16);
+  const __m256 c8_07 = _mm256_setr_ps(
+      CT[0 * 16 + 8], CT[1 * 16 + 8], CT[2 * 16 + 8], CT[3 * 16 + 8],
+      CT[4 * 16 + 8], CT[5 * 16 + 8], CT[6 * 16 + 8], CT[7 * 16 + 8]);
+  const float c8_8 = CT[8 * 16 + 8];
+
+  for (int i = 0; i < 9; i += 3) {
+    const float* b0 = B + (i + 0) * 9;
+    const float* b1 = B + (i + 1) * 9;
+    const float* b2 = B + (i + 2) * 9;
+    float* a0 = A + (i + 0) * 9;
+    float* a1 = A + (i + 1) * 9;
+    float* a2 = A + (i + 2) * 9;
+
+    __m256 a0_0 = _mm256_loadu_ps(a0);
+    __m256 a1_0 = _mm256_loadu_ps(a1);
+    __m256 a2_0 = _mm256_loadu_ps(a2);
+
+    a0_0 = _mm256_fnmadd_ps(_mm256_set1_ps(b0[0]), ct0, a0_0);
+    a1_0 = _mm256_fnmadd_ps(_mm256_set1_ps(b1[0]), ct0, a1_0);
+    a2_0 = _mm256_fnmadd_ps(_mm256_set1_ps(b2[0]), ct0, a2_0);
+
+    a0_0 = _mm256_fnmadd_ps(_mm256_set1_ps(b0[1]), ct1, a0_0);
+    a1_0 = _mm256_fnmadd_ps(_mm256_set1_ps(b1[1]), ct1, a1_0);
+    a2_0 = _mm256_fnmadd_ps(_mm256_set1_ps(b2[1]), ct1, a2_0);
+
+    a0_0 = _mm256_fnmadd_ps(_mm256_set1_ps(b0[2]), ct2, a0_0);
+    a1_0 = _mm256_fnmadd_ps(_mm256_set1_ps(b1[2]), ct2, a1_0);
+    a2_0 = _mm256_fnmadd_ps(_mm256_set1_ps(b2[2]), ct2, a2_0);
+
+    a0_0 = _mm256_fnmadd_ps(_mm256_set1_ps(b0[3]), ct3, a0_0);
+    a1_0 = _mm256_fnmadd_ps(_mm256_set1_ps(b1[3]), ct3, a1_0);
+    a2_0 = _mm256_fnmadd_ps(_mm256_set1_ps(b2[3]), ct3, a2_0);
+
+    a0_0 = _mm256_fnmadd_ps(_mm256_set1_ps(b0[4]), ct4, a0_0);
+    a1_0 = _mm256_fnmadd_ps(_mm256_set1_ps(b1[4]), ct4, a1_0);
+    a2_0 = _mm256_fnmadd_ps(_mm256_set1_ps(b2[4]), ct4, a2_0);
+
+    a0_0 = _mm256_fnmadd_ps(_mm256_set1_ps(b0[5]), ct5, a0_0);
+    a1_0 = _mm256_fnmadd_ps(_mm256_set1_ps(b1[5]), ct5, a1_0);
+    a2_0 = _mm256_fnmadd_ps(_mm256_set1_ps(b2[5]), ct5, a2_0);
+
+    a0_0 = _mm256_fnmadd_ps(_mm256_set1_ps(b0[6]), ct6, a0_0);
+    a1_0 = _mm256_fnmadd_ps(_mm256_set1_ps(b1[6]), ct6, a1_0);
+    a2_0 = _mm256_fnmadd_ps(_mm256_set1_ps(b2[6]), ct6, a2_0);
+
+    a0_0 = _mm256_fnmadd_ps(_mm256_set1_ps(b0[7]), ct7, a0_0);
+    a1_0 = _mm256_fnmadd_ps(_mm256_set1_ps(b1[7]), ct7, a1_0);
+    a2_0 = _mm256_fnmadd_ps(_mm256_set1_ps(b2[7]), ct7, a2_0);
+
+    a0_0 = _mm256_fnmadd_ps(_mm256_set1_ps(b0[8]), ct8, a0_0);
+    a1_0 = _mm256_fnmadd_ps(_mm256_set1_ps(b1[8]), ct8, a1_0);
+    a2_0 = _mm256_fnmadd_ps(_mm256_set1_ps(b2[8]), ct8, a2_0);
+
+    _mm256_storeu_ps(a0, a0_0);
+    _mm256_storeu_ps(a1, a1_0);
+    _mm256_storeu_ps(a2, a2_0);
+
+    a0[8] -= HSum8_F32_Avx2(_mm256_mul_ps(_mm256_loadu_ps(b0), c8_07)) +
+             b0[8] * c8_8;
+    a1[8] -= HSum8_F32_Avx2(_mm256_mul_ps(_mm256_loadu_ps(b1), c8_07)) +
+             b1[8] * c8_8;
+    a2[8] -= HSum8_F32_Avx2(_mm256_mul_ps(_mm256_loadu_ps(b2), c8_07)) +
+             b2[8] * c8_8;
   }
 }
 
-__attribute__((target("avx2,fma"))) inline void SubMulTrans9x9_F64_Avx2(
+__attribute__((target("avx2,fma"))) inline void SubMulPretrans9x9_F64_Avx2(
     double* __restrict__ A,
     const double* __restrict__ B,
-    const double* __restrict__ C) {
-  alignas(32) double CT[9][12];
-  for (int j = 0; j < 9; ++j) {
-    for (int k = 0; k < 9; ++k) CT[k][j] = C[j * 9 + k];
-  }
-  for (int i = 0; i < 9; ++i) {
-    const double* bi = B + i * 9;
-    double* ai = A + i * 9;
-    __m256d a0 = _mm256_loadu_pd(ai);
-    __m256d a4 = _mm256_loadu_pd(ai + 4);
-    double a8 = ai[8];
+    const double* __restrict__ CT) {
+  const __m256d c8_0 = _mm256_setr_pd(
+      CT[0 * 16 + 8], CT[1 * 16 + 8], CT[2 * 16 + 8], CT[3 * 16 + 8]);
+  const __m256d c8_4 = _mm256_setr_pd(
+      CT[4 * 16 + 8], CT[5 * 16 + 8], CT[6 * 16 + 8], CT[7 * 16 + 8]);
+  const double c8_8 = CT[8 * 16 + 8];
+
+  for (int i = 0; i < 9; i += 3) {
+    const double* b0 = B + (i + 0) * 9;
+    const double* b1 = B + (i + 1) * 9;
+    const double* b2 = B + (i + 2) * 9;
+    double* a0 = A + (i + 0) * 9;
+    double* a1 = A + (i + 1) * 9;
+    double* a2 = A + (i + 2) * 9;
+
+    __m256d a0_0 = _mm256_loadu_pd(a0);
+    __m256d a0_4 = _mm256_loadu_pd(a0 + 4);
+    __m256d a1_0 = _mm256_loadu_pd(a1);
+    __m256d a1_4 = _mm256_loadu_pd(a1 + 4);
+    __m256d a2_0 = _mm256_loadu_pd(a2);
+    __m256d a2_4 = _mm256_loadu_pd(a2 + 4);
+
     for (int k = 0; k < 9; ++k) {
-      const double bik = bi[k];
-      const __m256d vb = _mm256_set1_pd(bik);
-      a0 = _mm256_fnmadd_pd(vb, _mm256_loadu_pd(CT[k]), a0);
-      a4 = _mm256_fnmadd_pd(vb, _mm256_loadu_pd(CT[k] + 4), a4);
-      a8 -= bik * CT[k][8];
+      const __m256d ct0 = _mm256_load_pd(CT + k * 16);
+      const __m256d ct4 = _mm256_load_pd(CT + k * 16 + 4);
+
+      const __m256d vb0 = _mm256_set1_pd(b0[k]);
+      a0_0 = _mm256_fnmadd_pd(vb0, ct0, a0_0);
+      a0_4 = _mm256_fnmadd_pd(vb0, ct4, a0_4);
+
+      const __m256d vb1 = _mm256_set1_pd(b1[k]);
+      a1_0 = _mm256_fnmadd_pd(vb1, ct0, a1_0);
+      a1_4 = _mm256_fnmadd_pd(vb1, ct4, a1_4);
+
+      const __m256d vb2 = _mm256_set1_pd(b2[k]);
+      a2_0 = _mm256_fnmadd_pd(vb2, ct0, a2_0);
+      a2_4 = _mm256_fnmadd_pd(vb2, ct4, a2_4);
     }
-    _mm256_storeu_pd(ai, a0);
-    _mm256_storeu_pd(ai + 4, a4);
-    ai[8] = a8;
+
+    _mm256_storeu_pd(a0, a0_0);
+    _mm256_storeu_pd(a0 + 4, a0_4);
+    _mm256_storeu_pd(a1, a1_0);
+    _mm256_storeu_pd(a1 + 4, a1_4);
+    _mm256_storeu_pd(a2, a2_0);
+    _mm256_storeu_pd(a2 + 4, a2_4);
+
+    a0[8] -= Dot9_F64_Avx2(b0, c8_0, c8_4, c8_8);
+    a1[8] -= Dot9_F64_Avx2(b1, c8_0, c8_4, c8_8);
+    a2[8] -= Dot9_F64_Avx2(b2, c8_0, c8_4, c8_8);
   }
 }
 
-__attribute__((target("avx512f"))) inline void SubMulTrans6x6_F32_Avx512(
+__attribute__((target("avx512f"))) inline void SubMulPretrans6x6_F32_Avx512(
     float* __restrict__ A,
     const float* __restrict__ B,
-    const float* __restrict__ C) {
-  alignas(64) float CT[6][16];
-  for (int j = 0; j < 6; ++j)
-    for (int k = 0; k < 6; ++k) CT[k][j] = C[j * 6 + k];
+    const float* __restrict__ CT) {
   const __mmask16 mask6 = 0x3Fu;
-  for (int i = 0; i < 6; ++i) {
-    const float* bi = B + i * 6;
-    float* ai = A + i * 6;
-    __m512 a = _mm512_maskz_loadu_ps(mask6, ai);
-    for (int k = 0; k < 6; ++k) {
-      a = _mm512_fnmadd_ps(_mm512_set1_ps(bi[k]),
-                           _mm512_maskz_loadu_ps(mask6, CT[k]), a);
-    }
-    _mm512_mask_storeu_ps(ai, mask6, a);
-  }
+  const __m512 ct0 = _mm512_maskz_loadu_ps(mask6, CT + 0 * 8);
+  const __m512 ct1 = _mm512_maskz_loadu_ps(mask6, CT + 1 * 8);
+  const __m512 ct2 = _mm512_maskz_loadu_ps(mask6, CT + 2 * 8);
+  const __m512 ct3 = _mm512_maskz_loadu_ps(mask6, CT + 3 * 8);
+  const __m512 ct4 = _mm512_maskz_loadu_ps(mask6, CT + 4 * 8);
+  const __m512 ct5 = _mm512_maskz_loadu_ps(mask6, CT + 5 * 8);
+
+  __m512 a0 = _mm512_maskz_loadu_ps(mask6, A + 0 * 6);
+  __m512 a1 = _mm512_maskz_loadu_ps(mask6, A + 1 * 6);
+  __m512 a2 = _mm512_maskz_loadu_ps(mask6, A + 2 * 6);
+  __m512 a3 = _mm512_maskz_loadu_ps(mask6, A + 3 * 6);
+  __m512 a4 = _mm512_maskz_loadu_ps(mask6, A + 4 * 6);
+  __m512 a5 = _mm512_maskz_loadu_ps(mask6, A + 5 * 6);
+
+  a0 = _mm512_fnmadd_ps(_mm512_set1_ps(B[0 * 6 + 0]), ct0, a0);
+  a1 = _mm512_fnmadd_ps(_mm512_set1_ps(B[1 * 6 + 0]), ct0, a1);
+  a2 = _mm512_fnmadd_ps(_mm512_set1_ps(B[2 * 6 + 0]), ct0, a2);
+  a3 = _mm512_fnmadd_ps(_mm512_set1_ps(B[3 * 6 + 0]), ct0, a3);
+  a4 = _mm512_fnmadd_ps(_mm512_set1_ps(B[4 * 6 + 0]), ct0, a4);
+  a5 = _mm512_fnmadd_ps(_mm512_set1_ps(B[5 * 6 + 0]), ct0, a5);
+
+  a0 = _mm512_fnmadd_ps(_mm512_set1_ps(B[0 * 6 + 1]), ct1, a0);
+  a1 = _mm512_fnmadd_ps(_mm512_set1_ps(B[1 * 6 + 1]), ct1, a1);
+  a2 = _mm512_fnmadd_ps(_mm512_set1_ps(B[2 * 6 + 1]), ct1, a2);
+  a3 = _mm512_fnmadd_ps(_mm512_set1_ps(B[3 * 6 + 1]), ct1, a3);
+  a4 = _mm512_fnmadd_ps(_mm512_set1_ps(B[4 * 6 + 1]), ct1, a4);
+  a5 = _mm512_fnmadd_ps(_mm512_set1_ps(B[5 * 6 + 1]), ct1, a5);
+
+  a0 = _mm512_fnmadd_ps(_mm512_set1_ps(B[0 * 6 + 2]), ct2, a0);
+  a1 = _mm512_fnmadd_ps(_mm512_set1_ps(B[1 * 6 + 2]), ct2, a1);
+  a2 = _mm512_fnmadd_ps(_mm512_set1_ps(B[2 * 6 + 2]), ct2, a2);
+  a3 = _mm512_fnmadd_ps(_mm512_set1_ps(B[3 * 6 + 2]), ct2, a3);
+  a4 = _mm512_fnmadd_ps(_mm512_set1_ps(B[4 * 6 + 2]), ct2, a4);
+  a5 = _mm512_fnmadd_ps(_mm512_set1_ps(B[5 * 6 + 2]), ct2, a5);
+
+  a0 = _mm512_fnmadd_ps(_mm512_set1_ps(B[0 * 6 + 3]), ct3, a0);
+  a1 = _mm512_fnmadd_ps(_mm512_set1_ps(B[1 * 6 + 3]), ct3, a1);
+  a2 = _mm512_fnmadd_ps(_mm512_set1_ps(B[2 * 6 + 3]), ct3, a2);
+  a3 = _mm512_fnmadd_ps(_mm512_set1_ps(B[3 * 6 + 3]), ct3, a3);
+  a4 = _mm512_fnmadd_ps(_mm512_set1_ps(B[4 * 6 + 3]), ct3, a4);
+  a5 = _mm512_fnmadd_ps(_mm512_set1_ps(B[5 * 6 + 3]), ct3, a5);
+
+  a0 = _mm512_fnmadd_ps(_mm512_set1_ps(B[0 * 6 + 4]), ct4, a0);
+  a1 = _mm512_fnmadd_ps(_mm512_set1_ps(B[1 * 6 + 4]), ct4, a1);
+  a2 = _mm512_fnmadd_ps(_mm512_set1_ps(B[2 * 6 + 4]), ct4, a2);
+  a3 = _mm512_fnmadd_ps(_mm512_set1_ps(B[3 * 6 + 4]), ct4, a3);
+  a4 = _mm512_fnmadd_ps(_mm512_set1_ps(B[4 * 6 + 4]), ct4, a4);
+  a5 = _mm512_fnmadd_ps(_mm512_set1_ps(B[5 * 6 + 4]), ct4, a5);
+
+  a0 = _mm512_fnmadd_ps(_mm512_set1_ps(B[0 * 6 + 5]), ct5, a0);
+  a1 = _mm512_fnmadd_ps(_mm512_set1_ps(B[1 * 6 + 5]), ct5, a1);
+  a2 = _mm512_fnmadd_ps(_mm512_set1_ps(B[2 * 6 + 5]), ct5, a2);
+  a3 = _mm512_fnmadd_ps(_mm512_set1_ps(B[3 * 6 + 5]), ct5, a3);
+  a4 = _mm512_fnmadd_ps(_mm512_set1_ps(B[4 * 6 + 5]), ct5, a4);
+  a5 = _mm512_fnmadd_ps(_mm512_set1_ps(B[5 * 6 + 5]), ct5, a5);
+
+  _mm512_mask_storeu_ps(A + 0 * 6, mask6, a0);
+  _mm512_mask_storeu_ps(A + 1 * 6, mask6, a1);
+  _mm512_mask_storeu_ps(A + 2 * 6, mask6, a2);
+  _mm512_mask_storeu_ps(A + 3 * 6, mask6, a3);
+  _mm512_mask_storeu_ps(A + 4 * 6, mask6, a4);
+  _mm512_mask_storeu_ps(A + 5 * 6, mask6, a5);
 }
 
-__attribute__((target("avx512f"))) inline void SubMulTrans6x6_F64_Avx512(
+__attribute__((target("avx512f"))) inline void SubMulPretrans6x6_F64_Avx512(
     double* __restrict__ A,
     const double* __restrict__ B,
-    const double* __restrict__ C) {
-  alignas(64) double CT[6][8];
-  for (int j = 0; j < 6; ++j)
-    for (int k = 0; k < 6; ++k) CT[k][j] = C[j * 6 + k];
+    const double* __restrict__ CT) {
   const __mmask8 mask6 = 0x3Fu;
-  for (int i = 0; i < 6; ++i) {
-    const double* bi = B + i * 6;
-    double* ai = A + i * 6;
-    __m512d a = _mm512_maskz_loadu_pd(mask6, ai);
-    for (int k = 0; k < 6; ++k) {
-      a = _mm512_fnmadd_pd(_mm512_set1_pd(bi[k]),
-                           _mm512_maskz_loadu_pd(mask6, CT[k]), a);
-    }
-    _mm512_mask_storeu_pd(ai, mask6, a);
-  }
+  const __m512d ct0 = _mm512_load_pd(CT + 0 * 8);
+  const __m512d ct1 = _mm512_load_pd(CT + 1 * 8);
+  const __m512d ct2 = _mm512_load_pd(CT + 2 * 8);
+  const __m512d ct3 = _mm512_load_pd(CT + 3 * 8);
+  const __m512d ct4 = _mm512_load_pd(CT + 4 * 8);
+  const __m512d ct5 = _mm512_load_pd(CT + 5 * 8);
+
+  __m512d a0 = _mm512_maskz_loadu_pd(mask6, A + 0 * 6);
+  __m512d a1 = _mm512_maskz_loadu_pd(mask6, A + 1 * 6);
+  __m512d a2 = _mm512_maskz_loadu_pd(mask6, A + 2 * 6);
+  __m512d a3 = _mm512_maskz_loadu_pd(mask6, A + 3 * 6);
+  __m512d a4 = _mm512_maskz_loadu_pd(mask6, A + 4 * 6);
+  __m512d a5 = _mm512_maskz_loadu_pd(mask6, A + 5 * 6);
+
+  a0 = _mm512_fnmadd_pd(_mm512_set1_pd(B[0 * 6 + 0]), ct0, a0);
+  a1 = _mm512_fnmadd_pd(_mm512_set1_pd(B[1 * 6 + 0]), ct0, a1);
+  a2 = _mm512_fnmadd_pd(_mm512_set1_pd(B[2 * 6 + 0]), ct0, a2);
+  a3 = _mm512_fnmadd_pd(_mm512_set1_pd(B[3 * 6 + 0]), ct0, a3);
+  a4 = _mm512_fnmadd_pd(_mm512_set1_pd(B[4 * 6 + 0]), ct0, a4);
+  a5 = _mm512_fnmadd_pd(_mm512_set1_pd(B[5 * 6 + 0]), ct0, a5);
+
+  a0 = _mm512_fnmadd_pd(_mm512_set1_pd(B[0 * 6 + 1]), ct1, a0);
+  a1 = _mm512_fnmadd_pd(_mm512_set1_pd(B[1 * 6 + 1]), ct1, a1);
+  a2 = _mm512_fnmadd_pd(_mm512_set1_pd(B[2 * 6 + 1]), ct1, a2);
+  a3 = _mm512_fnmadd_pd(_mm512_set1_pd(B[3 * 6 + 1]), ct1, a3);
+  a4 = _mm512_fnmadd_pd(_mm512_set1_pd(B[4 * 6 + 1]), ct1, a4);
+  a5 = _mm512_fnmadd_pd(_mm512_set1_pd(B[5 * 6 + 1]), ct1, a5);
+
+  a0 = _mm512_fnmadd_pd(_mm512_set1_pd(B[0 * 6 + 2]), ct2, a0);
+  a1 = _mm512_fnmadd_pd(_mm512_set1_pd(B[1 * 6 + 2]), ct2, a1);
+  a2 = _mm512_fnmadd_pd(_mm512_set1_pd(B[2 * 6 + 2]), ct2, a2);
+  a3 = _mm512_fnmadd_pd(_mm512_set1_pd(B[3 * 6 + 2]), ct2, a3);
+  a4 = _mm512_fnmadd_pd(_mm512_set1_pd(B[4 * 6 + 2]), ct2, a4);
+  a5 = _mm512_fnmadd_pd(_mm512_set1_pd(B[5 * 6 + 2]), ct2, a5);
+
+  a0 = _mm512_fnmadd_pd(_mm512_set1_pd(B[0 * 6 + 3]), ct3, a0);
+  a1 = _mm512_fnmadd_pd(_mm512_set1_pd(B[1 * 6 + 3]), ct3, a1);
+  a2 = _mm512_fnmadd_pd(_mm512_set1_pd(B[2 * 6 + 3]), ct3, a2);
+  a3 = _mm512_fnmadd_pd(_mm512_set1_pd(B[3 * 6 + 3]), ct3, a3);
+  a4 = _mm512_fnmadd_pd(_mm512_set1_pd(B[4 * 6 + 3]), ct3, a4);
+  a5 = _mm512_fnmadd_pd(_mm512_set1_pd(B[5 * 6 + 3]), ct3, a5);
+
+  a0 = _mm512_fnmadd_pd(_mm512_set1_pd(B[0 * 6 + 4]), ct4, a0);
+  a1 = _mm512_fnmadd_pd(_mm512_set1_pd(B[1 * 6 + 4]), ct4, a1);
+  a2 = _mm512_fnmadd_pd(_mm512_set1_pd(B[2 * 6 + 4]), ct4, a2);
+  a3 = _mm512_fnmadd_pd(_mm512_set1_pd(B[3 * 6 + 4]), ct4, a3);
+  a4 = _mm512_fnmadd_pd(_mm512_set1_pd(B[4 * 6 + 4]), ct4, a4);
+  a5 = _mm512_fnmadd_pd(_mm512_set1_pd(B[5 * 6 + 4]), ct4, a5);
+
+  a0 = _mm512_fnmadd_pd(_mm512_set1_pd(B[0 * 6 + 5]), ct5, a0);
+  a1 = _mm512_fnmadd_pd(_mm512_set1_pd(B[1 * 6 + 5]), ct5, a1);
+  a2 = _mm512_fnmadd_pd(_mm512_set1_pd(B[2 * 6 + 5]), ct5, a2);
+  a3 = _mm512_fnmadd_pd(_mm512_set1_pd(B[3 * 6 + 5]), ct5, a3);
+  a4 = _mm512_fnmadd_pd(_mm512_set1_pd(B[4 * 6 + 5]), ct5, a4);
+  a5 = _mm512_fnmadd_pd(_mm512_set1_pd(B[5 * 6 + 5]), ct5, a5);
+
+  _mm512_mask_storeu_pd(A + 0 * 6, mask6, a0);
+  _mm512_mask_storeu_pd(A + 1 * 6, mask6, a1);
+  _mm512_mask_storeu_pd(A + 2 * 6, mask6, a2);
+  _mm512_mask_storeu_pd(A + 3 * 6, mask6, a3);
+  _mm512_mask_storeu_pd(A + 4 * 6, mask6, a4);
+  _mm512_mask_storeu_pd(A + 5 * 6, mask6, a5);
 }
 
-__attribute__((target("avx512f"))) inline void SubMulTrans9x9_F32_Avx512(
+__attribute__((target("avx512f"))) inline void SubMulPretrans9x9_F32_Avx512(
     float* __restrict__ A,
     const float* __restrict__ B,
-    const float* __restrict__ C) {
-  alignas(64) float CT[9][16];
-  for (int j = 0; j < 9; ++j)
-    for (int k = 0; k < 9; ++k) CT[k][j] = C[j * 9 + k];
+    const float* __restrict__ CT) {
   const __mmask16 mask9 = 0x1FFu;
-  for (int i = 0; i < 9; ++i) {
-    const float* bi = B + i * 9;
-    float* ai = A + i * 9;
-    __m512 a = _mm512_maskz_loadu_ps(mask9, ai);
+  __m512 ct[9];
+  for (int k = 0; k < 9; ++k) ct[k] = _mm512_load_ps(CT + k * 16);
+
+  for (int i = 0; i < 9; i += 3) {
+    const float* b0 = B + (i + 0) * 9;
+    const float* b1 = B + (i + 1) * 9;
+    const float* b2 = B + (i + 2) * 9;
+    float* a0_p = A + (i + 0) * 9;
+    float* a1_p = A + (i + 1) * 9;
+    float* a2_p = A + (i + 2) * 9;
+
+    __m512 a0 = _mm512_maskz_loadu_ps(mask9, a0_p);
+    __m512 a1 = _mm512_maskz_loadu_ps(mask9, a1_p);
+    __m512 a2 = _mm512_maskz_loadu_ps(mask9, a2_p);
+
     for (int k = 0; k < 9; ++k) {
-      a = _mm512_fnmadd_ps(_mm512_set1_ps(bi[k]),
-                           _mm512_maskz_loadu_ps(mask9, CT[k]), a);
+      a0 = _mm512_fnmadd_ps(_mm512_set1_ps(b0[k]), ct[k], a0);
+      a1 = _mm512_fnmadd_ps(_mm512_set1_ps(b1[k]), ct[k], a1);
+      a2 = _mm512_fnmadd_ps(_mm512_set1_ps(b2[k]), ct[k], a2);
     }
-    _mm512_mask_storeu_ps(ai, mask9, a);
+
+    _mm512_mask_storeu_ps(a0_p, mask9, a0);
+    _mm512_mask_storeu_ps(a1_p, mask9, a1);
+    _mm512_mask_storeu_ps(a2_p, mask9, a2);
   }
 }
 
-__attribute__((target("avx512f"))) inline void SubMulTrans9x9_F64_Avx512(
+__attribute__((target("avx512f"))) inline void SubMulPretrans9x9_F64_Avx512(
     double* __restrict__ A,
     const double* __restrict__ B,
-    const double* __restrict__ C) {
-  alignas(64) double CT[9][16];
-  for (int j = 0; j < 9; ++j)
-    for (int k = 0; k < 9; ++k) CT[k][j] = C[j * 9 + k];
-  for (int i = 0; i < 9; ++i) {
-    const double* bi = B + i * 9;
-    double* ai = A + i * 9;
-    __m512d a0 = _mm512_loadu_pd(ai);
-    double a8 = ai[8];
+    const double* __restrict__ CT) {
+  __m512d ct0[9];
+  double ct8[9];
+  for (int k = 0; k < 9; ++k) {
+    ct0[k] = _mm512_load_pd(CT + k * 16);
+    ct8[k] = CT[k * 16 + 8];
+  }
+
+  for (int i = 0; i < 9; i += 3) {
+    const double* b0 = B + (i + 0) * 9;
+    const double* b1 = B + (i + 1) * 9;
+    const double* b2 = B + (i + 2) * 9;
+    double* a0_p = A + (i + 0) * 9;
+    double* a1_p = A + (i + 1) * 9;
+    double* a2_p = A + (i + 2) * 9;
+
+    __m512d a0 = _mm512_loadu_pd(a0_p);
+    double a0_8 = a0_p[8];
+    __m512d a1 = _mm512_loadu_pd(a1_p);
+    double a1_8 = a1_p[8];
+    __m512d a2 = _mm512_loadu_pd(a2_p);
+    double a2_8 = a2_p[8];
+
     for (int k = 0; k < 9; ++k) {
-      a0 = _mm512_fnmadd_pd(_mm512_set1_pd(bi[k]), _mm512_loadu_pd(CT[k]), a0);
-      a8 -= bi[k] * CT[k][8];
+      const double b0k = b0[k];
+      a0 = _mm512_fnmadd_pd(_mm512_set1_pd(b0k), ct0[k], a0);
+      a0_8 -= b0k * ct8[k];
+
+      const double b1k = b1[k];
+      a1 = _mm512_fnmadd_pd(_mm512_set1_pd(b1k), ct0[k], a1);
+      a1_8 -= b1k * ct8[k];
+
+      const double b2k = b2[k];
+      a2 = _mm512_fnmadd_pd(_mm512_set1_pd(b2k), ct0[k], a2);
+      a2_8 -= b2k * ct8[k];
     }
-    _mm512_storeu_pd(ai, a0);
-    ai[8] = a8;
+
+    _mm512_storeu_pd(a0_p, a0);
+    a0_p[8] = a0_8;
+    _mm512_storeu_pd(a1_p, a1);
+    a1_p[8] = a1_8;
+    _mm512_storeu_pd(a2_p, a2);
+    a2_p[8] = a2_8;
+  }
+}
+
+template <typename Scalar>
+__attribute__((target("avx2,fma"))) inline void TrsmStore4_Avx2(
+    Scalar* r0, Scalar* r1, Scalar* r2, Scalar* r3, int c, __m256d s) {
+  if constexpr (std::is_same_v<Scalar, double>) {
+    const __m128d lo = _mm256_castpd256_pd128(s);
+    const __m128d hi = _mm256_extractf128_pd(s, 1);
+    _mm_storel_pd(r0 + c, lo);
+    _mm_storeh_pd(r1 + c, lo);
+    _mm_storel_pd(r2 + c, hi);
+    _mm_storeh_pd(r3 + c, hi);
+  } else {
+    const __m128 f4 = _mm256_cvtpd_ps(s);
+    _mm_store_ss(r0 + c, f4);
+    _mm_store_ss(r1 + c, _mm_shuffle_ps(f4, f4, 0x55));
+    _mm_store_ss(r2 + c, _mm_shuffle_ps(f4, f4, 0xAA));
+    _mm_store_ss(r3 + c, _mm_shuffle_ps(f4, f4, 0xFF));
+  }
+}
+
+template <typename Scalar>
+__attribute__((target("avx2,fma"))) inline void TrsmStore2_Avx2(
+    Scalar* r0, Scalar* r1, int c, __m128d s) {
+  if constexpr (std::is_same_v<Scalar, double>) {
+    _mm_storel_pd(r0 + c, s);
+    _mm_storeh_pd(r1 + c, s);
+  } else {
+    const __m128 f2 = _mm_cvtpd_ps(s);
+    _mm_store_ss(r0 + c, f2);
+    _mm_store_ss(r1 + c, _mm_shuffle_ps(f2, f2, 0x55));
+  }
+}
+
+template <typename Scalar, int B>
+__attribute__((target("avx2,fma"))) inline void TrsmRightLowerT_Avx2(
+    Scalar* __restrict__ X,
+    const double* __restrict__ L_d,
+    const double* __restrict__ inv_diag) {
+  if constexpr (B == 6) {
+    Scalar* r0 = X + 0 * 6;
+    Scalar* r1 = X + 1 * 6;
+    Scalar* r2 = X + 2 * 6;
+    Scalar* r3 = X + 3 * 6;
+    Scalar* r4 = X + 4 * 6;
+    Scalar* r5 = X + 5 * 6;
+    __m256d col4[6];
+    __m128d col2[6];
+    for (int c = 0; c < 6; ++c) {
+      __m256d s4 = _mm256_set_pd(static_cast<double>(r3[c]),
+                                 static_cast<double>(r2[c]),
+                                 static_cast<double>(r1[c]),
+                                 static_cast<double>(r0[c]));
+      __m128d s2 = _mm_set_pd(static_cast<double>(r5[c]),
+                              static_cast<double>(r4[c]));
+      const double* lc = L_d + c * 6;
+      for (int p = 0; p < c; ++p) {
+        const __m256d vl = _mm256_set1_pd(lc[p]);
+        s4 = _mm256_fnmadd_pd(col4[p], vl, s4);
+        s2 = _mm_fnmadd_pd(col2[p], _mm256_castpd256_pd128(vl), s2);
+      }
+      const __m256d vinv = _mm256_set1_pd(inv_diag[c]);
+      s4 = _mm256_mul_pd(s4, vinv);
+      s2 = _mm_mul_pd(s2, _mm256_castpd256_pd128(vinv));
+      col4[c] = s4;
+      col2[c] = s2;
+      TrsmStore4_Avx2(r0, r1, r2, r3, c, s4);
+      TrsmStore2_Avx2(r4, r5, c, s2);
+    }
+    return;
+  }
+
+  int r = 0;
+  for (; r + 3 < B; r += 4) {
+    Scalar* r0 = X + (r + 0) * B;
+    Scalar* r1 = X + (r + 1) * B;
+    Scalar* r2 = X + (r + 2) * B;
+    Scalar* r3 = X + (r + 3) * B;
+    __m256d col4[B];
+    for (int c = 0; c < B; ++c) {
+      __m256d s = _mm256_set_pd(static_cast<double>(r3[c]),
+                                static_cast<double>(r2[c]),
+                                static_cast<double>(r1[c]),
+                                static_cast<double>(r0[c]));
+      const double* lc = L_d + c * B;
+      for (int p = 0; p < c; ++p) {
+        s = _mm256_fnmadd_pd(col4[p], _mm256_set1_pd(lc[p]), s);
+      }
+      s = _mm256_mul_pd(s, _mm256_set1_pd(inv_diag[c]));
+      col4[c] = s;
+      TrsmStore4_Avx2(r0, r1, r2, r3, c, s);
+    }
+  }
+  for (; r + 1 < B; r += 2) {
+    Scalar* r0 = X + (r + 0) * B;
+    Scalar* r1 = X + (r + 1) * B;
+    __m128d col2[B];
+    for (int c = 0; c < B; ++c) {
+      __m128d s = _mm_set_pd(static_cast<double>(r1[c]),
+                             static_cast<double>(r0[c]));
+      const double* lc = L_d + c * B;
+      for (int p = 0; p < c; ++p) {
+        s = _mm_fnmadd_pd(col2[p], _mm_set1_pd(lc[p]), s);
+      }
+      s = _mm_mul_pd(s, _mm_set1_pd(inv_diag[c]));
+      col2[c] = s;
+      TrsmStore2_Avx2(r0, r1, c, s);
+    }
+  }
+  if constexpr ((B & 1) != 0) {
+    Scalar* row = X + (B - 1) * B;
+    double col1[B];
+    for (int c = 0; c < B; ++c) {
+      double sum = static_cast<double>(row[c]);
+      const double* lc = L_d + c * B;
+      for (int p = 0; p < c; ++p) {
+        sum -= col1[p] * lc[p];
+      }
+      sum *= inv_diag[c];
+      col1[c] = sum;
+      row[c] = static_cast<Scalar>(sum);
+    }
+  }
+}
+
+template <typename Scalar, int B>
+__attribute__((target("avx2,fma"))) inline void TrsmRightLowerT_Avx2Range(
+    Scalar* __restrict__ values,
+    const int idx_begin,
+    const int idx_end,
+    const double* __restrict__ L_d,
+    const double* __restrict__ inv_diag) {
+  constexpr size_t kBlockElems = static_cast<size_t>(B) * B;
+  for (int idx = idx_begin; idx < idx_end; ++idx) {
+    TrsmRightLowerT_Avx2<Scalar, B>(values + static_cast<size_t>(idx) * kBlockElems,
+                                    L_d, inv_diag);
+  }
+}
+
+template <typename Scalar, int B, bool kCheckSkip>
+__attribute__((target("avx2,fma"))) inline void UpdateContributorRange_Avx2(
+    Scalar* dst_base,
+    const Scalar* src_base,
+    const Scalar* __restrict__ CT,
+    const int* __restrict__ row_idx,
+    const int* __restrict__ row_to_slot,
+    const int pos_start,
+    const int pos_end) {
+  constexpr size_t kBlockElems = static_cast<size_t>(B) * B;
+  for (int idx = pos_start; idx < pos_end; ++idx) {
+    const int dst_slot = row_to_slot[row_idx[idx]];
+    if constexpr (kCheckSkip) {
+      if (dst_slot < 0) continue;
+    }
+    Scalar* dst = dst_base + static_cast<size_t>(dst_slot) * kBlockElems;
+    const Scalar* src = src_base + static_cast<size_t>(idx) * kBlockElems;
+    if constexpr (B == 6 && std::is_same_v<Scalar, float>) {
+      SubMulPretrans6x6_F32_Avx2(dst, src, CT);
+    } else if constexpr (B == 6 && std::is_same_v<Scalar, double>) {
+      SubMulPretrans6x6_F64_Avx2(dst, src, CT);
+    } else if constexpr (B == 9 && std::is_same_v<Scalar, float>) {
+      SubMulPretrans9x9_F32_Avx2(dst, src, CT);
+    } else if constexpr (B == 9 && std::is_same_v<Scalar, double>) {
+      SubMulPretrans9x9_F64_Avx2(dst, src, CT);
+    }
+  }
+}
+
+template <typename Scalar, int B, bool kCheckSkip>
+__attribute__((target("avx512f"))) inline void UpdateContributorRange_Avx512(
+    Scalar* dst_base,
+    const Scalar* src_base,
+    const Scalar* __restrict__ CT,
+    const int* __restrict__ row_idx,
+    const int* __restrict__ row_to_slot,
+    const int pos_start,
+    const int pos_end) {
+  constexpr size_t kBlockElems = static_cast<size_t>(B) * B;
+  for (int idx = pos_start; idx < pos_end; ++idx) {
+    const int dst_slot = row_to_slot[row_idx[idx]];
+    if constexpr (kCheckSkip) {
+      if (dst_slot < 0) continue;
+    }
+    Scalar* dst = dst_base + static_cast<size_t>(dst_slot) * kBlockElems;
+    const Scalar* src = src_base + static_cast<size_t>(idx) * kBlockElems;
+    if constexpr (B == 6 && std::is_same_v<Scalar, float>) {
+      SubMulPretrans6x6_F32_Avx512(dst, src, CT);
+    } else if constexpr (B == 6 && std::is_same_v<Scalar, double>) {
+      SubMulPretrans6x6_F64_Avx512(dst, src, CT);
+    } else if constexpr (B == 9 && std::is_same_v<Scalar, float>) {
+      SubMulPretrans9x9_F32_Avx512(dst, src, CT);
+    } else if constexpr (B == 9 && std::is_same_v<Scalar, double>) {
+      SubMulPretrans9x9_F64_Avx512(dst, src, CT);
+    }
   }
 }
 #endif
 
 #if THEIA_BSC_ARM64_NEON
-inline void SubMulTrans6x6_F32_Neon(float* __restrict__ A,
-                                    const float* __restrict__ B,
-                                    const float* __restrict__ C) {
-  float CT[6][8];
-  for (int j = 0; j < 6; ++j)
-    for (int k = 0; k < 6; ++k) CT[k][j] = C[j * 6 + k];
-  for (int i = 0; i < 6; ++i) {
-    const float* bi = B + i * 6;
-    float* ai = A + i * 6;
-    float32x4_t a0 = vld1q_f32(ai);
-    float32x2_t a4 = vld1_f32(ai + 4);
+inline void SubMulPretrans6x6_F32_Neon(float* __restrict__ A,
+                                       const float* __restrict__ B,
+                                       const float* __restrict__ CT) {
+  float32x4_t ct0[6];
+  float32x2_t ct4[6];
+  for (int k = 0; k < 6; ++k) {
+    ct0[k] = vld1q_f32(CT + k * 8);
+    ct4[k] = vld1_f32(CT + k * 8 + 4);
+  }
+  for (int i = 0; i < 6; i += 3) {
+    const float* b0 = B + (i + 0) * 6;
+    const float* b1 = B + (i + 1) * 6;
+    const float* b2 = B + (i + 2) * 6;
+    float* a0_p = A + (i + 0) * 6;
+    float* a1_p = A + (i + 1) * 6;
+    float* a2_p = A + (i + 2) * 6;
+    float32x4_t a0_0 = vld1q_f32(a0_p);
+    float32x2_t a0_4 = vld1_f32(a0_p + 4);
+    float32x4_t a1_0 = vld1q_f32(a1_p);
+    float32x2_t a1_4 = vld1_f32(a1_p + 4);
+    float32x4_t a2_0 = vld1q_f32(a2_p);
+    float32x2_t a2_4 = vld1_f32(a2_p + 4);
     for (int k = 0; k < 6; ++k) {
-      a0 = vfmsq_n_f32(a0, vld1q_f32(CT[k]), bi[k]);
-      a4 = vfms_n_f32(a4, vld1_f32(CT[k] + 4), bi[k]);
+      const float b0k = b0[k];
+      a0_0 = vfmsq_n_f32(a0_0, ct0[k], b0k);
+      a0_4 = vfms_n_f32(a0_4, ct4[k], b0k);
+      const float b1k = b1[k];
+      a1_0 = vfmsq_n_f32(a1_0, ct0[k], b1k);
+      a1_4 = vfms_n_f32(a1_4, ct4[k], b1k);
+      const float b2k = b2[k];
+      a2_0 = vfmsq_n_f32(a2_0, ct0[k], b2k);
+      a2_4 = vfms_n_f32(a2_4, ct4[k], b2k);
     }
-    vst1q_f32(ai, a0);
-    vst1_f32(ai + 4, a4);
+    vst1q_f32(a0_p, a0_0);
+    vst1_f32(a0_p + 4, a0_4);
+    vst1q_f32(a1_p, a1_0);
+    vst1_f32(a1_p + 4, a1_4);
+    vst1q_f32(a2_p, a2_0);
+    vst1_f32(a2_p + 4, a2_4);
   }
 }
 
-inline void SubMulTrans6x6_F64_Neon(double* __restrict__ A,
-                                    const double* __restrict__ B,
-                                    const double* __restrict__ C) {
-  double CT[6][6];
-  for (int j = 0; j < 6; ++j)
-    for (int k = 0; k < 6; ++k) CT[k][j] = C[j * 6 + k];
-  for (int i = 0; i < 6; ++i) {
-    const double* bi = B + i * 6;
-    double* ai = A + i * 6;
-    float64x2_t a0 = vld1q_f64(ai);
-    float64x2_t a2 = vld1q_f64(ai + 2);
-    float64x2_t a4 = vld1q_f64(ai + 4);
+inline void SubMulPretrans6x6_F64_Neon(double* __restrict__ A,
+                                       const double* __restrict__ B,
+                                       const double* __restrict__ CT) {
+  float64x2_t ct0[6], ct2[6], ct4[6];
+  for (int k = 0; k < 6; ++k) {
+    ct0[k] = vld1q_f64(CT + k * 8);
+    ct2[k] = vld1q_f64(CT + k * 8 + 2);
+    ct4[k] = vld1q_f64(CT + k * 8 + 4);
+  }
+  for (int i = 0; i < 6; i += 2) {
+    const double* b0 = B + (i + 0) * 6;
+    const double* b1 = B + (i + 1) * 6;
+    double* a0_p = A + (i + 0) * 6;
+    double* a1_p = A + (i + 1) * 6;
+    float64x2_t a0_0 = vld1q_f64(a0_p);
+    float64x2_t a0_2 = vld1q_f64(a0_p + 2);
+    float64x2_t a0_4 = vld1q_f64(a0_p + 4);
+    float64x2_t a1_0 = vld1q_f64(a1_p);
+    float64x2_t a1_2 = vld1q_f64(a1_p + 2);
+    float64x2_t a1_4 = vld1q_f64(a1_p + 4);
     for (int k = 0; k < 6; ++k) {
-      a0 = vfmsq_n_f64(a0, vld1q_f64(CT[k]), bi[k]);
-      a2 = vfmsq_n_f64(a2, vld1q_f64(CT[k] + 2), bi[k]);
-      a4 = vfmsq_n_f64(a4, vld1q_f64(CT[k] + 4), bi[k]);
+      const double b0k = b0[k];
+      a0_0 = vfmsq_n_f64(a0_0, ct0[k], b0k);
+      a0_2 = vfmsq_n_f64(a0_2, ct2[k], b0k);
+      a0_4 = vfmsq_n_f64(a0_4, ct4[k], b0k);
+      const double b1k = b1[k];
+      a1_0 = vfmsq_n_f64(a1_0, ct0[k], b1k);
+      a1_2 = vfmsq_n_f64(a1_2, ct2[k], b1k);
+      a1_4 = vfmsq_n_f64(a1_4, ct4[k], b1k);
     }
-    vst1q_f64(ai, a0);
-    vst1q_f64(ai + 2, a2);
-    vst1q_f64(ai + 4, a4);
+    vst1q_f64(a0_p, a0_0);
+    vst1q_f64(a0_p + 2, a0_2);
+    vst1q_f64(a0_p + 4, a0_4);
+    vst1q_f64(a1_p, a1_0);
+    vst1q_f64(a1_p + 2, a1_2);
+    vst1q_f64(a1_p + 4, a1_4);
   }
 }
 
-inline void SubMulTrans9x9_F32_Neon(float* __restrict__ A,
-                                    const float* __restrict__ B,
-                                    const float* __restrict__ C) {
-  float CT[9][12];
-  for (int j = 0; j < 9; ++j)
-    for (int k = 0; k < 9; ++k) CT[k][j] = C[j * 9 + k];
-  for (int i = 0; i < 9; ++i) {
-    const float* bi = B + i * 9;
-    float* ai = A + i * 9;
-    float32x4_t a0 = vld1q_f32(ai);
-    float32x4_t a4 = vld1q_f32(ai + 4);
-    float a8 = ai[8];
+inline void SubMulPretrans9x9_F32_Neon(float* __restrict__ A,
+                                       const float* __restrict__ B,
+                                       const float* __restrict__ CT) {
+  float32x4_t ct0[9], ct4[9];
+  for (int k = 0; k < 9; ++k) {
+    ct0[k] = vld1q_f32(CT + k * 16);
+    ct4[k] = vld1q_f32(CT + k * 16 + 4);
+  }
+  for (int i = 0; i < 9; i += 3) {
+    const float* b0 = B + (i + 0) * 9;
+    const float* b1 = B + (i + 1) * 9;
+    const float* b2 = B + (i + 2) * 9;
+    float* a0_p = A + (i + 0) * 9;
+    float* a1_p = A + (i + 1) * 9;
+    float* a2_p = A + (i + 2) * 9;
+    float32x4_t a0_0 = vld1q_f32(a0_p);
+    float32x4_t a0_4 = vld1q_f32(a0_p + 4);
+    float a0_8 = a0_p[8];
+    float32x4_t a1_0 = vld1q_f32(a1_p);
+    float32x4_t a1_4 = vld1q_f32(a1_p + 4);
+    float a1_8 = a1_p[8];
+    float32x4_t a2_0 = vld1q_f32(a2_p);
+    float32x4_t a2_4 = vld1q_f32(a2_p + 4);
+    float a2_8 = a2_p[8];
     for (int k = 0; k < 9; ++k) {
-      a0 = vfmsq_n_f32(a0, vld1q_f32(CT[k]), bi[k]);
-      a4 = vfmsq_n_f32(a4, vld1q_f32(CT[k] + 4), bi[k]);
-      a8 -= bi[k] * CT[k][8];
+      const float ct8 = CT[k * 16 + 8];
+      const float b0k = b0[k];
+      a0_0 = vfmsq_n_f32(a0_0, ct0[k], b0k);
+      a0_4 = vfmsq_n_f32(a0_4, ct4[k], b0k);
+      a0_8 -= b0k * ct8;
+      const float b1k = b1[k];
+      a1_0 = vfmsq_n_f32(a1_0, ct0[k], b1k);
+      a1_4 = vfmsq_n_f32(a1_4, ct4[k], b1k);
+      a1_8 -= b1k * ct8;
+      const float b2k = b2[k];
+      a2_0 = vfmsq_n_f32(a2_0, ct0[k], b2k);
+      a2_4 = vfmsq_n_f32(a2_4, ct4[k], b2k);
+      a2_8 -= b2k * ct8;
     }
-    vst1q_f32(ai, a0);
-    vst1q_f32(ai + 4, a4);
-    ai[8] = a8;
+    vst1q_f32(a0_p, a0_0);
+    vst1q_f32(a0_p + 4, a0_4);
+    a0_p[8] = a0_8;
+    vst1q_f32(a1_p, a1_0);
+    vst1q_f32(a1_p + 4, a1_4);
+    a1_p[8] = a1_8;
+    vst1q_f32(a2_p, a2_0);
+    vst1q_f32(a2_p + 4, a2_4);
+    a2_p[8] = a2_8;
   }
 }
 
-inline void SubMulTrans9x9_F64_Neon(double* __restrict__ A,
-                                    const double* __restrict__ B,
-                                    const double* __restrict__ C) {
-  double CT[9][10];
-  for (int j = 0; j < 9; ++j)
-    for (int k = 0; k < 9; ++k) CT[k][j] = C[j * 9 + k];
-  for (int i = 0; i < 9; ++i) {
-    const double* bi = B + i * 9;
-    double* ai = A + i * 9;
-    float64x2_t a0 = vld1q_f64(ai), a2 = vld1q_f64(ai + 2);
-    float64x2_t a4 = vld1q_f64(ai + 4), a6 = vld1q_f64(ai + 6);
-    double a8 = ai[8];
+inline void SubMulPretrans9x9_F64_Neon(double* __restrict__ A,
+                                       const double* __restrict__ B,
+                                       const double* __restrict__ CT) {
+  for (int i = 0; i < 9; i += 3) {
+    const double* b0 = B + (i + 0) * 9;
+    const double* b1 = B + (i + 1) * 9;
+    const double* b2 = B + (i + 2) * 9;
+    double* a0_p = A + (i + 0) * 9;
+    double* a1_p = A + (i + 1) * 9;
+    double* a2_p = A + (i + 2) * 9;
+    float64x2_t a0_0 = vld1q_f64(a0_p), a0_2 = vld1q_f64(a0_p + 2);
+    float64x2_t a0_4 = vld1q_f64(a0_p + 4), a0_6 = vld1q_f64(a0_p + 6);
+    double a0_8 = a0_p[8];
+    float64x2_t a1_0 = vld1q_f64(a1_p), a1_2 = vld1q_f64(a1_p + 2);
+    float64x2_t a1_4 = vld1q_f64(a1_p + 4), a1_6 = vld1q_f64(a1_p + 6);
+    double a1_8 = a1_p[8];
+    float64x2_t a2_0 = vld1q_f64(a2_p), a2_2 = vld1q_f64(a2_p + 2);
+    float64x2_t a2_4 = vld1q_f64(a2_p + 4), a2_6 = vld1q_f64(a2_p + 6);
+    double a2_8 = a2_p[8];
     for (int k = 0; k < 9; ++k) {
-      a0 = vfmsq_n_f64(a0, vld1q_f64(CT[k]), bi[k]);
-      a2 = vfmsq_n_f64(a2, vld1q_f64(CT[k] + 2), bi[k]);
-      a4 = vfmsq_n_f64(a4, vld1q_f64(CT[k] + 4), bi[k]);
-      a6 = vfmsq_n_f64(a6, vld1q_f64(CT[k] + 6), bi[k]);
-      a8 -= bi[k] * CT[k][8];
+      const double* ctk = CT + k * 16;
+      const float64x2_t c0 = vld1q_f64(ctk);
+      const float64x2_t c2 = vld1q_f64(ctk + 2);
+      const float64x2_t c4 = vld1q_f64(ctk + 4);
+      const float64x2_t c6 = vld1q_f64(ctk + 6);
+      const double c8 = ctk[8];
+
+      const double b0k = b0[k];
+      a0_0 = vfmsq_n_f64(a0_0, c0, b0k);
+      a0_2 = vfmsq_n_f64(a0_2, c2, b0k);
+      a0_4 = vfmsq_n_f64(a0_4, c4, b0k);
+      a0_6 = vfmsq_n_f64(a0_6, c6, b0k);
+      a0_8 -= b0k * c8;
+
+      const double b1k = b1[k];
+      a1_0 = vfmsq_n_f64(a1_0, c0, b1k);
+      a1_2 = vfmsq_n_f64(a1_2, c2, b1k);
+      a1_4 = vfmsq_n_f64(a1_4, c4, b1k);
+      a1_6 = vfmsq_n_f64(a1_6, c6, b1k);
+      a1_8 -= b1k * c8;
+
+      const double b2k = b2[k];
+      a2_0 = vfmsq_n_f64(a2_0, c0, b2k);
+      a2_2 = vfmsq_n_f64(a2_2, c2, b2k);
+      a2_4 = vfmsq_n_f64(a2_4, c4, b2k);
+      a2_6 = vfmsq_n_f64(a2_6, c6, b2k);
+      a2_8 -= b2k * c8;
     }
-    vst1q_f64(ai, a0);
-    vst1q_f64(ai + 2, a2);
-    vst1q_f64(ai + 4, a4);
-    vst1q_f64(ai + 6, a6);
-    ai[8] = a8;
+    vst1q_f64(a0_p, a0_0);
+    vst1q_f64(a0_p + 2, a0_2);
+    vst1q_f64(a0_p + 4, a0_4);
+    vst1q_f64(a0_p + 6, a0_6);
+    a0_p[8] = a0_8;
+    vst1q_f64(a1_p, a1_0);
+    vst1q_f64(a1_p + 2, a1_2);
+    vst1q_f64(a1_p + 4, a1_4);
+    vst1q_f64(a1_p + 6, a1_6);
+    a1_p[8] = a1_8;
+    vst1q_f64(a2_p, a2_0);
+    vst1q_f64(a2_p + 2, a2_2);
+    vst1q_f64(a2_p + 4, a2_4);
+    vst1q_f64(a2_p + 6, a2_6);
+    a2_p[8] = a2_8;
   }
+}
+
+// Generic ARM64 NEON FMA A -= B * CT for arbitrary fixed block sizes B
+// (e.g., B = 7, 8, 10, 11, 12 used by variable-intrinsics BA), where CT = C^T
+// has row stride PretransposeStride<B>().
+template <int B>
+inline void SubMulPretransGeneral_F32_Neon(float* __restrict__ A,
+                                           const float* __restrict__ Bmat,
+                                           const float* __restrict__ CT) {
+  constexpr int S = PretransposeStride<B>();
+  constexpr int kVec4 = B / 4;
+  constexpr int kRem = B % 4;
+  for (int i = 0; i < B; ++i) {
+    const float* bi = Bmat + i * B;
+    float* ai = A + i * B;
+    float32x4_t acc[kVec4 > 0 ? kVec4 : 1];
+    for (int v = 0; v < kVec4; ++v) acc[v] = vld1q_f32(ai + v * 4);
+    float32x2_t acc2 = vdup_n_f32(0.0f);
+    if constexpr (kRem >= 2) acc2 = vld1_f32(ai + kVec4 * 4);
+    float acc1 = 0.0f;
+    if constexpr (kRem == 1 || kRem == 3) acc1 = ai[B - 1];
+    for (int k = 0; k < B; ++k) {
+      const float* ctk = CT + k * S;
+      const float bik = bi[k];
+      for (int v = 0; v < kVec4; ++v) {
+        acc[v] = vfmsq_n_f32(acc[v], vld1q_f32(ctk + v * 4), bik);
+      }
+      if constexpr (kRem >= 2) {
+        acc2 = vfms_n_f32(acc2, vld1_f32(ctk + kVec4 * 4), bik);
+      }
+      if constexpr (kRem == 1 || kRem == 3) {
+        acc1 -= bik * ctk[B - 1];
+      }
+    }
+    for (int v = 0; v < kVec4; ++v) vst1q_f32(ai + v * 4, acc[v]);
+    if constexpr (kRem >= 2) vst1_f32(ai + kVec4 * 4, acc2);
+    if constexpr (kRem == 1 || kRem == 3) ai[B - 1] = acc1;
+  }
+}
+
+template <int B>
+inline void SubMulPretransGeneral_F64_Neon(double* __restrict__ A,
+                                           const double* __restrict__ Bmat,
+                                           const double* __restrict__ CT) {
+  constexpr int S = PretransposeStride<B>();
+  constexpr int kVec2 = B / 2;
+  constexpr int kRem = B % 2;
+  for (int i = 0; i < B; ++i) {
+    const double* bi = Bmat + i * B;
+    double* ai = A + i * B;
+    float64x2_t acc[kVec2 > 0 ? kVec2 : 1];
+    for (int v = 0; v < kVec2; ++v) acc[v] = vld1q_f64(ai + v * 2);
+    double acc1 = 0.0;
+    if constexpr (kRem == 1) acc1 = ai[B - 1];
+    for (int k = 0; k < B; ++k) {
+      const double* ctk = CT + k * S;
+      const double bik = bi[k];
+      for (int v = 0; v < kVec2; ++v) {
+        acc[v] = vfmsq_n_f64(acc[v], vld1q_f64(ctk + v * 2), bik);
+      }
+      if constexpr (kRem == 1) {
+        acc1 -= bik * ctk[B - 1];
+      }
+    }
+    for (int v = 0; v < kVec2; ++v) vst1q_f64(ai + v * 2, acc[v]);
+    if constexpr (kRem == 1) ai[B - 1] = acc1;
+  }
+}
+
+// ARM64 NEON right-looking lower-triangular TRSM: solve X * L^T = X in-place
+// in double precision (processing 2 rows of X at a time via float64x2_t FMA).
+template <typename Scalar, int B>
+inline void TrsmRightLowerT_Neon(Scalar* __restrict__ X,
+                                 const double* __restrict__ L_d,
+                                 const double* __restrict__ inv_diag) {
+  int r = 0;
+  for (; r + 1 < B; r += 2) {
+    Scalar* row0 = X + r * B;
+    Scalar* row1 = X + (r + 1) * B;
+    float64x2_t col_pair[B];
+    for (int c = 0; c < B; ++c) {
+      const double init[2] = {static_cast<double>(row0[c]),
+                              static_cast<double>(row1[c])};
+      float64x2_t s = vld1q_f64(init);
+      const double* lc = L_d + c * B;
+      for (int p = 0; p < c; ++p) {
+        s = vfmsq_n_f64(s, col_pair[p], lc[p]);
+      }
+      s = vmulq_n_f64(s, inv_diag[c]);
+      col_pair[c] = s;
+      double out[2];
+      vst1q_f64(out, s);
+      row0[c] = static_cast<Scalar>(out[0]);
+      row1[c] = static_cast<Scalar>(out[1]);
+    }
+  }
+  if constexpr ((B & 1) != 0) {
+    Scalar* row = X + (B - 1) * B;
+    for (int c = 0; c < B; ++c) {
+      double sum = static_cast<double>(row[c]);
+      const double* lc = L_d + c * B;
+      for (int p = 0; p < c; ++p) {
+        sum -= static_cast<double>(row[p]) * lc[p];
+      }
+      row[c] = static_cast<Scalar>(sum * inv_diag[c]);
+    }
+  }
+}
+
+// ARM64 NEON y -= M * x (M is B x B row-major Scalar, x and y are double[B]).
+template <typename Scalar, int B>
+inline void SubMatVec_Neon(double* __restrict__ y,
+                           const Scalar* __restrict__ M,
+                           const double* __restrict__ x) {
+  constexpr int kVec2 = B / 2;
+  constexpr int kRem = B % 2;
+  float64x2_t xv[kVec2 > 0 ? kVec2 : 1];
+  for (int v = 0; v < kVec2; ++v) xv[v] = vld1q_f64(x + v * 2);
+  for (int r = 0; r < B; ++r) {
+    const Scalar* mr = M + r * B;
+    float64x2_t acc = vdupq_n_f64(0.0);
+    for (int v = 0; v < kVec2; ++v) {
+      float64x2_t mv;
+      if constexpr (std::is_same_v<Scalar, double>) {
+        mv = vld1q_f64(mr + v * 2);
+      } else {
+        mv = vcvt_f64_f32(vld1_f32(mr + v * 2));
+      }
+      acc = vfmaq_f64(acc, mv, xv[v]);
+    }
+    double sum = vaddvq_f64(acc);
+    if constexpr (kRem == 1) {
+      sum += static_cast<double>(mr[B - 1]) * x[B - 1];
+    }
+    y[r] -= sum;
+  }
+}
+
+// ARM64 NEON y -= M^T * x (M is B x B row-major Scalar, x and y are double[B]).
+template <typename Scalar, int B>
+inline void SubMatTransVec_Neon(double* __restrict__ y,
+                                const Scalar* __restrict__ M,
+                                const double* __restrict__ x) {
+  constexpr int kVec2 = B / 2;
+  constexpr int kRem = B % 2;
+  float64x2_t yv[kVec2 > 0 ? kVec2 : 1];
+  for (int v = 0; v < kVec2; ++v) yv[v] = vld1q_f64(y + v * 2);
+  double y_last = 0.0;
+  if constexpr (kRem == 1) y_last = y[B - 1];
+  for (int r = 0; r < B; ++r) {
+    const Scalar* mr = M + r * B;
+    const double xr = x[r];
+    for (int v = 0; v < kVec2; ++v) {
+      float64x2_t mv;
+      if constexpr (std::is_same_v<Scalar, double>) {
+        mv = vld1q_f64(mr + v * 2);
+      } else {
+        mv = vcvt_f64_f32(vld1_f32(mr + v * 2));
+      }
+      yv[v] = vfmsq_n_f64(yv[v], mv, xr);
+    }
+    if constexpr (kRem == 1) {
+      y_last -= static_cast<double>(mr[B - 1]) * xr;
+    }
+  }
+  for (int v = 0; v < kVec2; ++v) vst1q_f64(y + v * 2, yv[v]);
+  if constexpr (kRem == 1) y[B - 1] = y_last;
 }
 #endif
+
+template <typename Scalar, int B>
+inline void SubMulPretransDispatch(Scalar* __restrict__ dst,
+                                   const Scalar* __restrict__ L_ik,
+                                   const Scalar* __restrict__ CT,
+                                   const bool use_avx512,
+                                   const bool use_avx2) {
+  (void)use_avx512;
+  (void)use_avx2;
+  if constexpr (B == 6 && std::is_same_v<Scalar, float>) {
+#if THEIA_BSC_X86_64 && (defined(__GNUC__) || defined(__clang__))
+    if (use_avx512) { SubMulPretrans6x6_F32_Avx512(dst, L_ik, CT); return; }
+    if (use_avx2) { SubMulPretrans6x6_F32_Avx2(dst, L_ik, CT); return; }
+#elif THEIA_BSC_ARM64_NEON
+    SubMulPretrans6x6_F32_Neon(dst, L_ik, CT);
+    return;
+#endif
+  } else if constexpr (B == 6 && std::is_same_v<Scalar, double>) {
+#if THEIA_BSC_X86_64 && (defined(__GNUC__) || defined(__clang__))
+    if (use_avx512) { SubMulPretrans6x6_F64_Avx512(dst, L_ik, CT); return; }
+    if (use_avx2) { SubMulPretrans6x6_F64_Avx2(dst, L_ik, CT); return; }
+#elif THEIA_BSC_ARM64_NEON
+    SubMulPretrans6x6_F64_Neon(dst, L_ik, CT);
+    return;
+#endif
+  } else if constexpr (B == 9 && std::is_same_v<Scalar, float>) {
+#if THEIA_BSC_X86_64 && (defined(__GNUC__) || defined(__clang__))
+    if (use_avx512) { SubMulPretrans9x9_F32_Avx512(dst, L_ik, CT); return; }
+    if (use_avx2) { SubMulPretrans9x9_F32_Avx2(dst, L_ik, CT); return; }
+#elif THEIA_BSC_ARM64_NEON
+    SubMulPretrans9x9_F32_Neon(dst, L_ik, CT);
+    return;
+#endif
+  } else if constexpr (B == 9 && std::is_same_v<Scalar, double>) {
+#if THEIA_BSC_X86_64 && (defined(__GNUC__) || defined(__clang__))
+    if (use_avx512) { SubMulPretrans9x9_F64_Avx512(dst, L_ik, CT); return; }
+    if (use_avx2) { SubMulPretrans9x9_F64_Avx2(dst, L_ik, CT); return; }
+#elif THEIA_BSC_ARM64_NEON
+    SubMulPretrans9x9_F64_Neon(dst, L_ik, CT);
+    return;
+#endif
+  } else if constexpr (B >= 4 && std::is_same_v<Scalar, float>) {
+#if THEIA_BSC_ARM64_NEON
+    SubMulPretransGeneral_F32_Neon<B>(dst, L_ik, CT);
+    return;
+#endif
+  } else if constexpr (B >= 2 && std::is_same_v<Scalar, double>) {
+#if THEIA_BSC_ARM64_NEON
+    SubMulPretransGeneral_F64_Neon<B>(dst, L_ik, CT);
+    return;
+#endif
+  }
+  using BlockMat = Eigen::Matrix<Scalar, B, B, Eigen::RowMajor>;
+  constexpr int S = PretransposeStride<B>();
+  if constexpr (S == B) {
+    Eigen::Map<BlockMat>(dst).noalias() -=
+        Eigen::Map<const BlockMat>(L_ik) * Eigen::Map<const BlockMat>(CT);
+  } else {
+    using StridedMap =
+        Eigen::Map<const BlockMat, Eigen::Unaligned, Eigen::OuterStride<S>>;
+    Eigen::Map<BlockMat>(dst).noalias() -=
+        Eigen::Map<const BlockMat>(L_ik) * StridedMap(CT);
+  }
+}
 
 template <typename Scalar, int B>
 inline void SubMulTransDispatch(Scalar* __restrict__ dst,
@@ -344,45 +1206,49 @@ inline void SubMulTransDispatch(Scalar* __restrict__ dst,
                                 const Scalar* __restrict__ L_jk,
                                 const bool use_avx512,
                                 const bool use_avx2) {
-  (void)use_avx512;
-  (void)use_avx2;
-  if constexpr (B == 6 && std::is_same_v<Scalar, float>) {
+  constexpr int S = PretransposeStride<B>();
+  alignas(64) Scalar CT[B * S];
+  PretransposeBlock<Scalar, B>(L_jk, CT);
+  SubMulPretransDispatch<Scalar, B>(dst, L_ik, CT, use_avx512, use_avx2);
+}
+
+template <typename Scalar, int B, bool kCheckSkip>
+inline void UpdateContributorRange(Scalar* dst_base,
+                                   const Scalar* src_base,
+                                   const Scalar* __restrict__ CT,
+                                   const int* __restrict__ row_idx,
+                                   const int* __restrict__ row_to_slot,
+                                   const int pos_start,
+                                   const int pos_end,
+                                   const bool use_avx512,
+                                   const bool use_avx2) {
 #if THEIA_BSC_X86_64 && (defined(__GNUC__) || defined(__clang__))
-    if (use_avx512) { SubMulTrans6x6_F32_Avx512(dst, L_ik, L_jk); return; }
-    if (use_avx2) { SubMulTrans6x6_F32_Avx2(dst, L_ik, L_jk); return; }
-#elif THEIA_BSC_ARM64_NEON
-    SubMulTrans6x6_F32_Neon(dst, L_ik, L_jk);
-    return;
-#endif
-  } else if constexpr (B == 6 && std::is_same_v<Scalar, double>) {
-#if THEIA_BSC_X86_64 && (defined(__GNUC__) || defined(__clang__))
-    if (use_avx512) { SubMulTrans6x6_F64_Avx512(dst, L_ik, L_jk); return; }
-    if (use_avx2) { SubMulTrans6x6_F64_Avx2(dst, L_ik, L_jk); return; }
-#elif THEIA_BSC_ARM64_NEON
-    SubMulTrans6x6_F64_Neon(dst, L_ik, L_jk);
-    return;
-#endif
-  } else if constexpr (B == 9 && std::is_same_v<Scalar, float>) {
-#if THEIA_BSC_X86_64 && (defined(__GNUC__) || defined(__clang__))
-    if (use_avx512) { SubMulTrans9x9_F32_Avx512(dst, L_ik, L_jk); return; }
-    if (use_avx2) { SubMulTrans9x9_F32_Avx2(dst, L_ik, L_jk); return; }
-#elif THEIA_BSC_ARM64_NEON
-    SubMulTrans9x9_F32_Neon(dst, L_ik, L_jk);
-    return;
-#endif
-  } else if constexpr (B == 9 && std::is_same_v<Scalar, double>) {
-#if THEIA_BSC_X86_64 && (defined(__GNUC__) || defined(__clang__))
-    if (use_avx512) { SubMulTrans9x9_F64_Avx512(dst, L_ik, L_jk); return; }
-    if (use_avx2) { SubMulTrans9x9_F64_Avx2(dst, L_ik, L_jk); return; }
-#elif THEIA_BSC_ARM64_NEON
-    SubMulTrans9x9_F64_Neon(dst, L_ik, L_jk);
-    return;
-#endif
+  if constexpr ((B == 6 || B == 9) &&
+                (std::is_same_v<Scalar, float> ||
+                 std::is_same_v<Scalar, double>)) {
+    if (use_avx512) {
+      UpdateContributorRange_Avx512<Scalar, B, kCheckSkip>(
+          dst_base, src_base, CT, row_idx, row_to_slot, pos_start, pos_end);
+      return;
+    }
+    if (use_avx2) {
+      UpdateContributorRange_Avx2<Scalar, B, kCheckSkip>(
+          dst_base, src_base, CT, row_idx, row_to_slot, pos_start, pos_end);
+      return;
+    }
   }
-  using BlockMat = Eigen::Matrix<Scalar, B, B, Eigen::RowMajor>;
-  Eigen::Map<BlockMat>(dst).noalias() -=
-      Eigen::Map<const BlockMat>(L_ik) *
-      Eigen::Map<const BlockMat>(L_jk).transpose();
+#endif
+  constexpr size_t kBlockElems = static_cast<size_t>(B) * B;
+  for (int idx = pos_start; idx < pos_end; ++idx) {
+    const int dst_slot = row_to_slot[row_idx[idx]];
+    if constexpr (kCheckSkip) {
+      if (dst_slot < 0) continue;
+    }
+    SubMulPretransDispatch<Scalar, B>(
+        dst_base + static_cast<size_t>(dst_slot) * kBlockElems,
+        src_base + static_cast<size_t>(idx) * kBlockElems,
+        CT, use_avx512, use_avx2);
+  }
 }
 
 }  // namespace detail
@@ -604,8 +1470,8 @@ class BlockSparseCholesky {
   bool Factorize(int num_threads = 1) {
     if (!analyzed_ || n_ == 0) return false;
 
-    const bool use_avx512 = (B == 6 || B == 9) && detail::HasAvx512FBsc();
-    const bool use_avx2 = (B == 6 || B == 9) && detail::HasAvx2FmaBsc();
+    const bool use_avx512 = detail::HasAvx512FBsc();
+    const bool use_avx2 = detail::HasAvx2FmaBsc();
 
     if (num_threads <= 1 || level_cols_.empty() || n_ < 32) {
       return FactorizeSequential(use_avx512, use_avx2, /*ic0=*/false);
@@ -613,19 +1479,23 @@ class BlockSparseCholesky {
 
     const int max_thr = std::max(1, num_threads);
     std::atomic<bool> ok{true};
+    std::vector<std::vector<int>> row_to_slots(max_thr,
+                                               std::vector<int>(n_, -1));
 
     for (const auto& wave : level_cols_) {
       if (!ok.load(std::memory_order_relaxed)) return false;
       const int wsize = static_cast<int>(wave.size());
       if (wsize == 1) {
         const int j = wave[0];
-        if (!FactorizeColumnParallel(j, max_thr, use_avx512, use_avx2)) {
+        if (!FactorizeColumnParallel(j, max_thr, row_to_slots[0], use_avx512,
+                                     use_avx2)) {
           return false;
         }
       } else {
         const int n_thr = std::min(max_thr, wsize);
-        auto run_slice = [&](const int tid) {
-          std::vector<int> row_to_slot(n_, -1);
+        auto run_slice = [&](const size_t tid_u) {
+          const int tid = static_cast<int>(tid_u);
+          std::vector<int>& row_to_slot = row_to_slots[tid];
           const int beg = (wsize * tid) / n_thr;
           const int end = (wsize * (tid + 1)) / n_thr;
           for (int idx = beg; idx < end; ++idx) {
@@ -640,11 +1510,7 @@ class BlockSparseCholesky {
         if (n_thr == 1) {
           run_slice(0);
         } else {
-          std::vector<std::thread> workers;
-          workers.reserve(n_thr - 1);
-          for (int t = 1; t < n_thr; ++t) workers.emplace_back(run_slice, t);
-          run_slice(0);
-          for (auto& w : workers) w.join();
+          theia::ParallelFor(n_thr, static_cast<size_t>(n_thr), run_slice);
         }
       }
     }
@@ -655,8 +1521,8 @@ class BlockSparseCholesky {
   // Drops any fill-in updates outside the sparsity pattern of A.
   bool FactorizeIC0() {
     if (!analyzed_ || n_ == 0) return false;
-    const bool use_avx512 = (B == 6 || B == 9) && detail::HasAvx512FBsc();
-    const bool use_avx2 = (B == 6 || B == 9) && detail::HasAvx2FmaBsc();
+    const bool use_avx512 = detail::HasAvx512FBsc();
+    const bool use_avx2 = detail::HasAvx2FmaBsc();
     return FactorizeSequential(use_avx512, use_avx2, /*ic0=*/true);
   }
 
@@ -688,6 +1554,13 @@ class BlockSparseCholesky {
         const Scalar* Lij =
             values_.data() + static_cast<size_t>(idx) * kBlockElems;
         double* yi = y.data() + i * B;
+#if THEIA_BSC_ARM64_NEON
+        if constexpr (B >= 2 && (std::is_same_v<Scalar, float> ||
+                                 std::is_same_v<Scalar, double>)) {
+          detail::SubMatVec_Neon<Scalar, B>(yi, Lij, yj);
+          continue;
+        }
+#endif
         for (int r = 0; r < B; ++r) {
           double acc = 0.0;
           for (int c = 0; c < B; ++c) {
@@ -708,6 +1581,13 @@ class BlockSparseCholesky {
         const Scalar* Lij =
             values_.data() + static_cast<size_t>(idx) * kBlockElems;
         const double* yi = y.data() + i * B;
+#if THEIA_BSC_ARM64_NEON
+        if constexpr (B >= 2 && (std::is_same_v<Scalar, float> ||
+                                 std::is_same_v<Scalar, double>)) {
+          detail::SubMatTransVec_Neon<Scalar, B>(yj, Lij, yi);
+          continue;
+        }
+#endif
         for (int c = 0; c < B; ++c) {
           double acc = 0.0;
           for (int r = 0; r < B; ++r) {
@@ -760,12 +1640,14 @@ class BlockSparseCholesky {
     for (int c = 0; c < n_; ++c) level_cols_[level[c]].push_back(c);
   }
 
-  bool FactorizeDiagAndOff(const int j) {
+  bool FactorizeDiagAndOff(const int j, const bool use_avx2) {
+    (void)use_avx2;
     const int j_start = col_ptr_[j];
     const int j_end = col_ptr_[j + 1];
     Scalar* diag_ptr =
         values_.data() + static_cast<size_t>(j_start) * kBlockElems;
     BlockMat Ljj = BlockMat::Zero();
+    double diag_inv_tmp[B];
     for (int r = 0; r < B; ++r) {
       for (int c = 0; c <= r; ++c) {
         double sum = static_cast<double>(diag_ptr[r * B + c]);
@@ -775,30 +1657,64 @@ class BlockSparseCholesky {
         }
         if (r == c) {
           if (!(sum > 1e-18) || !std::isfinite(sum)) return false;
-          Ljj(r, r) = static_cast<Scalar>(std::sqrt(sum));
+          const double diag_val = std::sqrt(sum);
+          Ljj(r, r) = static_cast<Scalar>(diag_val);
+          diag_inv_tmp[r] = 1.0 / static_cast<double>(Ljj(r, r));
         } else {
-          Ljj(r, c) = static_cast<Scalar>(sum / static_cast<double>(Ljj(c, c)));
+          Ljj(r, c) = static_cast<Scalar>(sum * diag_inv_tmp[c]);
         }
       }
     }
     Eigen::Map<BlockMat> diag_map(diag_ptr);
     diag_map = Ljj;
 
+    if (j_start + 1 >= j_end) return true;
+
+    double Ljj_d[B * B];
+    double inv_diag[B];
+    for (int r = 0; r < B; ++r) {
+      inv_diag[r] = diag_inv_tmp[r];
+      for (int c = 0; c <= r; ++c) {
+        Ljj_d[r * B + c] = static_cast<double>(Ljj(r, c));
+      }
+    }
+
+#if THEIA_BSC_ARM64_NEON
+    for (int idx = j_start + 1; idx < j_end; ++idx) {
+      Scalar* Lij_ptr =
+          values_.data() + static_cast<size_t>(idx) * kBlockElems;
+      detail::TrsmRightLowerT_Neon<Scalar, B>(Lij_ptr, Ljj_d, inv_diag);
+    }
+#else
+#if THEIA_BSC_X86_64 && (defined(__GNUC__) || defined(__clang__))
+    if constexpr (B >= 4 && (std::is_same_v<Scalar, float> ||
+                             std::is_same_v<Scalar, double>)) {
+      if (use_avx2) {
+        detail::TrsmRightLowerT_Avx2Range<Scalar, B>(
+            values_.data(), j_start + 1, j_end, Ljj_d, inv_diag);
+        return true;
+      }
+    }
+#endif
     for (int idx = j_start + 1; idx < j_end; ++idx) {
       Scalar* Lij_ptr =
           values_.data() + static_cast<size_t>(idx) * kBlockElems;
       for (int r = 0; r < B; ++r) {
         Scalar* row = Lij_ptr + r * B;
+        double col_d[B];
         for (int c = 0; c < B; ++c) {
           double sum = static_cast<double>(row[c]);
+          const double* lc = Ljj_d + c * B;
           for (int p = 0; p < c; ++p) {
-            sum -= static_cast<double>(row[p]) *
-                   static_cast<double>(Ljj(c, p));
+            sum -= col_d[p] * lc[p];
           }
-          row[c] = static_cast<Scalar>(sum / static_cast<double>(Ljj(c, c)));
+          sum *= inv_diag[c];
+          col_d[c] = sum;
+          row[c] = static_cast<Scalar>(sum);
         }
       }
     }
+#endif
     return true;
   }
 
@@ -809,24 +1725,24 @@ class BlockSparseCholesky {
     const int j_start = col_ptr_[j];
     const int j_end = col_ptr_[j + 1];
     for (int idx = j_start; idx < j_end; ++idx) row_to_slot[row_idx_[idx]] = idx;
+    constexpr int kCTStride = detail::PretransposeStride<B>();
+    alignas(64) Scalar CT[B * kCTStride];
     for (const auto& dep : col_deps_[j]) {
       const int k_end = col_ptr_[dep.col + 1];
       const Scalar* L_jk =
           values_.data() + static_cast<size_t>(dep.pos) * kBlockElems;
-      for (int idx = dep.pos; idx < k_end; ++idx) {
-        const int dst_slot = row_to_slot[row_idx_[idx]];
-        detail::SubMulTransDispatch<Scalar, B>(
-            values_.data() + static_cast<size_t>(dst_slot) * kBlockElems,
-            values_.data() + static_cast<size_t>(idx) * kBlockElems,
-            L_jk, use_avx512, use_avx2);
-      }
+      detail::PretransposeBlock<Scalar, B>(L_jk, CT);
+      detail::UpdateContributorRange<Scalar, B, /*kCheckSkip=*/false>(
+          values_.data(), values_.data(), CT, row_idx_.data(),
+          row_to_slot.data(), dep.pos, k_end, use_avx512, use_avx2);
     }
     for (int idx = j_start; idx < j_end; ++idx) row_to_slot[row_idx_[idx]] = -1;
-    return FactorizeDiagAndOff(j);
+    return FactorizeDiagAndOff(j, use_avx2);
   }
 
   bool FactorizeColumnParallel(const int j,
                                const int max_thr,
+                               std::vector<int>& row_to_slot,
                                const bool use_avx512,
                                const bool use_avx2) {
     const auto& deps = col_deps_[j];
@@ -835,7 +1751,6 @@ class BlockSparseCholesky {
     const int j_end = col_ptr_[j + 1];
     const int j_len = j_end - j_start;
     if (nd < 32 || max_thr <= 1 || j_len < 4) {
-      std::vector<int> row_to_slot(n_, -1);
       return FactorizeSingleColumn(j, row_to_slot, use_avx512, use_avx2);
     }
     std::vector<int> row_to_rel(n_, -1);
@@ -845,29 +1760,25 @@ class BlockSparseCholesky {
     std::vector<std::vector<Scalar>> partials(
         n_thr, std::vector<Scalar>(static_cast<size_t>(j_len) * kBlockElems,
                                    Scalar(0)));
-    auto worker_fn = [&](const int tid) {
+    auto worker_fn = [&](const size_t tid_u) {
+      const int tid = static_cast<int>(tid_u);
       const int beg = (nd * tid) / n_thr;
       const int end = (nd * (tid + 1)) / n_thr;
       Scalar* buf = partials[tid].data();
+      constexpr int kCTStride = detail::PretransposeStride<B>();
+      alignas(64) Scalar CT[B * kCTStride];
       for (int d = beg; d < end; ++d) {
         const auto& dep = deps[d];
         const int k_end = col_ptr_[dep.col + 1];
         const Scalar* L_jk =
             values_.data() + static_cast<size_t>(dep.pos) * kBlockElems;
-        for (int idx = dep.pos; idx < k_end; ++idx) {
-          const int rel = row_to_rel[row_idx_[idx]];
-          detail::SubMulTransDispatch<Scalar, B>(
-              buf + static_cast<size_t>(rel) * kBlockElems,
-              values_.data() + static_cast<size_t>(idx) * kBlockElems,
-              L_jk, use_avx512, use_avx2);
-        }
+        detail::PretransposeBlock<Scalar, B>(L_jk, CT);
+        detail::UpdateContributorRange<Scalar, B, /*kCheckSkip=*/false>(
+            buf, values_.data(), CT, row_idx_.data(), row_to_rel.data(),
+            dep.pos, k_end, use_avx512, use_avx2);
       }
     };
-    std::vector<std::thread> workers;
-    workers.reserve(n_thr - 1);
-    for (int t = 1; t < n_thr; ++t) workers.emplace_back(worker_fn, t);
-    worker_fn(0);
-    for (auto& w : workers) w.join();
+    theia::ParallelFor(n_thr, static_cast<size_t>(n_thr), worker_fn);
 
     Scalar* col_dst = values_.data() + static_cast<size_t>(j_start) * kBlockElems;
     const size_t total_elems = static_cast<size_t>(j_len) * kBlockElems;
@@ -875,7 +1786,7 @@ class BlockSparseCholesky {
       const Scalar* src = partials[t].data();
       for (size_t e = 0; e < total_elems; ++e) col_dst[e] += src[e];
     }
-    return FactorizeDiagAndOff(j);
+    return FactorizeDiagAndOff(j, use_avx2);
   }
 
   bool FactorizeSequential(const bool use_avx512,
@@ -885,6 +1796,8 @@ class BlockSparseCholesky {
     std::vector<int> list_next(n_, -1);
     std::vector<int> col_pos(n_, 0);
     std::vector<int> row_to_slot(n_, -1);
+    constexpr int kCTStride = detail::PretransposeStride<B>();
+    alignas(64) Scalar CT[B * kCTStride];
 
     for (int j = 0; j < n_; ++j) {
       const int j_start = col_ptr_[j];
@@ -900,14 +1813,16 @@ class BlockSparseCholesky {
         const int k_end = col_ptr_[k + 1];
         const Scalar* L_jk =
             values_.data() + static_cast<size_t>(k_pos) * kBlockElems;
+        detail::PretransposeBlock<Scalar, B>(L_jk, CT);
 
-        for (int idx = k_pos; idx < k_end; ++idx) {
-          const int dst_slot = row_to_slot[row_idx_[idx]];
-          if (ic0 && dst_slot < 0) continue;
-          detail::SubMulTransDispatch<Scalar, B>(
-              values_.data() + static_cast<size_t>(dst_slot) * kBlockElems,
-              values_.data() + static_cast<size_t>(idx) * kBlockElems,
-              L_jk, use_avx512, use_avx2);
+        if (ic0) {
+          detail::UpdateContributorRange<Scalar, B, /*kCheckSkip=*/true>(
+              values_.data(), values_.data(), CT, row_idx_.data(),
+              row_to_slot.data(), k_pos, k_end, use_avx512, use_avx2);
+        } else {
+          detail::UpdateContributorRange<Scalar, B, /*kCheckSkip=*/false>(
+              values_.data(), values_.data(), CT, row_idx_.data(),
+              row_to_slot.data(), k_pos, k_end, use_avx512, use_avx2);
         }
 
         const int next_pos = k_pos + 1;
@@ -924,7 +1839,7 @@ class BlockSparseCholesky {
         row_to_slot[row_idx_[idx]] = -1;
       }
 
-      if (!FactorizeDiagAndOff(j)) return false;
+      if (!FactorizeDiagAndOff(j, use_avx2)) return false;
 
       if (j_start + 1 < j_end) {
         col_pos[j] = j_start + 1;

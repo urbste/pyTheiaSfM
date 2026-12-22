@@ -92,7 +92,7 @@ void Reconstruction::RebuildTrackViewIds() {
   for (const auto& [view_id, view] : views_) {
     for (const auto& track_and_feature : view.Features()) {
       const TrackId track_id = track_and_feature.first;
-      class Track* track = FindOrNull(tracks_, track_id);
+      class Track* track = tracks_.FindMutable(track_id);
       if (track == nullptr) {
         if (!warned_missing_track) {
           LOG(WARNING) << "View " << view_id << " references track " << track_id
@@ -162,7 +162,7 @@ ViewId Reconstruction::AddViewWithSharedTimestamp(
     const ViewId view_id_in_intrinsics_group =
         *camera_intrinsics_groups_[group_id].begin();
     const Camera& intrinsics_group_camera =
-        FindOrDie(views_, view_id_in_intrinsics_group).Camera();
+        CHECK_NOTNULL(views_.Find(view_id_in_intrinsics_group))->Camera();
 
     // Set the shared_ptr objects to point to the same place so that the
     // intrinsics are truly shared.
@@ -171,7 +171,7 @@ ViewId Reconstruction::AddViewWithSharedTimestamp(
   }
   new_view.SetTimestamp(timestamp);
   // Add the view to the reconstruction.
-  views_.emplace(next_view_id_, new_view);
+  views_.Emplace(next_view_id_, std::move(new_view));
   view_name_to_id_.emplace(view_name, next_view_id_);
   // Only the first view at a given timestamp is indexed for monocular lookup.
   if (!ContainsKey(view_timestamp_to_id_, timestamp)) {
@@ -186,7 +186,7 @@ ViewId Reconstruction::AddViewWithSharedTimestamp(
 }
 
 bool Reconstruction::RemoveView(const ViewId view_id) {
-  class View* view = FindOrNull(views_, view_id);
+  class View* view = views_.FindMutable(view_id);
   if (view == nullptr) {
     LOG(WARNING)
         << "Could not remove the view from the reconstruction because the view "
@@ -232,18 +232,18 @@ bool Reconstruction::RemoveView(const ViewId view_id) {
   }
 
   // Remove the view.
-  views_.erase(view_id);
+  views_.Erase(view_id);
   return true;
 }
 
-int Reconstruction::NumViews() const { return views_.size(); }
+int Reconstruction::NumViews() const { return static_cast<int>(views_.size()); }
 
 const class View* Reconstruction::View(const ViewId view_id) const {
-  return FindOrNull(views_, view_id);
+  return views_.Find(view_id);
 }
 
 class View* Reconstruction::MutableView(const ViewId view_id) {
-  return FindOrNull(views_, view_id);
+  return views_.FindMutable(view_id);
 }
 
 std::vector<ViewId> Reconstruction::ViewIds() const {
@@ -287,43 +287,41 @@ int Reconstruction::NumCameraIntrinsicGroups() const {
 
 TrackId Reconstruction::AddTrack() {
   const TrackId new_track_id = next_track_id_;
-  CHECK(!ContainsKey(tracks_, new_track_id))
+  CHECK(tracks_.Find(new_track_id) == nullptr)
       << "The reconstruction already contains a track with id: "
       << new_track_id;
 
-  class Track new_track;
-  tracks_.emplace(new_track_id, new_track);
+  tracks_.Emplace(new_track_id);
   ++next_track_id_;
   return new_track_id;
 }
 
 void Reconstruction::ReserveTracks(const size_t expected_total_num_tracks) {
-  // Only reserve when it can grow the bucket count to avoid shrink churn.
+  // Only reserve when it can grow capacity to avoid unnecessary churn.
   if (expected_total_num_tracks > tracks_.size()) {
     tracks_.reserve(expected_total_num_tracks);
   }
 }
 
 void Reconstruction::AddTrack(const theia::TrackId& track_id) {
-  CHECK(!ContainsKey(tracks_, track_id))
+  CHECK(tracks_.Find(track_id) == nullptr)
       << "The reconstruction already contains a track with id: " << track_id;
 
-  class Track new_track;
-  tracks_.emplace(track_id, new_track);
+  tracks_.Emplace(track_id);
 }
 
 bool Reconstruction::AddObservation(const ViewId view_id,
                                     const TrackId track_id,
                                     const Feature& feature) {
-  CHECK(ContainsKey(views_, view_id))
+  class View* view = views_.FindMutable(view_id);
+  CHECK(view != nullptr)
       << "View does not exist. AddObservation may only be used to add "
          "observations to an existing view.";
-  CHECK(ContainsKey(tracks_, track_id))
+  class Track* track = tracks_.FindMutable(track_id);
+  CHECK(track != nullptr)
       << "Track does not exist. AddObservation may only be used to add "
          "observations to an existing track.";
 
-  class View* view = FindOrNull(views_, view_id);
-  class Track* track = FindOrNull(tracks_, track_id);
   if (view->GetFeature(track_id) != nullptr) {
     LOG(WARNING)
         << "Cannot add a new observation of track " << track_id
@@ -331,7 +329,7 @@ bool Reconstruction::AddObservation(const ViewId view_id,
     return false;
   }
 
-  const std::unordered_set<ViewId>& views_observing_track = track->ViewIds();
+  const auto& views_observing_track = track->ViewIds();
   if (ContainsKey(views_observing_track, view_id)) {
     LOG(WARNING) << "Cannot add a new observation of track " << track_id
                  << " because the track is already observed by view "
@@ -359,14 +357,15 @@ TrackId Reconstruction::AddTrack(
   }
 
   const TrackId new_track_id = next_track_id_;
-  CHECK(!ContainsKey(tracks_, new_track_id))
+  CHECK(tracks_.Find(new_track_id) == nullptr)
       << "The reconstruction already contains a track with id: "
       << new_track_id;
 
   class Track new_track;
   for (const auto& observation : track) {
     // Make sure the view exists in the model.
-    CHECK(ContainsKey(views_, observation.first))
+    class View* view = views_.FindMutable(observation.first);
+    CHECK(view != nullptr)
         << "Cannot add a track with containing an observation in view id "
         << observation.first << " because the view does not exist.";
 
@@ -374,11 +373,10 @@ TrackId Reconstruction::AddTrack(
     new_track.AddView(observation.first);
 
     // Add track to view.
-    class View* view = MutableView(observation.first);
     view->AddFeature(new_track_id, observation.second);
   }
 
-  tracks_.emplace(new_track_id, new_track);
+  tracks_.Emplace(new_track_id, std::move(new_track));
   ++next_track_id_;
   return new_track_id;
 }
@@ -387,21 +385,20 @@ TrackId Reconstruction::AddTrack(const Eigen::Vector4d& point,
                                  const Eigen::Matrix<uint8_t, 3, 1>& color,
                                  const bool is_estimated) {
   const TrackId new_track_id = next_track_id_;
-  CHECK(!ContainsKey(tracks_, new_track_id))
+  CHECK(tracks_.Find(new_track_id) == nullptr)
       << "The reconstruction already contains a track with id: "
       << new_track_id;
 
-  class Track new_track;
-  new_track.SetPoint(point);
-  new_track.SetColor(color);
-  new_track.SetEstimated(is_estimated);
-  tracks_.emplace(new_track_id, new_track);
+  auto [new_track, inserted] = tracks_.Emplace(new_track_id);
+  new_track->SetPoint(point);
+  new_track->SetColor(color);
+  new_track->SetEstimated(is_estimated);
   ++next_track_id_;
   return new_track_id;
 }
 
 bool Reconstruction::RemoveTrack(const TrackId track_id) {
-  class Track* track = FindOrNull(tracks_, track_id);
+  class Track* track = tracks_.FindMutable(track_id);
   if (track == nullptr) {
     LOG(WARNING) << "Cannot remove a track that does not exist";
     return false;
@@ -409,7 +406,7 @@ bool Reconstruction::RemoveTrack(const TrackId track_id) {
 
   // Remove track from views.
   for (const ViewId view_id : track->ViewIds()) {
-    class View* view = FindOrNull(views_, view_id);
+    class View* view = views_.FindMutable(view_id);
     if (view == nullptr) {
       LOG(WARNING) << "Could not remove a track from the view because the view "
                       "does not exist";
@@ -424,18 +421,20 @@ bool Reconstruction::RemoveTrack(const TrackId track_id) {
   }
 
   // Delete from the reconstruction.
-  tracks_.erase(track_id);
+  tracks_.Erase(track_id);
   return true;
 }
 
-int Reconstruction::NumTracks() const { return tracks_.size(); }
+int Reconstruction::NumTracks() const {
+  return static_cast<int>(tracks_.size());
+}
 
 const class Track* Reconstruction::Track(const TrackId track_id) const {
-  return FindOrNull(tracks_, track_id);
+  return tracks_.Find(track_id);
 }
 
 class Track* Reconstruction::MutableTrack(const TrackId track_id) {
-  return FindOrNull(tracks_, track_id);
+  return tracks_.FindMutable(track_id);
 }
 
 std::vector<TrackId> Reconstruction::TrackIds() const {
@@ -563,14 +562,14 @@ void Reconstruction::GetSubReconstruction(
   subreconstruction->view_timestamp_to_id_.reserve(views_in_subset.size());
   std::unordered_set<TrackId> tracks_in_views;
   for (const ViewId view_id : views_in_subset) {
-    const class View* view = FindOrNull(views_, view_id);
+    const class View* view = views_.Find(view_id);
     // Skip this view id if it does not exist in the reconstruction.
     if (view == nullptr) {
       continue;
     }
 
     // Set the view information.
-    subreconstruction->views_[view_id] = *view;
+    subreconstruction->views_.InsertOrAssign(view_id, *view);
     subreconstruction->view_name_to_id_[view->Name()] = view_id;
     subreconstruction->view_timestamp_to_id_[view->GetTimestamp()] = view_id;
     // Set the intrinsics group id information.
@@ -590,7 +589,7 @@ void Reconstruction::GetSubReconstruction(
   // Copy the tracks.
   subreconstruction->tracks_.reserve(tracks_in_views.size());
   for (const TrackId track_id : tracks_in_views) {
-    const class Track* track = FindOrNull(tracks_, track_id);
+    const class Track* track = tracks_.Find(track_id);
     // Skip this track if it somehow is not present in the reconstruction.
     if (track == nullptr) {
       continue;
@@ -615,7 +614,7 @@ void Reconstruction::GetSubReconstruction(
     }
 
     // Set the track in the subreconstruction.
-    subreconstruction->tracks_.emplace(track_id, new_track);
+    subreconstruction->tracks_.Emplace(track_id, std::move(new_track));
   }
 }
 
@@ -802,7 +801,7 @@ bool Reconstruction::SetViewRigMembership(const ViewId view_id,
                                           const RigId rig_id,
                                           const RigCameraId rig_camera_id,
                                           const CaptureId capture_id) {
-  if (!ContainsKey(views_, view_id)) {
+  if (views_.Find(view_id) == nullptr) {
     return false;
   }
   RigCapture* capture = MutableRigCapture(capture_id);

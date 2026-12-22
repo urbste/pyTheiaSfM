@@ -43,7 +43,7 @@ class FullOpenCVCameraModel : public CameraIntrinsicsModel {
   FullOpenCVCameraModel();
   ~FullOpenCVCameraModel() {}
 
-  static const int kIntrinsicsSize = 12;
+  static constexpr int kIntrinsicsSize = 12;
 
   enum InternalParametersIndex {
     FOCAL_LENGTH = 0,

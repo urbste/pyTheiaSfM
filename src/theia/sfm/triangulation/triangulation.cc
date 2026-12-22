@@ -171,7 +171,7 @@ bool TriangulateDLT(const Matrix3x4d& pose1,
 
   // Extract nullspace.
   *triangulated_point =
-      design_matrix.jacobiSvd(Eigen::ComputeFullV).matrixV().rightCols<1>();
+      design_matrix.jacobiSvd<Eigen::ComputeFullV>().matrixV().rightCols<1>();
   return true;
 }
 
@@ -188,7 +188,7 @@ bool TriangulateNViewSVD(const std::vector<Matrix3x4d>& poses,
     design_matrix.block<3, 1>(3 * i, 4 + i) = points[i].homogeneous();
   }
 
-  *triangulated_point = design_matrix.jacobiSvd(Eigen::ComputeFullV)
+  *triangulated_point = design_matrix.jacobiSvd<Eigen::ComputeFullV>()
                             .matrixV()
                             .rightCols<1>()
                             .head(4);

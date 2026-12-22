@@ -33,10 +33,10 @@
 // Author: Chris Sweeney (cmsweeney@cs.ucsb.edu)
 
 #include <Eigen/Core>
-#include <ceres/rotation.h>
 #include <unordered_map>
 #include <vector>
 
+#include "theia/math/rotation_utils.h"
 #include "theia/sfm/filter_view_graph_cycles_by_rotation.h"
 #include "theia/sfm/twoview_info.h"
 #include "theia/sfm/types.h"
@@ -67,11 +67,11 @@ void RelativeRotationFromOrientations(const Vector3d& rotation1,
                                       const Vector3d& rotation2,
                                       Vector3d* relative_rotation) {
   Matrix3d orientation1, orientation2;
-  ceres::AngleAxisToRotationMatrix(rotation1.data(), orientation1.data());
-  ceres::AngleAxisToRotationMatrix(rotation2.data(), orientation2.data());
+  theia::AngleAxisToRotationMatrix(rotation1.data(), orientation1.data());
+  theia::AngleAxisToRotationMatrix(rotation2.data(), orientation2.data());
   const Matrix3d relative_rotation_mat =
       orientation2 * orientation1.transpose();
-  ceres::RotationMatrixToAngleAxis(relative_rotation_mat.data(),
+  theia::RotationMatrixToAngleAxis(relative_rotation_mat.data(),
                                    relative_rotation->data());
 }
 

@@ -174,7 +174,7 @@ bool FourPointHomography(const std::vector<Vector2d>& image_1_points,
 
   const Matrix<double, 9, 1> null_vector =
       (action_matrix.transpose() * action_matrix)
-          .jacobiSvd(Eigen::ComputeFullV)
+          .jacobiSvd<Eigen::ComputeFullV>()
           .matrixV()
           .rightCols<1>();
 

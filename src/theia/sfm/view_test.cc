@@ -84,6 +84,32 @@ TEST(View, Features) {
   }
 }
 
+TEST(View, UpdateFeature) {
+  View view;
+  view.AddFeature(0, Feature(1, 2));
+  // Builds the lazy feature-to-track map.
+  EXPECT_EQ(view.GetTrack(Feature(1, 2)), 0);
+
+  // Changes that leave the point unchanged must be stored.
+  Feature feature = *view.GetFeature(0);
+  feature.depth_prior_ = 5.0;
+  feature.covariance_ << 2.0, 0.1, 0.1, 3.0;
+  view.UpdateFeature(0, feature);
+  EXPECT_EQ(view.GetFeature(0)->depth_prior_, 5.0);
+  EXPECT_TRUE(view.GetFeature(0)->covariance_ == feature.covariance_);
+  EXPECT_EQ(view.GetTrack(Feature(1, 2)), 0);
+
+  // A point change must be reflected by GetTrack.
+  view.UpdateFeature(0, Feature(3, 4));
+  EXPECT_EQ(view.GetTrack(Feature(3, 4)), 0);
+  EXPECT_EQ(view.GetTrack(Feature(1, 2)), kInvalidTrackId);
+
+  // Unknown tracks are not added.
+  view.UpdateFeature(1, Feature(5, 6));
+  EXPECT_EQ(view.GetFeature(1), nullptr);
+  EXPECT_EQ(view.NumFeatures(), 1);
+}
+
 TEST(View, TrackIds) {
   View view;
   const std::vector<TrackId> track_ids = {0, 1, 2};

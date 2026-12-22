@@ -11,7 +11,7 @@ Python bindings are on **`pytheia.sfm`** (`import pytheia as pt` → `pt.sfm`).
 
     **BA-centric alignment** (anchor view priors + reprojection + optional odometry edges) uses `BundleAdjustReconstruction`, `BundleAdjustReconstructionWithRelativePoseEdges`, and view position/orientation priors. This is the path used by production run-to-segment pipelines that warp cameras in Python, retriangulate tracks, then refine in BA.
 
-    **Standalone Sim(3) pose graph** (`AlignReconstructionsWithPoseGraph`, `CrossReconstructionSim3PoseGraphOptimizer`) optimizes sparse keyframe poses in a separate Ceres problem without reprojection residuals. It remains available for experimentation and tooling; see [Transformations → pose graph](transformations.md#transformations-pose-graph).
+    **Standalone Sim(3) pose graph** (`AlignReconstructionsWithPoseGraph`, `CrossReconstructionSim3PoseGraphOptimizer`) optimizes sparse keyframe poses in a separate optimization problem without reprojection residuals. It remains available for experimentation and tooling; see [Transformations → pose graph](transformations.md#transformations-pose-graph).
 
 ---
 
@@ -34,7 +34,7 @@ Tests: [`pytests/sfm/relative_pose_constraint_test.py`](https://github.com/urbst
 
 ### World → camera SE(3)
 
-Each estimated view stores a **camera center** \(\mathbf{c}\) in world coordinates and a world→camera rotation \(\mathbf{R}_{c\leftarrow w}\) (angle-axis in Ceres blocks). The implementation builds a Sophus pose
+Each estimated view stores a **camera center** \(\mathbf{c}\) in world coordinates and a world→camera rotation \(\mathbf{R}_{c\leftarrow w}\) (angle-axis in the parameter blocks). The implementation builds a Sophus pose
 
 \[
 \mathbf{g} = (\mathbf{R}_{c\leftarrow w},\; \mathbf{t}), \qquad \mathbf{t} = -\mathbf{R}_{c\leftarrow w}\,\mathbf{c},
@@ -66,9 +66,9 @@ For cross-reconstruction alignment, a camera pose is also represented as \(\math
 
 ## Bundle adjustment: relative pose edges {#cross-run-ba-relative-edges}
 
-`BundleAdjustReconstructionWithRelativePoseEdges` runs standard reconstruction BA (all estimated views and tracks, reprojection, optional position/orientation/gravity priors) and adds one Ceres residual per `RelativePoseConstraint`.
+`BundleAdjustReconstructionWithRelativePoseEdges` runs standard reconstruction BA (all estimated views and tracks, reprojection, optional position/orientation/gravity priors) and adds one residual per `RelativePoseConstraint`.
 
-When relative edges are present, **`use_inner_iterations` is forced off** during setup because edges couple two camera blocks and break Ceres inner-iteration grouping assumptions.
+When relative edges are present, **`use_inner_iterations` is forced off** during setup because edges couple two camera blocks.
 
 ### Standard SE(3) edge (`scale_invariant_translation = False`)
 
@@ -137,7 +137,7 @@ See also [Bundle adjustment → relative pose edges](bundle_adjustment.md#ba-rel
 
 ## Standalone cross-reconstruction Sim(3) pose graph {#cross-run-pose-graph}
 
-The pose graph optimizes a subset of **run keyframe** poses \(\mathbf{S}_k \in \mathrm{Sim}(3)\) (one 7-vector per keyframe) in a dedicated Ceres problem. **Segment** views referenced by anchors are held fixed via `set_fixed_reconstruction`. No reprojection terms are included.
+The pose graph optimizes a subset of **run keyframe** poses \(\mathbf{S}_k \in \mathrm{Sim}(3)\) (one 7-vector per keyframe) in a dedicated optimization problem. **Segment** views referenced by anchors are held fixed via `set_fixed_reconstruction`. No reprojection terms are included.
 
 ### Variables
 
@@ -214,7 +214,7 @@ flowchart LR
   disc --> pnp --> pgo --> apply
 ```
 
-Use when you want a **lightweight** pose-only solve without touching 3D structure in the Ceres problem (tracks can still be warped afterward in a separate step).
+Use when you want a **lightweight** pose-only solve without touching 3D structure in the optimization problem (tracks can still be warped afterward in a separate step).
 
 ---
 

@@ -116,19 +116,12 @@ void View::SetCameraIntrinsicsPrior(struct CameraIntrinsicsPrior prior) {
   camera_intrinsics_prior_ = prior;
 }
 
-int View::NumFeatures() const { return features_.size(); }
+int View::NumFeatures() const { return static_cast<int>(features_.size()); }
 
-std::vector<TrackId> View::TrackIds() const {
-  std::vector<TrackId> track_ids;
-  track_ids.reserve(features_.size());
-  for (const auto& track : features_) {
-    track_ids.emplace_back(track.first);
-  }
-  return track_ids;
-}
+std::vector<TrackId> View::TrackIds() const { return features_.Keys(); }
 
 const Feature* View::GetFeature(const TrackId track_id) const {
-  return FindOrNull(features_, track_id);
+  return features_.Find(track_id);
 }
 
 const TrackId View::GetTrack(const Feature& feature) const {
@@ -150,7 +143,7 @@ const TrackId View::GetTrack(const Feature& feature) const {
 }
 
 void View::AddFeature(const TrackId track_id, const Feature& feature) {
-  features_[track_id] = feature;
+  features_.InsertOrAssign(track_id, feature);
   if (!features_to_tracks_dirty_) {
     features_to_tracks_.clear();
     features_to_tracks_dirty_ = true;
@@ -158,18 +151,21 @@ void View::AddFeature(const TrackId track_id, const Feature& feature) {
 }
 
 void View::UpdateFeature(const TrackId track_id, const Feature& feature) {
-  auto it = features_.find(track_id);
-  if (it != features_.end() && it->second != feature) {
-    it->second = feature;
-    if (!features_to_tracks_dirty_) {
-      features_to_tracks_.clear();
-      features_to_tracks_dirty_ = true;
-    }
+  Feature* existing = features_.FindMutable(track_id);
+  if (existing == nullptr) {
+    return;
+  }
+  // operator== compares the point only, which is what keys features_to_tracks_.
+  const bool point_changed = *existing != feature;
+  *existing = feature;
+  if (point_changed && !features_to_tracks_dirty_) {
+    features_to_tracks_.clear();
+    features_to_tracks_dirty_ = true;
   }
 }
 
 bool View::RemoveFeature(const TrackId track_id) {
-  const bool removed = features_.erase(track_id) > 0;
+  const bool removed = features_.Erase(track_id);
   if (removed && !features_to_tracks_dirty_) {
     features_to_tracks_.clear();
     features_to_tracks_dirty_ = true;
