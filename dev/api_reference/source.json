@@ -1,0 +1,5339 @@
+{
+ "io.BundlerCamera.__init__": [
+  {
+   "args": []
+  }
+ ],
+ "io.BundlerFileReader.ParseBundleFile": [
+  {
+   "args": []
+  }
+ ],
+ "io.BundlerFileReader.ParseListsFile": [
+  {
+   "args": []
+  }
+ ],
+ "io.BundlerFileReader.__init__": [
+  {
+   "args": [
+    "lists_filepath",
+    "bundler_filepath"
+   ]
+  }
+ ],
+ "io.BundlerFileReader.cameras": [
+  {
+   "args": []
+  }
+ ],
+ "io.BundlerFileReader.img_entries": [
+  {
+   "args": []
+  }
+ ],
+ "io.BundlerFileReader.points": [
+  {
+   "args": []
+  }
+ ],
+ "io.BundlerObservation.__init__": [
+  {
+   "args": []
+  }
+ ],
+ "io.BundlerPoint.__init__": [
+  {
+   "args": []
+  }
+ ],
+ "io.ImportMessages.__init__": [
+  {
+   "args": []
+  }
+ ],
+ "io.ImportNVMFile": [
+  {
+   "args": [
+    "nvm_filepath"
+   ]
+  }
+ ],
+ "io.ListImgEntry.__init__": [
+  {
+   "args": []
+  }
+ ],
+ "io.PopulateImageSizesAndPrincipalPoints": [
+  {
+   "args": [
+    "image_directory"
+   ]
+  }
+ ],
+ "io.Read1DSFM": [
+  {
+   "args": [
+    "dataset_directory"
+   ]
+  }
+ ],
+ "io.ReadBALFile": [
+  {
+   "args": [
+    "bal_file"
+   ]
+  }
+ ],
+ "io.ReadBundlerFiles": [
+  {
+   "args": [
+    "lists_file",
+    "bundle_file"
+   ]
+  }
+ ],
+ "io.ReadColmapFiles": [
+  {
+   "args": [
+    "path",
+    "pixel_offset=0.0"
+   ]
+  }
+ ],
+ "io.ReadOpenMVGSfMData": [
+  {
+   "args": [
+    "json_path"
+   ]
+  }
+ ],
+ "io.ReadReconstruction": [
+  {
+   "args": [
+    "input_file"
+   ]
+  }
+ ],
+ "io.ReadStrechaDataset": [
+  {
+   "args": [
+    "dataset_directory"
+   ]
+  }
+ ],
+ "io.WriteBundlerFiles": [
+  {
+   "args": [
+    "reconstruction",
+    "lists_file",
+    "bundle_file"
+   ]
+  }
+ ],
+ "io.WriteColmapFiles": [
+  {
+   "args": [
+    "reconstruction",
+    "output_directory",
+    "binary=false"
+   ]
+  }
+ ],
+ "io.WriteNVMFile": [
+  {
+   "args": [
+    "nvm_filepath",
+    "reconstruction"
+   ]
+  }
+ ],
+ "io.WriteNerfStudio": [
+  {
+   "args": [
+    "path_to_images",
+    "reconstruction",
+    "aabb_scale",
+    "out_json_nerfstudio_file"
+   ]
+  }
+ ],
+ "io.WritePlyFile": [
+  {
+   "args": [
+    "ply_file",
+    "reconstruction",
+    "camera_color",
+    "min_num_observations_per_point"
+   ]
+  }
+ ],
+ "io.WriteReconstruction": [
+  {
+   "args": [
+    "reconstruction",
+    "output_file",
+    "write_full_reconstruction=false"
+   ]
+  }
+ ],
+ "io.WriteReconstructionJson": [
+  {
+   "args": [
+    "reconstruction",
+    "output_json_file"
+   ]
+  }
+ ],
+ "io.WriteRigPlyFile": [
+  {
+   "args": [
+    "ply_file",
+    "reconstruction",
+    "sensor_color",
+    "min_num_observations_per_point=2",
+    "capture_color=Eigen::Vector3i(255,220,0)",
+    "trajectory_color=Eigen::Vector3i(0,220,255)",
+    "baseline_color=Eigen::Vector3i(255,0,180)",
+    "edge_samples=24"
+   ]
+  }
+ ],
+ "io.WriteSdfStudio": [
+  {
+   "args": [
+    "path_to_images",
+    "reconstruction",
+    "nearfar",
+    "radius"
+   ]
+  }
+ ],
+ "io.WriteTransformsJson": [
+  {
+   "args": [
+    "path_to_images",
+    "reconstruction",
+    "out_json_file"
+   ]
+  }
+ ],
+ "matching.FeatureCorrespondence.__init__": [
+  {
+   "args": []
+  },
+  {
+   "args": [
+    "feature1",
+    "feature2"
+   ]
+  }
+ ],
+ "matching.FeatureMatcherOptions.__init__": [
+  {
+   "args": []
+  }
+ ],
+ "matching.GraphMatch": [
+  {
+   "args": [
+    "image_names",
+    "global_descriptors",
+    "num_nearest_neighbors_for_global_descriptor_matching"
+   ]
+  }
+ ],
+ "matching.ImagePairMatch.__init__": [
+  {
+   "args": []
+  }
+ ],
+ "matching.IndexedFeatureMatch.__init__": [
+  {
+   "args": []
+  },
+  {
+   "args": [
+    "feature1_ind",
+    "feature2_ind",
+    "distance"
+   ]
+  }
+ ],
+ "math.AlignOrientations": [
+  {
+   "args": [
+    "gt_rotations",
+    "rotations"
+   ]
+  }
+ ],
+ "math.AlignRotations": [
+  {
+   "args": [
+    "gt_rotations",
+    "rotation"
+   ]
+  }
+ ],
+ "math.ApplyRelativeRotation": [
+  {
+   "args": [
+    "rotation1",
+    "relative_rotation"
+   ]
+  }
+ ],
+ "math.FindQuadraticPolynomialRoots": [
+  {
+   "args": [
+    "polynomial",
+    "real",
+    "imaginary"
+   ]
+  }
+ ],
+ "math.MultiplyRotations": [
+  {
+   "args": [
+    "rotation1",
+    "rotation2"
+   ]
+  }
+ ],
+ "math.RelativeRotationFromTwoRotations": [
+  {
+   "args": [
+    "rotation1",
+    "rotation2"
+   ]
+  }
+ ],
+ "math.RelativeTranslationFromTwoPositions": [
+  {
+   "args": [
+    "position1",
+    "position2",
+    "rotation1"
+   ]
+  }
+ ],
+ "math.SE3FromRotationTranslation": [
+  {
+   "args": [
+    "rotation",
+    "translation"
+   ]
+  }
+ ],
+ "math.SE3d.__init__": [
+  {
+   "args": []
+  },
+  {
+   "args": [
+    "so3",
+    "translation"
+   ]
+  },
+  {
+   "args": [
+    "quaternion",
+    "translation"
+   ]
+  },
+  {
+   "args": [
+    "rotation_matrix",
+    "translation"
+   ]
+  },
+  {
+   "args": [
+    "rotation_matrix",
+    "translation"
+   ]
+  },
+  {
+   "args": [
+    "quaternion",
+    "translation"
+   ]
+  }
+ ],
+ "math.SE3d.__mul__": [
+  {
+   "args": [
+    "other"
+   ]
+  },
+  {
+   "args": [
+    "point"
+   ]
+  },
+  {
+   "args": [
+    "hpoint"
+   ]
+  }
+ ],
+ "math.SE3d.__repr__": [
+  {
+   "args": []
+  }
+ ],
+ "math.SE3d.adjoint": [
+  {
+   "args": []
+  }
+ ],
+ "math.SE3d.exp": [
+  {
+   "args": [
+    "tangent"
+   ],
+   "static": true
+  }
+ ],
+ "math.SE3d.inverse": [
+  {
+   "args": []
+  }
+ ],
+ "math.SE3d.log": [
+  {
+   "args": []
+  }
+ ],
+ "math.SE3d.matrix": [
+  {
+   "args": []
+  }
+ ],
+ "math.SE3d.matrix3x4": [
+  {
+   "args": []
+  }
+ ],
+ "math.SE3d.params": [
+  {
+   "args": []
+  }
+ ],
+ "math.SE3d.rot_x": [
+  {
+   "args": [
+    "x"
+   ],
+   "static": true
+  }
+ ],
+ "math.SE3d.rot_y": [
+  {
+   "args": [
+    "y"
+   ],
+   "static": true
+  }
+ ],
+ "math.SE3d.rot_z": [
+  {
+   "args": [
+    "z"
+   ],
+   "static": true
+  }
+ ],
+ "math.SE3d.rotation_matrix": [
+  {
+   "args": []
+  }
+ ],
+ "math.SE3d.set_quaternion": [
+  {
+   "args": [
+    "quat"
+   ]
+  }
+ ],
+ "math.SE3d.set_rotation_matrix": [
+  {
+   "args": [
+    "R"
+   ]
+  }
+ ],
+ "math.SE3d.trans": [
+  {
+   "args": [
+    "xyz"
+   ],
+   "static": true
+  },
+  {
+   "args": [
+    "x",
+    "y",
+    "z"
+   ],
+   "static": true
+  }
+ ],
+ "math.SE3d.trans_x": [
+  {
+   "args": [
+    "x"
+   ],
+   "static": true
+  }
+ ],
+ "math.SE3d.trans_y": [
+  {
+   "args": [
+    "y"
+   ],
+   "static": true
+  }
+ ],
+ "math.SE3d.trans_z": [
+  {
+   "args": [
+    "z"
+   ],
+   "static": true
+  }
+ ],
+ "math.SE3d.translation": [
+  {
+   "args": []
+  }
+ ],
+ "math.Sim3FromRotationTranslationScale": [
+  {
+   "args": [
+    "rotation",
+    "translation",
+    "scale"
+   ]
+  }
+ ],
+ "math.Sim3d.__init__": [
+  {
+   "args": []
+  },
+  {
+   "args": [
+    "quaternion",
+    "translation"
+   ]
+  },
+  {
+   "args": [
+    "rotation_matrix",
+    "translation",
+    "scale"
+   ]
+  },
+  {
+   "args": [
+    "quaternion",
+    "translation",
+    "scale"
+   ]
+  },
+  {
+   "args": [
+    "tangent_vector"
+   ]
+  }
+ ],
+ "math.Sim3d.__mul__": [
+  {
+   "args": [
+    "other"
+   ]
+  },
+  {
+   "args": [
+    "point"
+   ]
+  },
+  {
+   "args": [
+    "hpoint"
+   ]
+  }
+ ],
+ "math.Sim3d.__repr__": [
+  {
+   "args": []
+  }
+ ],
+ "math.Sim3d.adjoint": [
+  {
+   "args": []
+  }
+ ],
+ "math.Sim3d.exp": [
+  {
+   "args": [
+    "tangent"
+   ],
+   "static": true
+  }
+ ],
+ "math.Sim3d.inverse": [
+  {
+   "args": []
+  }
+ ],
+ "math.Sim3d.log": [
+  {
+   "args": []
+  }
+ ],
+ "math.Sim3d.matrix": [
+  {
+   "args": []
+  }
+ ],
+ "math.Sim3d.matrix3x4": [
+  {
+   "args": []
+  }
+ ],
+ "math.Sim3d.params": [
+  {
+   "args": []
+  }
+ ],
+ "math.Sim3d.quaternion": [
+  {
+   "args": []
+  }
+ ],
+ "math.Sim3d.scale": [
+  {
+   "args": []
+  }
+ ],
+ "math.Sim3d.set_quaternion": [
+  {
+   "args": [
+    "quat"
+   ]
+  }
+ ],
+ "math.Sim3d.set_rotation_matrix": [
+  {
+   "args": [
+    "R"
+   ]
+  }
+ ],
+ "math.Sim3d.set_scale": [
+  {
+   "args": [
+    "scale"
+   ]
+  }
+ ],
+ "math.Sim3d.set_scaled_rotation_matrix": [
+  {
+   "args": [
+    "sR"
+   ]
+  }
+ ],
+ "math.Sim3d.translation": [
+  {
+   "args": []
+  }
+ ],
+ "mvs.ViewSelectionMVSNet": [
+  {
+   "args": [
+    "reconstruction",
+    "num_neighbors",
+    "theta0",
+    "sigma1",
+    "sigma2"
+   ]
+  }
+ ],
+ "sfm.ARTPositionEstimator.EstimatePositions": [
+  {
+   "args": [
+    "view_pairs",
+    "orientation"
+   ]
+  }
+ ],
+ "sfm.ARTPositionEstimator.__init__": [
+  {
+   "args": [
+    "options",
+    "reconstruction"
+   ]
+  }
+ ],
+ "sfm.ARTPositionEstimatorOptions.__init__": [
+  {
+   "args": []
+  }
+ ],
+ "sfm.AddFeatureCorrespondencesToTrackBuilder": [
+  {
+   "args": [
+    "view_id1",
+    "features1",
+    "view_id2",
+    "features2",
+    "track_builder"
+   ]
+  }
+ ],
+ "sfm.AddFullFeatureCorrespondencesToTrackBuilder": [
+  {
+   "args": [
+    "view_id1",
+    "features1",
+    "view_id2",
+    "features2",
+    "track_builder"
+   ]
+  }
+ ],
+ "sfm.AddObservations": [
+  {
+   "args": [
+    "view_id",
+    "track_ids",
+    "features",
+    "reconstruction"
+   ]
+  }
+ ],
+ "sfm.AddTracks": [
+  {
+   "args": [
+    "tracks",
+    "colors",
+    "reconstruction"
+   ]
+  }
+ ],
+ "sfm.AlignPointCloudsUmeyama": [
+  {
+   "args": [
+    "left",
+    "right"
+   ]
+  }
+ ],
+ "sfm.AlignPointCloudsUmeyamaWithWeights": [
+  {
+   "args": [
+    "left",
+    "right",
+    "weights"
+   ]
+  }
+ ],
+ "sfm.AlignReconstructions": [
+  {
+   "args": [
+    "fixed_reconstruction",
+    "variable_reconstruction"
+   ]
+  }
+ ],
+ "sfm.AlignReconstructionsRobust": [
+  {
+   "args": [
+    "robust_error_threshold",
+    "fixed_reconstruction",
+    "variable_reconstruction"
+   ]
+  }
+ ],
+ "sfm.AlignReconstructionsWithPoseGraph": [
+  {
+   "args": [
+    "fixed_reconstruction",
+    "variable_reconstruction",
+    "constraints",
+    "options=theia::CrossReconstructionPoseGraphOptions()",
+    "apply_to_variable_reconstruction=true"
+   ]
+  }
+ ],
+ "sfm.AlignRotations": [
+  {
+   "args": [
+    "gt_rotation"
+   ]
+  }
+ ],
+ "sfm.BuildCaptureViewGraph": [
+  {
+   "args": [
+    "reconstruction",
+    "view_graph",
+    "capture_view_graph"
+   ]
+  },
+  {
+   "args": [
+    "reconstruction",
+    "view_graph",
+    "capture_view_graph",
+    "options"
+   ]
+  }
+ ],
+ "sfm.BuildCaptureViewGraphOptions.__init__": [
+  {
+   "args": []
+  }
+ ],
+ "sfm.BuildOseProblem": [
+  {
+   "args": [
+    "reconstruction",
+    "view_graph",
+    "options"
+   ]
+  }
+ ],
+ "sfm.BulkAddViewGraphEdgesAndCorrespondences": [
+  {
+   "args": [
+    "view_graph",
+    "track_builder",
+    "view_ids1",
+    "view_ids2",
+    "twoview_infos",
+    "features1",
+    "features2"
+   ]
+  }
+ ],
+ "sfm.BulkEstimateTwoViewInfo": [
+  {
+   "args": [
+    "pair_offsets",
+    "points_i",
+    "points_j",
+    "camera_prior_i",
+    "camera_prior_j",
+    "options",
+    "num_threads=0",
+    "depth_i=none()",
+    "depth_j=none()"
+   ]
+  }
+ ],
+ "sfm.BundleAdjustBALFile": [
+  {
+   "args": [
+    "bal_file",
+    "options"
+   ]
+  }
+ ],
+ "sfm.BundleAdjustPartialReconstruction": [
+  {
+   "args": [
+    "options",
+    "views_to_optimize",
+    "tracks_to_optimize",
+    "reconstruction"
+   ]
+  }
+ ],
+ "sfm.BundleAdjustPartialViewsConstant": [
+  {
+   "args": [
+    "options",
+    "var_view_ids",
+    "const_view_ids",
+    "reconstruction"
+   ]
+  }
+ ],
+ "sfm.BundleAdjustPartialViewsConstantWithRelativePoseEdges": [
+  {
+   "args": [
+    "options",
+    "var_view_ids",
+    "const_view_ids",
+    "relative_pose_constraints",
+    "reconstruction"
+   ]
+  }
+ ],
+ "sfm.BundleAdjustReconstruction": [
+  {
+   "args": [
+    "options",
+    "reconstruction"
+   ]
+  }
+ ],
+ "sfm.BundleAdjustReconstructionWithConstantTracks": [
+  {
+   "args": [
+    "options",
+    "constant_track_ids",
+    "reconstruction"
+   ]
+  }
+ ],
+ "sfm.BundleAdjustReconstructionWithRelativePoseEdges": [
+  {
+   "args": [
+    "options",
+    "relative_pose_constraints",
+    "reconstruction"
+   ]
+  }
+ ],
+ "sfm.BundleAdjustRigReconstruction": [
+  {
+   "args": [
+    "options",
+    "reconstruction"
+   ]
+  }
+ ],
+ "sfm.BundleAdjustTrack": [
+  {
+   "args": [
+    "reconstruction",
+    "options",
+    "track_id"
+   ]
+  }
+ ],
+ "sfm.BundleAdjustTrackWithCov": [
+  {
+   "args": [
+    "reconstruction",
+    "options",
+    "track_id"
+   ]
+  }
+ ],
+ "sfm.BundleAdjustTracks": [
+  {
+   "args": [
+    "reconstruction",
+    "options",
+    "track_ids"
+   ]
+  }
+ ],
+ "sfm.BundleAdjustTracksWithCov": [
+  {
+   "args": [
+    "reconstruction",
+    "options",
+    "track_ids"
+   ]
+  }
+ ],
+ "sfm.BundleAdjustTwoViewsAngular": [
+  {
+   "args": [
+    "options",
+    "correspondences",
+    "two_view_info_prior"
+   ]
+  }
+ ],
+ "sfm.BundleAdjustView": [
+  {
+   "args": [
+    "reconstruction",
+    "options",
+    "view_id"
+   ]
+  }
+ ],
+ "sfm.BundleAdjustViewWithCov": [
+  {
+   "args": [
+    "reconstruction",
+    "options",
+    "view_id"
+   ]
+  }
+ ],
+ "sfm.BundleAdjustViews": [
+  {
+   "args": [
+    "reconstruction",
+    "options",
+    "view_ids"
+   ]
+  }
+ ],
+ "sfm.BundleAdjustViewsWithCov": [
+  {
+   "args": [
+    "reconstruction",
+    "options",
+    "view_ids"
+   ]
+  }
+ ],
+ "sfm.BundleAdjuster.AddInvTrack": [
+  {
+   "args": [
+    "track_id",
+    "views_constant=false",
+    "variable_views=none()"
+   ]
+  }
+ ],
+ "sfm.BundleAdjuster.AddTrack": [
+  {
+   "args": [
+    "track_id"
+   ]
+  }
+ ],
+ "sfm.BundleAdjuster.AddView": [
+  {
+   "args": [
+    "view_id"
+   ]
+  }
+ ],
+ "sfm.BundleAdjuster.Optimize": [
+  {
+   "args": []
+  }
+ ],
+ "sfm.BundleAdjustmentOptions.__init__": [
+  {
+   "args": []
+  }
+ ],
+ "sfm.BundleAdjustmentSummary.__init__": [
+  {
+   "args": []
+  }
+ ],
+ "sfm.CalibratedAbsolutePose.__init__": [
+  {
+   "args": []
+  }
+ ],
+ "sfm.CalibrationMatrixToIntrinsics": [
+  {
+   "args": [
+    "calibration_matrix"
+   ]
+  }
+ ],
+ "sfm.Camera.CameraIntrinsics": [
+  {
+   "args": [],
+   "policy": "reference_internal"
+  }
+ ],
+ "sfm.Camera.CameraIntrinsicsPriorFromIntrinsics": [
+  {
+   "args": []
+  }
+ ],
+ "sfm.Camera.DeepCopy": [
+  {
+   "args": [
+    "camera"
+   ]
+  }
+ ],
+ "sfm.Camera.FocalLength": [
+  {
+   "args": []
+  }
+ ],
+ "sfm.Camera.GetCalibrationMatrix": [
+  {
+   "args": []
+  }
+ ],
+ "sfm.Camera.GetCameraIntrinsicsModelType": [
+  {
+   "args": []
+  }
+ ],
+ "sfm.Camera.GetOrientationAsAngleAxis": [
+  {
+   "args": []
+  }
+ ],
+ "sfm.Camera.GetOrientationAsRotationMatrix": [
+  {
+   "args": []
+  }
+ ],
+ "sfm.Camera.GetPosition": [
+  {
+   "args": []
+  }
+ ],
+ "sfm.Camera.GetProjectionMatrix": [
+  {
+   "args": []
+  }
+ ],
+ "sfm.Camera.ImageHeight": [
+  {
+   "args": []
+  }
+ ],
+ "sfm.Camera.ImageWidth": [
+  {
+   "args": []
+  }
+ ],
+ "sfm.Camera.InitializeFromProjectionMatrix": [
+  {
+   "args": [
+    "image_width",
+    "image_height",
+    "projection_matrix"
+   ]
+  }
+ ],
+ "sfm.Camera.PixelToNormalizedCoordinates": [
+  {
+   "args": [
+    "pixel"
+   ]
+  }
+ ],
+ "sfm.Camera.PixelToUnitDepthRay": [
+  {
+   "args": [
+    "pixel"
+   ]
+  }
+ ],
+ "sfm.Camera.PrincipalPointX": [
+  {
+   "args": []
+  }
+ ],
+ "sfm.Camera.PrincipalPointY": [
+  {
+   "args": []
+  }
+ ],
+ "sfm.Camera.PrintCameraIntrinsics": [
+  {
+   "args": []
+  }
+ ],
+ "sfm.Camera.ProjectPoint": [
+  {
+   "args": [
+    "point"
+   ]
+  },
+  {
+   "args": [
+    "point"
+   ]
+  }
+ ],
+ "sfm.Camera.SetCameraIntrinsicsModelType": [
+  {
+   "args": [
+    "camera_model_type"
+   ]
+  }
+ ],
+ "sfm.Camera.SetFocalLength": [
+  {
+   "args": [
+    "focal_length"
+   ]
+  }
+ ],
+ "sfm.Camera.SetFromCameraIntrinsicsPriors": [
+  {
+   "args": [
+    "prior"
+   ]
+  }
+ ],
+ "sfm.Camera.SetImageSize": [
+  {
+   "args": [
+    "image_width",
+    "image_height"
+   ]
+  }
+ ],
+ "sfm.Camera.SetOrientationFromAngleAxis": [
+  {
+   "args": [
+    "angle_axis"
+   ]
+  }
+ ],
+ "sfm.Camera.SetOrientationFromRotationMatrix": [
+  {
+   "args": [
+    "rotation"
+   ]
+  }
+ ],
+ "sfm.Camera.SetPosition": [
+  {
+   "args": [
+    "position"
+   ]
+  }
+ ],
+ "sfm.Camera.SetPrincipalPoint": [
+  {
+   "args": [
+    "principal_point_x",
+    "principal_point_y"
+   ]
+  }
+ ],
+ "sfm.Camera.__init__": [
+  {
+   "args": []
+  },
+  {
+   "args": [
+    "camera"
+   ]
+  },
+  {
+   "args": [
+    "camera_type"
+   ]
+  }
+ ],
+ "sfm.CameraAndFeatureCorrespondence2D3D.__init__": [
+  {
+   "args": []
+  }
+ ],
+ "sfm.CameraIntrinsicsModel.CameraToImageCoordinates": [
+  {
+   "args": [
+    "point"
+   ]
+  }
+ ],
+ "sfm.CameraIntrinsicsModel.FocalLength": [
+  {
+   "args": []
+  }
+ ],
+ "sfm.CameraIntrinsicsModel.GetParameter": [
+  {
+   "args": [
+    "parameter_index"
+   ]
+  }
+ ],
+ "sfm.CameraIntrinsicsModel.ImageToCameraCoordinates": [
+  {
+   "args": [
+    "pixel"
+   ]
+  }
+ ],
+ "sfm.CameraIntrinsicsModel.PrincipalPointX": [
+  {
+   "args": []
+  }
+ ],
+ "sfm.CameraIntrinsicsModel.PrincipalPointY": [
+  {
+   "args": []
+  }
+ ],
+ "sfm.CameraIntrinsicsModel.SetFocalLength": [
+  {
+   "args": [
+    "focal_length"
+   ]
+  }
+ ],
+ "sfm.CameraIntrinsicsModel.SetParameter": [
+  {
+   "args": [
+    "parameter_index",
+    "parameter_value"
+   ]
+  }
+ ],
+ "sfm.CameraIntrinsicsModel.SetPrincipalPoint": [
+  {
+   "args": [
+    "principal_point_x",
+    "principal_point_y"
+   ]
+  }
+ ],
+ "sfm.CameraIntrinsicsPrior.__init__": [
+  {
+   "args": []
+  }
+ ],
+ "sfm.CameraRig.AddSensor": [
+  {
+   "args": [
+    "sensor_name",
+    "position_in_rig",
+    "orientation_rig_to_cam"
+   ]
+  },
+  {
+   "args": [
+    "sensor"
+   ]
+  }
+ ],
+ "sfm.CameraRig.GetSensor": [
+  {
+   "args": [
+    "rig_camera_id"
+   ],
+   "policy": "reference_internal"
+  }
+ ],
+ "sfm.CameraRig.HasSensor": [
+  {
+   "args": [
+    "rig_camera_id"
+   ]
+  }
+ ],
+ "sfm.CameraRig.MutableSensor": [
+  {
+   "args": [
+    "rig_camera_id"
+   ],
+   "policy": "reference_internal"
+  }
+ ],
+ "sfm.CameraRig.Name": [
+  {
+   "args": []
+  }
+ ],
+ "sfm.CameraRig.NumSensors": [
+  {
+   "args": []
+  }
+ ],
+ "sfm.CameraRig.SensorIds": [
+  {
+   "args": []
+  }
+ ],
+ "sfm.CameraRig.SetName": [
+  {
+   "args": [
+    "name"
+   ]
+  }
+ ],
+ "sfm.CameraRig.__init__": [
+  {
+   "args": []
+  },
+  {
+   "args": [
+    "name"
+   ]
+  }
+ ],
+ "sfm.ColorizeReconstruction": [
+  {
+   "args": [
+    "image_directory",
+    "num_threads",
+    "reconstruction"
+   ]
+  }
+ ],
+ "sfm.ComposeFundamentalMatrix": [
+  {
+   "args": [
+    "focal_length1",
+    "focal_length2",
+    "rotation",
+    "translation"
+   ]
+  }
+ ],
+ "sfm.ComposeProjectionMatrix": [
+  {
+   "args": [
+    "calibration_matrix",
+    "rotation",
+    "position"
+   ]
+  }
+ ],
+ "sfm.ComputeMeanReprojectionError": [
+  {
+   "args": [
+    "reconstruction"
+   ]
+  }
+ ],
+ "sfm.ComputeTripletBaselineRatios": [
+  {
+   "args": [
+    "triplet",
+    "feature1",
+    "feature2",
+    "feature3"
+   ]
+  }
+ ],
+ "sfm.ComputeTwoViewRotationWeight": [
+  {
+   "args": [
+    "m_a",
+    "m_b",
+    "R_ab",
+    "t_ab",
+    "normal_weight=1.0",
+    "min_points=10"
+   ]
+  }
+ ],
+ "sfm.CreateEstimatedSubreconstruction": [
+  {
+   "args": [
+    "input_reconstruction",
+    "estimated_reconstruction"
+   ]
+  }
+ ],
+ "sfm.CrossReconstructionConstraints.__init__": [
+  {
+   "args": []
+  }
+ ],
+ "sfm.CrossReconstructionPoseGraphOptions.__init__": [
+  {
+   "args": []
+  }
+ ],
+ "sfm.CrossReconstructionPoseGraphSummary.__init__": [
+  {
+   "args": []
+  }
+ ],
+ "sfm.CrossReconstructionSim3PoseGraphOptimizer.__init__": [
+  {
+   "args": [
+    "options=theia::CrossReconstructionPoseGraphOptions()"
+   ]
+  }
+ ],
+ "sfm.CrossReconstructionSim3PoseGraphOptimizer.add_cross_view_edge": [
+  {
+   "args": [
+    "edge"
+   ]
+  }
+ ],
+ "sfm.CrossReconstructionSim3PoseGraphOptimizer.add_scale_smoothness_edge": [
+  {
+   "args": [
+    "view_id_i",
+    "view_id_j",
+    "weight"
+   ]
+  }
+ ],
+ "sfm.CrossReconstructionSim3PoseGraphOptimizer.add_sequential_edge": [
+  {
+   "args": [
+    "edge"
+   ]
+  }
+ ],
+ "sfm.CrossReconstructionSim3PoseGraphOptimizer.apply_to_variable_reconstruction": [
+  {
+   "args": [
+    "variable_reconstruction",
+    "transform_tracks=true"
+   ]
+  }
+ ],
+ "sfm.CrossReconstructionSim3PoseGraphOptimizer.optimize": [
+  {
+   "args": []
+  }
+ ],
+ "sfm.CrossReconstructionSim3PoseGraphOptimizer.set_constraints": [
+  {
+   "args": [
+    "constraints"
+   ]
+  }
+ ],
+ "sfm.CrossReconstructionSim3PoseGraphOptimizer.set_fixed_reconstruction": [
+  {
+   "args": [
+    "fixed_reconstruction",
+    "anchor_view_ids"
+   ]
+  }
+ ],
+ "sfm.CrossReconstructionSim3PoseGraphOptimizer.set_initial_variable_poses": [
+  {
+   "args": [
+    "initial_poses"
+   ]
+  }
+ ],
+ "sfm.CrossReconstructionSim3PoseGraphOptimizer.set_variable_reconstruction": [
+  {
+   "args": [
+    "variable_reconstruction",
+    "keyframe_view_ids"
+   ]
+  }
+ ],
+ "sfm.CrossReconstructionSim3PoseGraphOptimizer.variable_poses": [
+  {
+   "args": [],
+   "policy": "reference_internal"
+  }
+ ],
+ "sfm.CrossViewAnchorEdge.__init__": [
+  {
+   "args": []
+  }
+ ],
+ "sfm.CudaReducedCameraSolverAvailable": [
+  {
+   "args": []
+  }
+ ],
+ "sfm.DecomposeEssentialMatrix": [
+  {
+   "args": [
+    "essential_matrix"
+   ]
+  }
+ ],
+ "sfm.DecomposeProjectionMatrix": [
+  {
+   "args": [
+    "pmatrix"
+   ]
+  }
+ ],
+ "sfm.DivisionUndistortionCameraModel.AspectRatio": [
+  {
+   "args": []
+  }
+ ],
+ "sfm.DivisionUndistortionCameraModel.CameraIntrinsicsPriorFromIntrinsics": [
+  {
+   "args": []
+  }
+ ],
+ "sfm.DivisionUndistortionCameraModel.GetCalibrationMatrix": [
+  {
+   "args": [
+    "kmatrix"
+   ]
+  }
+ ],
+ "sfm.DivisionUndistortionCameraModel.GetSubsetFromOptimizeIntrinsicsType": [
+  {
+   "args": [
+    "intrinsics_to_optimize"
+   ]
+  }
+ ],
+ "sfm.DivisionUndistortionCameraModel.NumParameters": [
+  {
+   "args": []
+  }
+ ],
+ "sfm.DivisionUndistortionCameraModel.PrintIntrinsics": [
+  {
+   "args": []
+  }
+ ],
+ "sfm.DivisionUndistortionCameraModel.RadialDistortion1": [
+  {
+   "args": []
+  }
+ ],
+ "sfm.DivisionUndistortionCameraModel.SetAspectRatio": [
+  {
+   "args": [
+    "aspect_ratio"
+   ]
+  }
+ ],
+ "sfm.DivisionUndistortionCameraModel.SetFromCameraIntrinsicsPriors": [
+  {
+   "args": [
+    "prior"
+   ]
+  }
+ ],
+ "sfm.DivisionUndistortionCameraModel.SetRadialDistortion": [
+  {
+   "args": [
+    "radial_distortion_1"
+   ]
+  }
+ ],
+ "sfm.DivisionUndistortionCameraModel.Type": [
+  {
+   "args": []
+  }
+ ],
+ "sfm.DivisionUndistortionCameraModel.__init__": [
+  {
+   "args": []
+  }
+ ],
+ "sfm.DlsPnp": [
+  {
+   "args": [
+    "feature_positions",
+    "world_point"
+   ]
+  }
+ ],
+ "sfm.DoseRefinementOptions.__init__": [
+  {
+   "args": []
+  }
+ ],
+ "sfm.DoseRefinementResult.__init__": [
+  {
+   "args": []
+  }
+ ],
+ "sfm.DoubleSphereCameraModel.Alpha": [
+  {
+   "args": []
+  }
+ ],
+ "sfm.DoubleSphereCameraModel.AspectRatio": [
+  {
+   "args": []
+  }
+ ],
+ "sfm.DoubleSphereCameraModel.CameraIntrinsicsPriorFromIntrinsics": [
+  {
+   "args": []
+  }
+ ],
+ "sfm.DoubleSphereCameraModel.GetCalibrationMatrix": [
+  {
+   "args": [
+    "kmatrix"
+   ]
+  }
+ ],
+ "sfm.DoubleSphereCameraModel.GetSubsetFromOptimizeIntrinsicsType": [
+  {
+   "args": [
+    "intrinsics_to_optimize"
+   ]
+  }
+ ],
+ "sfm.DoubleSphereCameraModel.NumParameters": [
+  {
+   "args": []
+  }
+ ],
+ "sfm.DoubleSphereCameraModel.PrintIntrinsics": [
+  {
+   "args": []
+  }
+ ],
+ "sfm.DoubleSphereCameraModel.SetAlphaXiDistortion": [
+  {
+   "args": [
+    "alpha",
+    "xi"
+   ]
+  }
+ ],
+ "sfm.DoubleSphereCameraModel.SetAspectRatio": [
+  {
+   "args": [
+    "aspect_ratio"
+   ]
+  }
+ ],
+ "sfm.DoubleSphereCameraModel.SetFromCameraIntrinsicsPriors": [
+  {
+   "args": [
+    "prior"
+   ]
+  }
+ ],
+ "sfm.DoubleSphereCameraModel.SetSkew": [
+  {
+   "args": [
+    "skew"
+   ]
+  }
+ ],
+ "sfm.DoubleSphereCameraModel.Skew": [
+  {
+   "args": []
+  }
+ ],
+ "sfm.DoubleSphereCameraModel.Type": [
+  {
+   "args": []
+  }
+ ],
+ "sfm.DoubleSphereCameraModel.Xi": [
+  {
+   "args": []
+  }
+ ],
+ "sfm.DoubleSphereCameraModel.__init__": [
+  {
+   "args": []
+  }
+ ],
+ "sfm.EssentialMatrixFromFundamentalMatrix": [
+  {
+   "args": [
+    "fmatrix",
+    "focal_length1",
+    "focal_length2"
+   ]
+  }
+ ],
+ "sfm.EssentialMatrixFromTwoProjectionMatrices": [
+  {
+   "args": [
+    "pose1",
+    "pose2"
+   ]
+  }
+ ],
+ "sfm.EstimateAbsolutePoseWithKnownOrientation": [
+  {
+   "args": [
+    "ransac_params",
+    "ransac_type",
+    "camera_orientation",
+    "normalized_correspondences"
+   ]
+  }
+ ],
+ "sfm.EstimateCalibratedAbsolutePose": [
+  {
+   "args": [
+    "ransac_params",
+    "ransac_type",
+    "pnp_type",
+    "normalized_correspondences"
+   ]
+  }
+ ],
+ "sfm.EstimateDominantPlaneFromPoints": [
+  {
+   "args": [
+    "ransac_params",
+    "ransac_type",
+    "points"
+   ]
+  }
+ ],
+ "sfm.EstimateEssentialMatrix": [
+  {
+   "args": [
+    "ransac_params",
+    "ransac_type",
+    "normalized_correspondences"
+   ]
+  }
+ ],
+ "sfm.EstimateFundamentalMatrix": [
+  {
+   "args": [
+    "ransac_params",
+    "ransac_type",
+    "correspondences"
+   ]
+  }
+ ],
+ "sfm.EstimateHomography": [
+  {
+   "args": [
+    "ransac_params",
+    "ransac_type",
+    "correspondences"
+   ]
+  }
+ ],
+ "sfm.EstimateMetricEdgeScales": [
+  {
+   "args": [
+    "reconstruction",
+    "view_graph",
+    "min_points=10"
+   ]
+  }
+ ],
+ "sfm.EstimateMonoDepthRelativePose": [
+  {
+   "args": [
+    "ransac_params",
+    "ransac_type",
+    "normalized_correspondences",
+    "depth_reprojection_weight=0.0"
+   ]
+  }
+ ],
+ "sfm.EstimateMonoDepthRelativePoseSharedFocal": [
+  {
+   "args": [
+    "ransac_params",
+    "ransac_type",
+    "centered_correspondences"
+   ]
+  }
+ ],
+ "sfm.EstimateMonoDepthRelativePoseVaryingFocal": [
+  {
+   "args": [
+    "ransac_params",
+    "ransac_type",
+    "centered_correspondences"
+   ]
+  }
+ ],
+ "sfm.EstimateRadialDistUncalibratedAbsolutePose": [
+  {
+   "args": [
+    "ransac_params",
+    "ransac_type",
+    "normalized_correspondences",
+    "meta_data"
+   ]
+  }
+ ],
+ "sfm.EstimateRadialHomographyMatrix": [
+  {
+   "args": [
+    "ransac_params",
+    "ransac_type",
+    "normalized_correspondences"
+   ]
+  }
+ ],
+ "sfm.EstimateRelativePose": [
+  {
+   "args": [
+    "ransac_params",
+    "ransac_type",
+    "normalized_correspondences"
+   ]
+  }
+ ],
+ "sfm.EstimateRelativePoseWithKnownOrientation": [
+  {
+   "args": [
+    "ransac_params",
+    "ransac_type",
+    "rotated_correspondences"
+   ]
+  }
+ ],
+ "sfm.EstimateRelativeRigInfo": [
+  {
+   "args": [
+    "ransac_params",
+    "central_matches",
+    "generalized_matches"
+   ]
+  }
+ ],
+ "sfm.EstimateRelativeRigInfoUpright": [
+  {
+   "args": [
+    "ransac_params",
+    "gravity_axis",
+    "matches"
+   ]
+  }
+ ],
+ "sfm.EstimateRigidTransformation2D3D": [
+  {
+   "args": [
+    "ransac_params",
+    "ransac_type",
+    "correspondences"
+   ]
+  }
+ ],
+ "sfm.EstimateRigidTransformation2D3DNormalized": [
+  {
+   "args": [
+    "ransac_params",
+    "ransac_type",
+    "normalized_correspondences"
+   ]
+  }
+ ],
+ "sfm.EstimateSimilarityTransformation2D3D": [
+  {
+   "args": [
+    "ransac_params",
+    "ransac_type",
+    "correspondences"
+   ]
+  }
+ ],
+ "sfm.EstimateTriangulation": [
+  {
+   "args": [
+    "ransac_params",
+    "cameras",
+    "features"
+   ]
+  }
+ ],
+ "sfm.EstimateTwoViewInfo": [
+  {
+   "args": [
+    "options",
+    "intrinsics1",
+    "intrinsics2",
+    "correspondences"
+   ]
+  }
+ ],
+ "sfm.EstimateTwoViewInfoOptions.__init__": [
+  {
+   "args": []
+  }
+ ],
+ "sfm.EstimateUncalibratedAbsolutePose": [
+  {
+   "args": [
+    "ransac_params",
+    "ransac_type",
+    "normalized_correspondences"
+   ]
+  }
+ ],
+ "sfm.EstimateUncalibratedRelativePose": [
+  {
+   "args": [
+    "ransac_params",
+    "ransac_type",
+    "centered_correspondences",
+    "min_max_focal_length"
+   ]
+  }
+ ],
+ "sfm.EvaluateOseCost": [
+  {
+   "args": [
+    "problem",
+    "options",
+    "cameras"
+   ]
+  }
+ ],
+ "sfm.ExtendedUnifiedCameraModel.Alpha": [
+  {
+   "args": []
+  }
+ ],
+ "sfm.ExtendedUnifiedCameraModel.AspectRatio": [
+  {
+   "args": []
+  }
+ ],
+ "sfm.ExtendedUnifiedCameraModel.Beta": [
+  {
+   "args": []
+  }
+ ],
+ "sfm.ExtendedUnifiedCameraModel.CameraIntrinsicsPriorFromIntrinsics": [
+  {
+   "args": []
+  }
+ ],
+ "sfm.ExtendedUnifiedCameraModel.GetCalibrationMatrix": [
+  {
+   "args": [
+    "kmatrix"
+   ]
+  }
+ ],
+ "sfm.ExtendedUnifiedCameraModel.GetSubsetFromOptimizeIntrinsicsType": [
+  {
+   "args": [
+    "intrinsics_to_optimize"
+   ]
+  }
+ ],
+ "sfm.ExtendedUnifiedCameraModel.NumParameters": [
+  {
+   "args": []
+  }
+ ],
+ "sfm.ExtendedUnifiedCameraModel.PrintIntrinsics": [
+  {
+   "args": []
+  }
+ ],
+ "sfm.ExtendedUnifiedCameraModel.SetAlphaBetaDistortion": [
+  {
+   "args": [
+    "alpha",
+    "beta"
+   ]
+  }
+ ],
+ "sfm.ExtendedUnifiedCameraModel.SetAspectRatio": [
+  {
+   "args": [
+    "aspect_ratio"
+   ]
+  }
+ ],
+ "sfm.ExtendedUnifiedCameraModel.SetFromCameraIntrinsicsPriors": [
+  {
+   "args": [
+    "prior"
+   ]
+  }
+ ],
+ "sfm.ExtendedUnifiedCameraModel.SetSkew": [
+  {
+   "args": [
+    "skew"
+   ]
+  }
+ ],
+ "sfm.ExtendedUnifiedCameraModel.Skew": [
+  {
+   "args": []
+  }
+ ],
+ "sfm.ExtendedUnifiedCameraModel.Type": [
+  {
+   "args": []
+  }
+ ],
+ "sfm.ExtendedUnifiedCameraModel.__init__": [
+  {
+   "args": []
+  }
+ ],
+ "sfm.ExtractMaximallyParallelRigidSubgraph": [
+  {
+   "args": [
+    "orientations",
+    "view_graph"
+   ]
+  }
+ ],
+ "sfm.FOVCameraModel.AspectRatio": [
+  {
+   "args": []
+  }
+ ],
+ "sfm.FOVCameraModel.CameraIntrinsicsPriorFromIntrinsics": [
+  {
+   "args": []
+  }
+ ],
+ "sfm.FOVCameraModel.GetCalibrationMatrix": [
+  {
+   "args": [
+    "kmatrix"
+   ]
+  }
+ ],
+ "sfm.FOVCameraModel.GetSubsetFromOptimizeIntrinsicsType": [
+  {
+   "args": [
+    "intrinsics_to_optimize"
+   ]
+  }
+ ],
+ "sfm.FOVCameraModel.NumParameters": [
+  {
+   "args": []
+  }
+ ],
+ "sfm.FOVCameraModel.PrintIntrinsics": [
+  {
+   "args": []
+  }
+ ],
+ "sfm.FOVCameraModel.RadialDistortion1": [
+  {
+   "args": []
+  }
+ ],
+ "sfm.FOVCameraModel.SetAspectRatio": [
+  {
+   "args": [
+    "aspect_ratio"
+   ]
+  }
+ ],
+ "sfm.FOVCameraModel.SetFromCameraIntrinsicsPriors": [
+  {
+   "args": [
+    "prior"
+   ]
+  }
+ ],
+ "sfm.FOVCameraModel.SetRadialDistortion": [
+  {
+   "args": [
+    "radial_distortion_1"
+   ]
+  }
+ ],
+ "sfm.FOVCameraModel.Type": [
+  {
+   "args": []
+  }
+ ],
+ "sfm.FOVCameraModel.__init__": [
+  {
+   "args": []
+  }
+ ],
+ "sfm.Feature.__init__": [
+  {
+   "args": []
+  },
+  {
+   "args": [
+    "x",
+    "y"
+   ]
+  },
+  {
+   "args": [
+    "x",
+    "y",
+    "depth_prior"
+   ]
+  },
+  {
+   "args": [
+    "point"
+   ]
+  },
+  {
+   "args": [
+    "point",
+    "depth_prior"
+   ]
+  },
+  {
+   "args": [
+    "point",
+    "covariance"
+   ]
+  },
+  {
+   "args": [
+    "point",
+    "covariance",
+    "depth_prior",
+    "depth_prior_variance"
+   ]
+  }
+ ],
+ "sfm.Feature.get_depth_prior": [
+  {
+   "args": []
+  }
+ ],
+ "sfm.Feature.get_depth_prior_variance": [
+  {
+   "args": []
+  }
+ ],
+ "sfm.Feature.set_isotropic_sigma": [
+  {
+   "args": [
+    "sigma"
+   ]
+  }
+ ],
+ "sfm.Feature.sqrt_information": [
+  {
+   "args": []
+  }
+ ],
+ "sfm.Feature.x": [
+  {
+   "args": []
+  }
+ ],
+ "sfm.Feature.y": [
+  {
+   "args": []
+  }
+ ],
+ "sfm.FeatureCorrespondence2D3D.__init__": [
+  {
+   "args": []
+  },
+  {
+   "args": [
+    "feature",
+    "world_point"
+   ]
+  }
+ ],
+ "sfm.FilterViewGraphByRelativeInliers": [
+  {
+   "args": [
+    "min_relative_inliers",
+    "view_graph"
+   ]
+  }
+ ],
+ "sfm.FilterViewGraphCyclesByRotation": [
+  {
+   "args": [
+    "max_loop_error_degrees",
+    "view_pairs"
+   ]
+  }
+ ],
+ "sfm.FilterViewPairsFromOrientation": [
+  {
+   "args": [
+    "orientations",
+    "max_relative_rotation_difference_degrees",
+    "view_pairs"
+   ]
+  }
+ ],
+ "sfm.FilterViewPairsFromRelativeTranslation": [
+  {
+   "args": [
+    "options",
+    "orientations",
+    "view_graph"
+   ]
+  }
+ ],
+ "sfm.FilterViewPairsFromRelativeTranslationOptions.__init__": [
+  {
+   "args": []
+  }
+ ],
+ "sfm.FindCommonTracksByFeatureInReconstructions": [
+  {
+   "args": [
+    "reconstruction_ref",
+    "reconstruction_qry",
+    "view_graph_matches_ref_qry"
+   ]
+  }
+ ],
+ "sfm.FindCommonTracksInViews": [
+  {
+   "args": [
+    "reconstruction",
+    "views"
+   ]
+  }
+ ],
+ "sfm.FindCommonViewsByName": [
+  {
+   "args": [
+    "reconstruction1",
+    "reconstruction2"
+   ]
+  }
+ ],
+ "sfm.FisheyeCameraModel.AspectRatio": [
+  {
+   "args": []
+  }
+ ],
+ "sfm.FisheyeCameraModel.CameraIntrinsicsPriorFromIntrinsics": [
+  {
+   "args": []
+  }
+ ],
+ "sfm.FisheyeCameraModel.GetCalibrationMatrix": [
+  {
+   "args": [
+    "kmatrix"
+   ]
+  }
+ ],
+ "sfm.FisheyeCameraModel.GetSubsetFromOptimizeIntrinsicsType": [
+  {
+   "args": [
+    "intrinsics_to_optimize"
+   ]
+  }
+ ],
+ "sfm.FisheyeCameraModel.NumParameters": [
+  {
+   "args": []
+  }
+ ],
+ "sfm.FisheyeCameraModel.PrintIntrinsics": [
+  {
+   "args": []
+  }
+ ],
+ "sfm.FisheyeCameraModel.RadialDistortion1": [
+  {
+   "args": []
+  }
+ ],
+ "sfm.FisheyeCameraModel.RadialDistortion2": [
+  {
+   "args": []
+  }
+ ],
+ "sfm.FisheyeCameraModel.RadialDistortion3": [
+  {
+   "args": []
+  }
+ ],
+ "sfm.FisheyeCameraModel.RadialDistortion4": [
+  {
+   "args": []
+  }
+ ],
+ "sfm.FisheyeCameraModel.SetAspectRatio": [
+  {
+   "args": [
+    "aspect_ratio"
+   ]
+  }
+ ],
+ "sfm.FisheyeCameraModel.SetFromCameraIntrinsicsPriors": [
+  {
+   "args": [
+    "prior"
+   ]
+  }
+ ],
+ "sfm.FisheyeCameraModel.SetRadialDistortion": [
+  {
+   "args": [
+    "radial_distortion_1",
+    "radial_distortion_2",
+    "radial_distortion_3",
+    "radial_distortion_4"
+   ]
+  }
+ ],
+ "sfm.FisheyeCameraModel.SetSkew": [
+  {
+   "args": [
+    "skew"
+   ]
+  }
+ ],
+ "sfm.FisheyeCameraModel.Skew": [
+  {
+   "args": []
+  }
+ ],
+ "sfm.FisheyeCameraModel.Type": [
+  {
+   "args": []
+  }
+ ],
+ "sfm.FisheyeCameraModel.__init__": [
+  {
+   "args": []
+  }
+ ],
+ "sfm.FivePointFocalLengthRadialDistortion": [
+  {
+   "args": [
+    "feature_positions",
+    "world_points",
+    "num_radial_distortion_params"
+   ]
+  }
+ ],
+ "sfm.FivePointOnePointGeneralizedRelativePose": [
+  {
+   "args": [
+    "origins1",
+    "directions1",
+    "origins2",
+    "directions2"
+   ]
+  }
+ ],
+ "sfm.FivePointRelativePose": [
+  {
+   "args": [
+    "image1_points",
+    "image2_points"
+   ]
+  }
+ ],
+ "sfm.FocalLengthsFromFundamentalMatrix": [
+  {
+   "args": [
+    "fmatrix"
+   ]
+  }
+ ],
+ "sfm.FourPointHomography": [
+  {
+   "args": [
+    "image_1_points",
+    "image_2_points"
+   ]
+  }
+ ],
+ "sfm.FourPointPoseAndFocalLength": [
+  {
+   "args": [
+    "feature_vectors",
+    "world_points"
+   ]
+  }
+ ],
+ "sfm.FourPointRelativePosePartialRotation": [
+  {
+   "args": [
+    "rotation_axis",
+    "image_one_ray_directions_in",
+    "image_one_ray_origins_in",
+    "image_two_ray_directions_in",
+    "image_two_ray_origins_in"
+   ]
+  }
+ ],
+ "sfm.FourPointUprightGeneralizedRelativePose": [
+  {
+   "args": [
+    "gravity_axis",
+    "origins1",
+    "directions1",
+    "origins2",
+    "directions2"
+   ]
+  }
+ ],
+ "sfm.FourPointsPoseFocalLengthRadialDistortion": [
+  {
+   "args": [
+    "feature_vectors",
+    "world_points",
+    "settings"
+   ]
+  }
+ ],
+ "sfm.FullOpenCVCameraModel.AspectRatio": [
+  {
+   "args": []
+  }
+ ],
+ "sfm.FullOpenCVCameraModel.CameraIntrinsicsPriorFromIntrinsics": [
+  {
+   "args": []
+  }
+ ],
+ "sfm.FullOpenCVCameraModel.GetCalibrationMatrix": [
+  {
+   "args": [
+    "kmatrix"
+   ]
+  }
+ ],
+ "sfm.FullOpenCVCameraModel.GetSubsetFromOptimizeIntrinsicsType": [
+  {
+   "args": [
+    "intrinsics_to_optimize"
+   ]
+  }
+ ],
+ "sfm.FullOpenCVCameraModel.NumParameters": [
+  {
+   "args": []
+  }
+ ],
+ "sfm.FullOpenCVCameraModel.PrintIntrinsics": [
+  {
+   "args": []
+  }
+ ],
+ "sfm.FullOpenCVCameraModel.RadialDistortion1": [
+  {
+   "args": []
+  }
+ ],
+ "sfm.FullOpenCVCameraModel.RadialDistortion2": [
+  {
+   "args": []
+  }
+ ],
+ "sfm.FullOpenCVCameraModel.RadialDistortion3": [
+  {
+   "args": []
+  }
+ ],
+ "sfm.FullOpenCVCameraModel.RadialDistortion4": [
+  {
+   "args": []
+  }
+ ],
+ "sfm.FullOpenCVCameraModel.RadialDistortion5": [
+  {
+   "args": []
+  }
+ ],
+ "sfm.FullOpenCVCameraModel.RadialDistortion6": [
+  {
+   "args": []
+  }
+ ],
+ "sfm.FullOpenCVCameraModel.SetAspectRatio": [
+  {
+   "args": [
+    "aspect_ratio"
+   ]
+  }
+ ],
+ "sfm.FullOpenCVCameraModel.SetFromCameraIntrinsicsPriors": [
+  {
+   "args": [
+    "prior"
+   ]
+  }
+ ],
+ "sfm.FullOpenCVCameraModel.SetRadialDistortion": [
+  {
+   "args": [
+    "radial_distortion_1",
+    "radial_distortion_2",
+    "radial_distortion_3",
+    "radial_distortion_4",
+    "radial_distortion_5",
+    "radial_distortion_6"
+   ]
+  }
+ ],
+ "sfm.FullOpenCVCameraModel.SetTangentialDistortion": [
+  {
+   "args": [
+    "tangential_distortion_1",
+    "tangential_distortion_2"
+   ]
+  }
+ ],
+ "sfm.FullOpenCVCameraModel.TangentialDistortion1": [
+  {
+   "args": []
+  }
+ ],
+ "sfm.FullOpenCVCameraModel.TangentialDistortion2": [
+  {
+   "args": []
+  }
+ ],
+ "sfm.FullOpenCVCameraModel.Type": [
+  {
+   "args": []
+  }
+ ],
+ "sfm.FullOpenCVCameraModel.__init__": [
+  {
+   "args": []
+  }
+ ],
+ "sfm.FundamentalMatrixFromProjectionMatrices": [
+  {
+   "args": [
+    "pmatrix1",
+    "pmatrix2"
+   ]
+  }
+ ],
+ "sfm.GPSConverter.ECEFToLLA": [
+  {
+   "args": [
+    "ecef"
+   ],
+   "static": true
+  }
+ ],
+ "sfm.GPSConverter.LLAToECEF": [
+  {
+   "args": [
+    "lla"
+   ],
+   "static": true
+  }
+ ],
+ "sfm.GPSConverter.__init__": [
+  {
+   "args": []
+  }
+ ],
+ "sfm.GdlsSimilarityTransform": [
+  {
+   "args": [
+    "ray_origin",
+    "ray_direction",
+    "world_point"
+   ]
+  }
+ ],
+ "sfm.GeneralizedRayCorrespondence.__init__": [
+  {
+   "args": []
+  }
+ ],
+ "sfm.GetBestPoseFromEssentialMatrix": [
+  {
+   "args": [
+    "essential_matrix",
+    "normalized_correspondences"
+   ]
+  }
+ ],
+ "sfm.GetEstimatedTracksFromReconstruction": [
+  {
+   "args": [
+    "reconstruction"
+   ]
+  }
+ ],
+ "sfm.GetEstimatedViewsFromReconstruction": [
+  {
+   "args": [
+    "reconstruction"
+   ]
+  }
+ ],
+ "sfm.GetSim3LieFromView": [
+  {
+   "args": [
+    "view"
+   ]
+  }
+ ],
+ "sfm.GlobalReconstructionEstimator.Estimate": [
+  {
+   "args": [
+    "view_graph",
+    "reconstruction"
+   ]
+  }
+ ],
+ "sfm.GlobalReconstructionEstimator.__init__": [
+  {
+   "args": [
+    "options"
+   ]
+  }
+ ],
+ "sfm.GlobalRigReconstructor.Estimate": [
+  {
+   "args": [
+    "view_graph",
+    "reconstruction"
+   ]
+  }
+ ],
+ "sfm.GlobalRigReconstructor.__init__": [
+  {
+   "args": [
+    "options"
+   ]
+  }
+ ],
+ "sfm.GlobalRigReconstructorOptions.__init__": [
+  {
+   "args": []
+  }
+ ],
+ "sfm.GlomapPositionEstimator.EstimatePositions": [
+  {
+   "args": [
+    "view_pairs",
+    "orientations"
+   ]
+  }
+ ],
+ "sfm.GlomapPositionEstimator.__init__": [
+  {
+   "args": [
+    "options",
+    "reconstruction"
+   ]
+  }
+ ],
+ "sfm.GlomapPositionEstimatorOptions.__init__": [
+  {
+   "args": []
+  }
+ ],
+ "sfm.HybridReconstructionEstimator.Estimate": [
+  {
+   "args": [
+    "view_graph",
+    "reconstruction"
+   ]
+  }
+ ],
+ "sfm.HybridReconstructionEstimator.__init__": [
+  {
+   "args": [
+    "options"
+   ]
+  }
+ ],
+ "sfm.HybridRotationEstimator.EstimateRotations": [
+  {
+   "args": [
+    "view_pairs",
+    "global_orientations"
+   ]
+  }
+ ],
+ "sfm.HybridRotationEstimator.__init__": [
+  {
+   "args": []
+  }
+ ],
+ "sfm.IncrementalReconstructionEstimator.Estimate": [
+  {
+   "args": [
+    "view_graph",
+    "reconstruction"
+   ]
+  }
+ ],
+ "sfm.IncrementalReconstructionEstimator.__init__": [
+  {
+   "args": [
+    "options"
+   ]
+  }
+ ],
+ "sfm.IncrementalRigReconstructor.Estimate": [
+  {
+   "args": [
+    "view_graph",
+    "reconstruction"
+   ]
+  }
+ ],
+ "sfm.IncrementalRigReconstructor.__init__": [
+  {
+   "args": [
+    "options"
+   ]
+  }
+ ],
+ "sfm.IncrementalRigReconstructorOptions.__init__": [
+  {
+   "args": []
+  }
+ ],
+ "sfm.InitFreeDiagnostics.__init__": [
+  {
+   "args": []
+  }
+ ],
+ "sfm.InitFreeOptions.__init__": [
+  {
+   "args": []
+  }
+ ],
+ "sfm.InitFreeReconstructionEstimator.Diagnostics": [
+  {
+   "args": []
+  }
+ ],
+ "sfm.InitFreeReconstructionEstimator.Estimate": [
+  {
+   "args": [
+    "view_graph",
+    "reconstruction"
+   ]
+  }
+ ],
+ "sfm.InitFreeReconstructionEstimator.__init__": [
+  {
+   "args": [
+    "options"
+   ]
+  }
+ ],
+ "sfm.InitFreeRestartDiagnostics.__init__": [
+  {
+   "args": []
+  }
+ ],
+ "sfm.IntrinsicsToCalibrationMatrix": [
+  {
+   "args": [
+    "focal_length",
+    "skew",
+    "aspect_ratio",
+    "principal_point_x",
+    "principal_point_y"
+   ]
+  }
+ ],
+ "sfm.IsTriangulatedPointInFrontOfCameras": [
+  {
+   "args": [
+    "correspondence",
+    "rotation",
+    "position"
+   ]
+  }
+ ],
+ "sfm.LagrangeDualRotationEstimator.EstimateRotations": [
+  {
+   "args": [
+    "view_pairs",
+    "global_orientations"
+   ]
+  }
+ ],
+ "sfm.LagrangeDualRotationEstimator.__init__": [
+  {
+   "args": []
+  }
+ ],
+ "sfm.LeastUnsquaredDeviationPositionEstimator.EstimatePositions": [
+  {
+   "args": [
+    "view_pairs",
+    "orientation"
+   ]
+  }
+ ],
+ "sfm.LeastUnsquaredDeviationPositionEstimator.__init__": [
+  {
+   "args": [
+    "options"
+   ]
+  }
+ ],
+ "sfm.LeastUnsquaredDeviationPositionEstimatorOptions.__init__": [
+  {
+   "args": []
+  }
+ ],
+ "sfm.LiGTPositionEstimator.EstimatePositions": [
+  {
+   "args": [
+    "view_pairs",
+    "orientation"
+   ]
+  }
+ ],
+ "sfm.LiGTPositionEstimator.__init__": [
+  {
+   "args": [
+    "options",
+    "reconstruction"
+   ]
+  }
+ ],
+ "sfm.LiGTPositionEstimatorOptions.__init__": [
+  {
+   "args": []
+  }
+ ],
+ "sfm.LinearPositionEstimator.EstimatePositions": [
+  {
+   "args": [
+    "view_pairs",
+    "orientation"
+   ]
+  }
+ ],
+ "sfm.LinearPositionEstimator.__init__": [
+  {
+   "args": [
+    "options",
+    "reconstruction"
+   ]
+  }
+ ],
+ "sfm.LinearPositionEstimatorOptions.__init__": [
+  {
+   "args": []
+  }
+ ],
+ "sfm.LinearRotationEstimator.AddRelativeRotationConstraint": [
+  {
+   "args": [
+    "view_id_pair",
+    "relative_rotation"
+   ]
+  }
+ ],
+ "sfm.LinearRotationEstimator.EstimateRotations": [
+  {
+   "args": [
+    "view_pairs",
+    "global_orientations"
+   ]
+  }
+ ],
+ "sfm.LinearRotationEstimator.__init__": [
+  {
+   "args": []
+  }
+ ],
+ "sfm.LocalizeViewToReconstruction": [
+  {
+   "args": [
+    "view_to_localize",
+    "options",
+    "reconstruction",
+    "summary"
+   ]
+  }
+ ],
+ "sfm.LocalizeViewToReconstructionOptions.__init__": [
+  {
+   "args": []
+  }
+ ],
+ "sfm.MLPnP": [
+  {
+   "args": [
+    "norm_feature_points",
+    "feature_covariances",
+    "world_points"
+   ]
+  }
+ ],
+ "sfm.MetricUpgradeOptions.__init__": [
+  {
+   "args": []
+  }
+ ],
+ "sfm.MetricUpgradeResult.__init__": [
+  {
+   "args": []
+  }
+ ],
+ "sfm.MonoDepthRelativePoseResult.__init__": [
+  {
+   "args": []
+  }
+ ],
+ "sfm.NonlinearPositionEstimator.EstimatePositions": [
+  {
+   "args": [
+    "view_pairs",
+    "orientation"
+   ]
+  }
+ ],
+ "sfm.NonlinearPositionEstimator.EstimateRemainingPositionsInRecon": [
+  {
+   "args": [
+    "fixed_views",
+    "views_in_subrecon",
+    "view_pairs_sub_recon"
+   ]
+  }
+ ],
+ "sfm.NonlinearPositionEstimator.__init__": [
+  {
+   "args": [
+    "options",
+    "reconstruction"
+   ]
+  }
+ ],
+ "sfm.NonlinearPositionEstimatorOptions.__init__": [
+  {
+   "args": []
+  }
+ ],
+ "sfm.NonlinearRotationEstimator.EstimateRotations": [
+  {
+   "args": [
+    "view_pairs",
+    "global_orientations"
+   ]
+  }
+ ],
+ "sfm.NonlinearRotationEstimator.__init__": [
+  {
+   "args": []
+  },
+  {
+   "args": [
+    "robust_loss_width"
+   ]
+  }
+ ],
+ "sfm.NormalizedEightPointFundamentalMatrix": [
+  {
+   "args": [
+    "image_1_points",
+    "image_2_points"
+   ]
+  }
+ ],
+ "sfm.NumEstimatedTracks": [
+  {
+   "args": [
+    "reconstruction"
+   ]
+  }
+ ],
+ "sfm.NumEstimatedViews": [
+  {
+   "args": [
+    "reconstruction"
+   ]
+  }
+ ],
+ "sfm.OptimizeAbsolutePoseOnNormFeatures": [
+  {
+   "args": [
+    "correspondences_2d_3d",
+    "rotation_init",
+    "position_init",
+    "ba_options"
+   ]
+  }
+ ],
+ "sfm.OptimizeAlignmentSim3": [
+  {
+   "args": [
+    "source_points",
+    "target_points",
+    "options"
+   ]
+  }
+ ],
+ "sfm.OptimizeRelativePositionWithKnownRotation": [
+  {
+   "args": [
+    "correspondences",
+    "rotation1",
+    "rotation2"
+   ]
+  }
+ ],
+ "sfm.OrthographicCameraModel.AspectRatio": [
+  {
+   "args": []
+  }
+ ],
+ "sfm.OrthographicCameraModel.CameraIntrinsicsPriorFromIntrinsics": [
+  {
+   "args": []
+  }
+ ],
+ "sfm.OrthographicCameraModel.GetCalibrationMatrix": [
+  {
+   "args": [
+    "kmatrix"
+   ]
+  }
+ ],
+ "sfm.OrthographicCameraModel.GetSubsetFromOptimizeIntrinsicsType": [
+  {
+   "args": [
+    "intrinsics_to_optimize"
+   ]
+  }
+ ],
+ "sfm.OrthographicCameraModel.NumParameters": [
+  {
+   "args": []
+  }
+ ],
+ "sfm.OrthographicCameraModel.PrintIntrinsics": [
+  {
+   "args": []
+  }
+ ],
+ "sfm.OrthographicCameraModel.RadialDistortion1": [
+  {
+   "args": []
+  }
+ ],
+ "sfm.OrthographicCameraModel.RadialDistortion2": [
+  {
+   "args": []
+  }
+ ],
+ "sfm.OrthographicCameraModel.SetAspectRatio": [
+  {
+   "args": [
+    "aspect_ratio"
+   ]
+  }
+ ],
+ "sfm.OrthographicCameraModel.SetFromCameraIntrinsicsPriors": [
+  {
+   "args": [
+    "prior"
+   ]
+  }
+ ],
+ "sfm.OrthographicCameraModel.SetRadialDistortion": [
+  {
+   "args": [
+    "radial_distortion_1",
+    "radial_distortion_2"
+   ]
+  }
+ ],
+ "sfm.OrthographicCameraModel.SetSkew": [
+  {
+   "args": [
+    "skew"
+   ]
+  }
+ ],
+ "sfm.OrthographicCameraModel.Skew": [
+  {
+   "args": []
+  }
+ ],
+ "sfm.OrthographicCameraModel.Type": [
+  {
+   "args": []
+  }
+ ],
+ "sfm.OrthographicCameraModel.__init__": [
+  {
+   "args": []
+  }
+ ],
+ "sfm.OseProblem.NumCameras": [
+  {
+   "args": []
+  }
+ ],
+ "sfm.OseProblem.NumObservations": [
+  {
+   "args": []
+  }
+ ],
+ "sfm.OseProblem.NumPoints": [
+  {
+   "args": []
+  }
+ ],
+ "sfm.OseProblem.__init__": [
+  {
+   "args": []
+  }
+ ],
+ "sfm.OseRotationTerm.__init__": [
+  {
+   "args": []
+  }
+ ],
+ "sfm.OseSolution.__init__": [
+  {
+   "args": []
+  }
+ ],
+ "sfm.PinholeCameraModel.AspectRatio": [
+  {
+   "args": []
+  }
+ ],
+ "sfm.PinholeCameraModel.CameraIntrinsicsPriorFromIntrinsics": [
+  {
+   "args": []
+  }
+ ],
+ "sfm.PinholeCameraModel.GetCalibrationMatrix": [
+  {
+   "args": [
+    "kmatrix"
+   ]
+  }
+ ],
+ "sfm.PinholeCameraModel.GetSubsetFromOptimizeIntrinsicsType": [
+  {
+   "args": [
+    "intrinsics_to_optimize"
+   ]
+  }
+ ],
+ "sfm.PinholeCameraModel.NumParameters": [
+  {
+   "args": []
+  }
+ ],
+ "sfm.PinholeCameraModel.PrintIntrinsics": [
+  {
+   "args": []
+  }
+ ],
+ "sfm.PinholeCameraModel.RadialDistortion1": [
+  {
+   "args": []
+  }
+ ],
+ "sfm.PinholeCameraModel.RadialDistortion2": [
+  {
+   "args": []
+  }
+ ],
+ "sfm.PinholeCameraModel.SetAspectRatio": [
+  {
+   "args": [
+    "aspect_ratio"
+   ]
+  }
+ ],
+ "sfm.PinholeCameraModel.SetFromCameraIntrinsicsPriors": [
+  {
+   "args": [
+    "prior"
+   ]
+  }
+ ],
+ "sfm.PinholeCameraModel.SetRadialDistortion": [
+  {
+   "args": [
+    "radial_distortion_1",
+    "radial_distortion_2"
+   ]
+  }
+ ],
+ "sfm.PinholeCameraModel.SetSkew": [
+  {
+   "args": [
+    "skew"
+   ]
+  }
+ ],
+ "sfm.PinholeCameraModel.Skew": [
+  {
+   "args": []
+  }
+ ],
+ "sfm.PinholeCameraModel.Type": [
+  {
+   "args": []
+  }
+ ],
+ "sfm.PinholeCameraModel.__init__": [
+  {
+   "args": []
+  }
+ ],
+ "sfm.PinholeRadialTangentialCameraModel.AspectRatio": [
+  {
+   "args": []
+  }
+ ],
+ "sfm.PinholeRadialTangentialCameraModel.CameraIntrinsicsPriorFromIntrinsics": [
+  {
+   "args": []
+  }
+ ],
+ "sfm.PinholeRadialTangentialCameraModel.GetCalibrationMatrix": [
+  {
+   "args": [
+    "kmatrix"
+   ]
+  }
+ ],
+ "sfm.PinholeRadialTangentialCameraModel.GetSubsetFromOptimizeIntrinsicsType": [
+  {
+   "args": [
+    "intrinsics_to_optimize"
+   ]
+  }
+ ],
+ "sfm.PinholeRadialTangentialCameraModel.NumParameters": [
+  {
+   "args": []
+  }
+ ],
+ "sfm.PinholeRadialTangentialCameraModel.PrintIntrinsics": [
+  {
+   "args": []
+  }
+ ],
+ "sfm.PinholeRadialTangentialCameraModel.RadialDistortion1": [
+  {
+   "args": []
+  }
+ ],
+ "sfm.PinholeRadialTangentialCameraModel.RadialDistortion2": [
+  {
+   "args": []
+  }
+ ],
+ "sfm.PinholeRadialTangentialCameraModel.RadialDistortion3": [
+  {
+   "args": []
+  }
+ ],
+ "sfm.PinholeRadialTangentialCameraModel.SetAspectRatio": [
+  {
+   "args": [
+    "aspect_ratio"
+   ]
+  }
+ ],
+ "sfm.PinholeRadialTangentialCameraModel.SetFromCameraIntrinsicsPriors": [
+  {
+   "args": [
+    "prior"
+   ]
+  }
+ ],
+ "sfm.PinholeRadialTangentialCameraModel.SetRadialDistortion": [
+  {
+   "args": [
+    "radial_distortion_1",
+    "radial_distortion_2",
+    "radial_distortion_3"
+   ]
+  }
+ ],
+ "sfm.PinholeRadialTangentialCameraModel.SetSkew": [
+  {
+   "args": [
+    "skew"
+   ]
+  }
+ ],
+ "sfm.PinholeRadialTangentialCameraModel.SetTangentialDistortion": [
+  {
+   "args": [
+    "tangential_distortion_1",
+    "tangential_distortion_2"
+   ]
+  }
+ ],
+ "sfm.PinholeRadialTangentialCameraModel.Skew": [
+  {
+   "args": []
+  }
+ ],
+ "sfm.PinholeRadialTangentialCameraModel.TangentialDistortion1": [
+  {
+   "args": []
+  }
+ ],
+ "sfm.PinholeRadialTangentialCameraModel.TangentialDistortion2": [
+  {
+   "args": []
+  }
+ ],
+ "sfm.PinholeRadialTangentialCameraModel.Type": [
+  {
+   "args": []
+  }
+ ],
+ "sfm.PinholeRadialTangentialCameraModel.__init__": [
+  {
+   "args": []
+  }
+ ],
+ "sfm.PlanarUncalibratedOrthographicPose": [
+  {
+   "args": [
+    "correspondences",
+    "principal_point"
+   ]
+  }
+ ],
+ "sfm.Plane.__init__": [
+  {
+   "args": []
+  }
+ ],
+ "sfm.PoseFromThreePoints": [
+  {
+   "args": [
+    "feature_points_in",
+    "points_3d_in"
+   ]
+  }
+ ],
+ "sfm.PositionFromTwoRays": [
+  {
+   "args": [
+    "rotated_feature1",
+    "point1",
+    "rotated_feature2",
+    "point2"
+   ]
+  }
+ ],
+ "sfm.PriorScalar.__init__": [
+  {
+   "args": []
+  }
+ ],
+ "sfm.PriorVector2d.__init__": [
+  {
+   "args": []
+  }
+ ],
+ "sfm.PriorVector3d.__init__": [
+  {
+   "args": []
+  }
+ ],
+ "sfm.PriorVector4d.__init__": [
+  {
+   "args": []
+  }
+ ],
+ "sfm.PriorVector6d.__init__": [
+  {
+   "args": []
+  }
+ ],
+ "sfm.ProjectionMatricesFromFundamentalMatrix": [
+  {
+   "args": [
+    "fmatrix"
+   ]
+  }
+ ],
+ "sfm.ProjectiveReconstruction.__init__": [
+  {
+   "args": []
+  }
+ ],
+ "sfm.ProjectiveRefinementOptions.__init__": [
+  {
+   "args": []
+  }
+ ],
+ "sfm.ProjectiveRefinementResult.__init__": [
+  {
+   "args": []
+  }
+ ],
+ "sfm.ProjectiveRmsError": [
+  {
+   "args": [
+    "problem",
+    "cameras",
+    "points"
+   ]
+  }
+ ],
+ "sfm.PropagateAllEstimatedCapturePoses": [
+  {
+   "args": [
+    "reconstruction"
+   ]
+  }
+ ],
+ "sfm.PropagateCameraPosesForCapture": [
+  {
+   "args": [
+    "capture_id",
+    "reconstruction",
+    "update_view_estimated=true"
+   ]
+  }
+ ],
+ "sfm.PruneTracksToViewGraph": [
+  {
+   "args": [
+    "view_graph",
+    "reconstruction"
+   ]
+  }
+ ],
+ "sfm.RadTanThinPrismFisheyeCameraModel.AspectRatio": [
+  {
+   "args": []
+  }
+ ],
+ "sfm.RadTanThinPrismFisheyeCameraModel.CameraIntrinsicsPriorFromIntrinsics": [
+  {
+   "args": []
+  }
+ ],
+ "sfm.RadTanThinPrismFisheyeCameraModel.GetCalibrationMatrix": [
+  {
+   "args": [
+    "kmatrix"
+   ]
+  }
+ ],
+ "sfm.RadTanThinPrismFisheyeCameraModel.GetSubsetFromOptimizeIntrinsicsType": [
+  {
+   "args": [
+    "intrinsics_to_optimize"
+   ]
+  }
+ ],
+ "sfm.RadTanThinPrismFisheyeCameraModel.NumParameters": [
+  {
+   "args": []
+  }
+ ],
+ "sfm.RadTanThinPrismFisheyeCameraModel.PrintIntrinsics": [
+  {
+   "args": []
+  }
+ ],
+ "sfm.RadTanThinPrismFisheyeCameraModel.RadialDistortion1": [
+  {
+   "args": []
+  }
+ ],
+ "sfm.RadTanThinPrismFisheyeCameraModel.RadialDistortion2": [
+  {
+   "args": []
+  }
+ ],
+ "sfm.RadTanThinPrismFisheyeCameraModel.RadialDistortion3": [
+  {
+   "args": []
+  }
+ ],
+ "sfm.RadTanThinPrismFisheyeCameraModel.RadialDistortion4": [
+  {
+   "args": []
+  }
+ ],
+ "sfm.RadTanThinPrismFisheyeCameraModel.RadialDistortion5": [
+  {
+   "args": []
+  }
+ ],
+ "sfm.RadTanThinPrismFisheyeCameraModel.RadialDistortion6": [
+  {
+   "args": []
+  }
+ ],
+ "sfm.RadTanThinPrismFisheyeCameraModel.SetAspectRatio": [
+  {
+   "args": [
+    "aspect_ratio"
+   ]
+  }
+ ],
+ "sfm.RadTanThinPrismFisheyeCameraModel.SetFromCameraIntrinsicsPriors": [
+  {
+   "args": [
+    "prior"
+   ]
+  }
+ ],
+ "sfm.RadTanThinPrismFisheyeCameraModel.SetRadialDistortion": [
+  {
+   "args": [
+    "radial_distortion_1",
+    "radial_distortion_2",
+    "radial_distortion_3",
+    "radial_distortion_4",
+    "radial_distortion_5",
+    "radial_distortion_6"
+   ]
+  }
+ ],
+ "sfm.RadTanThinPrismFisheyeCameraModel.SetTangentialDistortion": [
+  {
+   "args": [
+    "tangential_distortion_1",
+    "tangential_distortion_2"
+   ]
+  }
+ ],
+ "sfm.RadTanThinPrismFisheyeCameraModel.SetThinPrismDistortion": [
+  {
+   "args": [
+    "thin_prism_distortion_1",
+    "thin_prism_distortion_2",
+    "thin_prism_distortion_3",
+    "thin_prism_distortion_4"
+   ]
+  }
+ ],
+ "sfm.RadTanThinPrismFisheyeCameraModel.TangentialDistortion1": [
+  {
+   "args": []
+  }
+ ],
+ "sfm.RadTanThinPrismFisheyeCameraModel.TangentialDistortion2": [
+  {
+   "args": []
+  }
+ ],
+ "sfm.RadTanThinPrismFisheyeCameraModel.ThinPrismDistortion1": [
+  {
+   "args": []
+  }
+ ],
+ "sfm.RadTanThinPrismFisheyeCameraModel.ThinPrismDistortion2": [
+  {
+   "args": []
+  }
+ ],
+ "sfm.RadTanThinPrismFisheyeCameraModel.ThinPrismDistortion3": [
+  {
+   "args": []
+  }
+ ],
+ "sfm.RadTanThinPrismFisheyeCameraModel.ThinPrismDistortion4": [
+  {
+   "args": []
+  }
+ ],
+ "sfm.RadTanThinPrismFisheyeCameraModel.Type": [
+  {
+   "args": []
+  }
+ ],
+ "sfm.RadTanThinPrismFisheyeCameraModel.__init__": [
+  {
+   "args": []
+  }
+ ],
+ "sfm.RadialDistUncalibratedAbsolutePose.__init__": [
+  {
+   "args": []
+  }
+ ],
+ "sfm.RadialDistUncalibratedAbsolutePoseMetaData.__init__": [
+  {
+   "args": []
+  }
+ ],
+ "sfm.RadialDistortionFeatureCorrespondence.__init__": [
+  {
+   "args": []
+  }
+ ],
+ "sfm.RadialFisheyeCameraModel.AspectRatio": [
+  {
+   "args": []
+  }
+ ],
+ "sfm.RadialFisheyeCameraModel.CameraIntrinsicsPriorFromIntrinsics": [
+  {
+   "args": []
+  }
+ ],
+ "sfm.RadialFisheyeCameraModel.GetCalibrationMatrix": [
+  {
+   "args": [
+    "kmatrix"
+   ]
+  }
+ ],
+ "sfm.RadialFisheyeCameraModel.GetSubsetFromOptimizeIntrinsicsType": [
+  {
+   "args": [
+    "intrinsics_to_optimize"
+   ]
+  }
+ ],
+ "sfm.RadialFisheyeCameraModel.NumParameters": [
+  {
+   "args": []
+  }
+ ],
+ "sfm.RadialFisheyeCameraModel.PrintIntrinsics": [
+  {
+   "args": []
+  }
+ ],
+ "sfm.RadialFisheyeCameraModel.RadialDistortion1": [
+  {
+   "args": []
+  }
+ ],
+ "sfm.RadialFisheyeCameraModel.RadialDistortion2": [
+  {
+   "args": []
+  }
+ ],
+ "sfm.RadialFisheyeCameraModel.SetAspectRatio": [
+  {
+   "args": [
+    "aspect_ratio"
+   ]
+  }
+ ],
+ "sfm.RadialFisheyeCameraModel.SetFromCameraIntrinsicsPriors": [
+  {
+   "args": [
+    "prior"
+   ]
+  }
+ ],
+ "sfm.RadialFisheyeCameraModel.SetRadialDistortion": [
+  {
+   "args": [
+    "radial_distortion_1",
+    "radial_distortion_2"
+   ]
+  }
+ ],
+ "sfm.RadialFisheyeCameraModel.Type": [
+  {
+   "args": []
+  }
+ ],
+ "sfm.RadialFisheyeCameraModel.__init__": [
+  {
+   "args": []
+  }
+ ],
+ "sfm.Reconstruction.AddCameraRig": [
+  {
+   "args": [
+    "camera_rig"
+   ]
+  }
+ ],
+ "sfm.Reconstruction.AddCapture": [
+  {
+   "args": [
+    "rig_id",
+    "timestamp"
+   ]
+  }
+ ],
+ "sfm.Reconstruction.AddObservation": [
+  {
+   "args": [
+    "view_id",
+    "track_id",
+    "feature"
+   ]
+  }
+ ],
+ "sfm.Reconstruction.AddRigCapture": [
+  {
+   "args": [
+    "rig_id",
+    "timestamp",
+    "rig_camera_id_to_view_name"
+   ]
+  }
+ ],
+ "sfm.Reconstruction.AddTrack": [
+  {
+   "args": []
+  },
+  {
+   "args": [
+    "track_id"
+   ]
+  },
+  {
+   "args": [
+    "track"
+   ]
+  }
+ ],
+ "sfm.Reconstruction.AddView": [
+  {
+   "args": [
+    "view_name",
+    "timestamp"
+   ],
+   "policy": "reference_internal"
+  },
+  {
+   "args": [
+    "view_name",
+    "group_id",
+    "timestamp"
+   ],
+   "policy": "reference_internal"
+  }
+ ],
+ "sfm.Reconstruction.CameraIntrinsicsGroupIdFromViewId": [
+  {
+   "args": [
+    "view_id"
+   ]
+  }
+ ],
+ "sfm.Reconstruction.CameraIntrinsicsGroupIds": [
+  {
+   "args": []
+  }
+ ],
+ "sfm.Reconstruction.CaptureIdFromRigAndTimestamp": [
+  {
+   "args": [
+    "rig_id",
+    "timestamp"
+   ]
+  }
+ ],
+ "sfm.Reconstruction.CaptureIds": [
+  {
+   "args": []
+  }
+ ],
+ "sfm.Reconstruction.CaptureIdsForRig": [
+  {
+   "args": [
+    "rig_id"
+   ]
+  }
+ ],
+ "sfm.Reconstruction.GetCameraRig": [
+  {
+   "args": [
+    "rig_id"
+   ],
+   "policy": "reference_internal"
+  }
+ ],
+ "sfm.Reconstruction.GetRigCapture": [
+  {
+   "args": [
+    "capture_id"
+   ],
+   "policy": "reference_internal"
+  }
+ ],
+ "sfm.Reconstruction.GetViewRigMembership": [
+  {
+   "args": [
+    "view_id"
+   ],
+   "policy": "reference_internal"
+  }
+ ],
+ "sfm.Reconstruction.GetViewsInCameraIntrinsicGroup": [
+  {
+   "args": [
+    "group_id"
+   ]
+  }
+ ],
+ "sfm.Reconstruction.InitializeInverseDepth": [
+  {
+   "args": []
+  }
+ ],
+ "sfm.Reconstruction.InitializeTrackInverseDepth": [
+  {
+   "args": [
+    "track_id"
+   ]
+  }
+ ],
+ "sfm.Reconstruction.MutableCameraRig": [
+  {
+   "args": [
+    "rig_id"
+   ],
+   "policy": "reference_internal"
+  }
+ ],
+ "sfm.Reconstruction.MutableRigCapture": [
+  {
+   "args": [
+    "capture_id"
+   ],
+   "policy": "reference_internal"
+  }
+ ],
+ "sfm.Reconstruction.MutableTrack": [
+  {
+   "args": [
+    "track_id"
+   ],
+   "policy": "reference_internal"
+  }
+ ],
+ "sfm.Reconstruction.MutableView": [
+  {
+   "args": [
+    "view_id"
+   ],
+   "policy": "reference_internal"
+  }
+ ],
+ "sfm.Reconstruction.Normalize": [
+  {
+   "args": []
+  }
+ ],
+ "sfm.Reconstruction.NumCameraIntrinsicGroups": [
+  {
+   "args": []
+  }
+ ],
+ "sfm.Reconstruction.NumCameraRigs": [
+  {
+   "args": []
+  }
+ ],
+ "sfm.Reconstruction.NumCaptures": [
+  {
+   "args": []
+  }
+ ],
+ "sfm.Reconstruction.NumTracks": [
+  {
+   "args": []
+  }
+ ],
+ "sfm.Reconstruction.NumViews": [
+  {
+   "args": []
+  }
+ ],
+ "sfm.Reconstruction.RemoveTrack": [
+  {
+   "args": [
+    "track_id"
+   ]
+  }
+ ],
+ "sfm.Reconstruction.RemoveView": [
+  {
+   "args": [
+    "view_id"
+   ]
+  }
+ ],
+ "sfm.Reconstruction.RigIds": [
+  {
+   "args": []
+  }
+ ],
+ "sfm.Reconstruction.SetViewRigMembership": [
+  {
+   "args": [
+    "view_id",
+    "rig_id",
+    "rig_camera_id",
+    "capture_id"
+   ]
+  }
+ ],
+ "sfm.Reconstruction.Track": [
+  {
+   "args": [
+    "track_id"
+   ],
+   "policy": "reference_internal"
+  }
+ ],
+ "sfm.Reconstruction.TrackIds": [
+  {
+   "args": []
+  }
+ ],
+ "sfm.Reconstruction.View": [
+  {
+   "args": [
+    "view_id"
+   ],
+   "policy": "reference_internal"
+  }
+ ],
+ "sfm.Reconstruction.ViewHasRigMembership": [
+  {
+   "args": [
+    "view_id"
+   ]
+  }
+ ],
+ "sfm.Reconstruction.ViewIdFromName": [
+  {
+   "args": [
+    "view_name"
+   ]
+  }
+ ],
+ "sfm.Reconstruction.ViewIds": [
+  {
+   "args": []
+  }
+ ],
+ "sfm.Reconstruction.__init__": [
+  {
+   "args": []
+  }
+ ],
+ "sfm.ReconstructionEstimator.Create": [
+  {
+   "args": [
+    "options"
+   ],
+   "static": true
+  }
+ ],
+ "sfm.ReconstructionEstimatorOptions.__init__": [
+  {
+   "args": []
+  }
+ ],
+ "sfm.RefineDoseReconstruction": [
+  {
+   "args": [
+    "problem",
+    "cameras",
+    "points",
+    "options",
+    "num_threads=1"
+   ]
+  }
+ ],
+ "sfm.RefineProjectiveReconstruction": [
+  {
+   "args": [
+    "problem",
+    "cameras",
+    "points",
+    "options",
+    "num_threads=1"
+   ]
+  }
+ ],
+ "sfm.RefineRotationsWithRotationOnlyError": [
+  {
+   "args": [
+    "options",
+    "reconstruction",
+    "view_pairs",
+    "orientations"
+   ]
+  }
+ ],
+ "sfm.RelativePose.__init__": [
+  {
+   "args": []
+  }
+ ],
+ "sfm.RelativePoseConstraint.__init__": [
+  {
+   "args": []
+  }
+ ],
+ "sfm.RelativePoseFromTwoPointsWithKnownRotation": [
+  {
+   "args": [
+    "rotated_features1_in",
+    "rotated_features2_in"
+   ]
+  }
+ ],
+ "sfm.RelativeRigInfo.ToTwoViewInfo": [
+  {
+   "args": []
+  }
+ ],
+ "sfm.RelativeRigInfo.__init__": [
+  {
+   "args": []
+  }
+ ],
+ "sfm.RelativeRotationsFromViewGraph": [
+  {
+   "args": [
+    "view_graph"
+   ]
+  }
+ ],
+ "sfm.RelativeSim3BetweenViews": [
+  {
+   "args": [
+    "view_i",
+    "view_j"
+   ]
+  }
+ ],
+ "sfm.RemoveDisconnectedViewPairs": [
+  {
+   "args": [
+    "view_graph"
+   ]
+  }
+ ],
+ "sfm.RigCapture.GetOrientationAsAngleAxis": [
+  {
+   "args": []
+  }
+ ],
+ "sfm.RigCapture.GetOrientationAsRotationMatrix": [
+  {
+   "args": []
+  }
+ ],
+ "sfm.RigCapture.GetPosition": [
+  {
+   "args": []
+  }
+ ],
+ "sfm.RigCapture.GetRigId": [
+  {
+   "args": []
+  }
+ ],
+ "sfm.RigCapture.GetTimestamp": [
+  {
+   "args": []
+  }
+ ],
+ "sfm.RigCapture.GetViewIds": [
+  {
+   "args": []
+  }
+ ],
+ "sfm.RigCapture.IsEstimated": [
+  {
+   "args": []
+  }
+ ],
+ "sfm.RigCapture.NumViews": [
+  {
+   "args": []
+  }
+ ],
+ "sfm.RigCapture.SetEstimated": [
+  {
+   "args": [
+    "is_estimated"
+   ]
+  }
+ ],
+ "sfm.RigCapture.SetOrientationFromAngleAxis": [
+  {
+   "args": [
+    "angle_axis"
+   ]
+  }
+ ],
+ "sfm.RigCapture.SetOrientationFromRotationMatrix": [
+  {
+   "args": [
+    "rotation"
+   ]
+  }
+ ],
+ "sfm.RigCapture.SetPosition": [
+  {
+   "args": [
+    "position"
+   ]
+  }
+ ],
+ "sfm.RigCapture.SetTimestamp": [
+  {
+   "args": [
+    "timestamp"
+   ]
+  }
+ ],
+ "sfm.RigCapture.ViewIdForCamera": [
+  {
+   "args": [
+    "rig_camera_id"
+   ]
+  }
+ ],
+ "sfm.RigCapture.__init__": [
+  {
+   "args": []
+  },
+  {
+   "args": [
+    "rig_id",
+    "timestamp"
+   ]
+  }
+ ],
+ "sfm.RigSensor.GetOrientationAsRotationMatrix": [
+  {
+   "args": []
+  }
+ ],
+ "sfm.RigSensor.SetOrientationFromAngleAxis": [
+  {
+   "args": [
+    "angle_axis"
+   ]
+  }
+ ],
+ "sfm.RigSensor.SetOrientationFromRotationMatrix": [
+  {
+   "args": [
+    "rotation"
+   ]
+  }
+ ],
+ "sfm.RigSensor.SetPosition": [
+  {
+   "args": [
+    "position_in_rig"
+   ]
+  }
+ ],
+ "sfm.RigSensor.__init__": [
+  {
+   "args": []
+  }
+ ],
+ "sfm.RigidTransformation.__init__": [
+  {
+   "args": []
+  }
+ ],
+ "sfm.RobustRotationEstimator.AddRelativeRotationConstraint": [
+  {
+   "args": [
+    "view_id_pair",
+    "relative_rotation"
+   ]
+  }
+ ],
+ "sfm.RobustRotationEstimator.EstimateRotations": [
+  {
+   "args": [
+    "view_pairs",
+    "global_orientations"
+   ]
+  }
+ ],
+ "sfm.RobustRotationEstimator.SetFixedGlobalRotations": [
+  {
+   "args": [
+    "fixed_views"
+   ]
+  }
+ ],
+ "sfm.RobustRotationEstimator.__init__": [
+  {
+   "args": [
+    "options"
+   ]
+  }
+ ],
+ "sfm.RobustRotationEstimatorOptions.__init__": [
+  {
+   "args": []
+  }
+ ],
+ "sfm.RotationOnlyRefinerOptions.__init__": [
+  {
+   "args": []
+  }
+ ],
+ "sfm.RunProjectiveStages": [
+  {
+   "args": [
+    "problem",
+    "options"
+   ]
+  }
+ ],
+ "sfm.SQPnP": [
+  {
+   "args": [
+    "feature_positions",
+    "world_point"
+   ]
+  }
+ ],
+ "sfm.SampleInitialCameras": [
+  {
+   "args": [
+    "num_cameras",
+    "type",
+    "seed"
+   ]
+  }
+ ],
+ "sfm.SelectGoodTracksForBundleAdjustment": [
+  {
+   "args": [
+    "reconstruction",
+    "view_ids",
+    "long_track_length_threshold",
+    "image_grid_cell_size_pixels",
+    "min_num_optimized_tracks_per_view"
+   ]
+  }
+ ],
+ "sfm.SequentialSim3Edge.__init__": [
+  {
+   "args": []
+  }
+ ],
+ "sfm.SetCameraIntrinsicsFromPriors": [
+  {
+   "args": [
+    "reconstruction"
+   ]
+  }
+ ],
+ "sfm.SetOutlierTracksToUnestimated": [
+  {
+   "args": [
+    "tracks",
+    "max_inlier_reprojection_error",
+    "min_triangulation_angle_degrees",
+    "reconstruction"
+   ]
+  }
+ ],
+ "sfm.SetReconstructionFromEstimatedPoses": [
+  {
+   "args": [
+    "orientations",
+    "positions",
+    "reconstruction"
+   ]
+  }
+ ],
+ "sfm.SetUnderconstrainedTracksToUnestimated": [
+  {
+   "args": [
+    "reconstruction"
+   ]
+  }
+ ],
+ "sfm.SetUnderconstrainedViewsToUnestimated": [
+  {
+   "args": [
+    "reconstruction"
+   ]
+  }
+ ],
+ "sfm.SevenPointFundamentalMatrix": [
+  {
+   "args": [
+    "image1_points",
+    "image2_points"
+   ]
+  }
+ ],
+ "sfm.SharedFocalLengthsFromFundamentalMatrix": [
+  {
+   "args": [
+    "fmatrix"
+   ]
+  }
+ ],
+ "sfm.Sim3AlignmentOptions.__init__": [
+  {
+   "args": []
+  }
+ ],
+ "sfm.Sim3AlignmentOptions.clear_initial_sim3_params": [
+  {
+   "args": []
+  }
+ ],
+ "sfm.Sim3AlignmentOptions.clear_point_weights": [
+  {
+   "args": []
+  }
+ ],
+ "sfm.Sim3AlignmentOptions.clear_target_normals": [
+  {
+   "args": []
+  }
+ ],
+ "sfm.Sim3AlignmentOptions.set_initial_sim3_params": [
+  {
+   "args": [
+    "params"
+   ]
+  }
+ ],
+ "sfm.Sim3AlignmentOptions.set_point_weights": [
+  {
+   "args": [
+    "weights"
+   ]
+  }
+ ],
+ "sfm.Sim3AlignmentOptions.set_target_normals": [
+  {
+   "args": [
+    "normals"
+   ]
+  }
+ ],
+ "sfm.Sim3AlignmentSummary.__init__": [
+  {
+   "args": []
+  }
+ ],
+ "sfm.Sim3FromRotationTranslationScale": [
+  {
+   "args": [
+    "rotation",
+    "translation",
+    "scale"
+   ]
+  }
+ ],
+ "sfm.Sim3ToHomogeneousMatrix": [
+  {
+   "args": [
+    "sim3_params"
+   ]
+  }
+ ],
+ "sfm.Sim3ToRotationTranslationScale": [
+  {
+   "args": [
+    "sim3_params"
+   ]
+  }
+ ],
+ "sfm.SimTransformPartialRotation": [
+  {
+   "args": [
+    "rotation_axis",
+    "image_one_ray_directions_in",
+    "image_one_ray_origins_in",
+    "image_two_ray_directions_in",
+    "image_two_ray_origins_in"
+   ]
+  }
+ ],
+ "sfm.SimilarityTransformation.__init__": [
+  {
+   "args": []
+  }
+ ],
+ "sfm.SolveOse": [
+  {
+   "args": [
+    "problem",
+    "options",
+    "initial_cameras"
+   ]
+  }
+ ],
+ "sfm.SufficientTriangulationAngle": [
+  {
+   "args": [
+    "ray_directions",
+    "min_triangulation_angle_degrees"
+   ]
+  }
+ ],
+ "sfm.SwapCameras": [
+  {
+   "args": [
+    "twoview_info"
+   ]
+  }
+ ],
+ "sfm.ThinPrismFisheyeCameraModel.AspectRatio": [
+  {
+   "args": []
+  }
+ ],
+ "sfm.ThinPrismFisheyeCameraModel.CameraIntrinsicsPriorFromIntrinsics": [
+  {
+   "args": []
+  }
+ ],
+ "sfm.ThinPrismFisheyeCameraModel.GetCalibrationMatrix": [
+  {
+   "args": [
+    "kmatrix"
+   ]
+  }
+ ],
+ "sfm.ThinPrismFisheyeCameraModel.GetSubsetFromOptimizeIntrinsicsType": [
+  {
+   "args": [
+    "intrinsics_to_optimize"
+   ]
+  }
+ ],
+ "sfm.ThinPrismFisheyeCameraModel.NumParameters": [
+  {
+   "args": []
+  }
+ ],
+ "sfm.ThinPrismFisheyeCameraModel.PrintIntrinsics": [
+  {
+   "args": []
+  }
+ ],
+ "sfm.ThinPrismFisheyeCameraModel.RadialDistortion1": [
+  {
+   "args": []
+  }
+ ],
+ "sfm.ThinPrismFisheyeCameraModel.RadialDistortion2": [
+  {
+   "args": []
+  }
+ ],
+ "sfm.ThinPrismFisheyeCameraModel.RadialDistortion3": [
+  {
+   "args": []
+  }
+ ],
+ "sfm.ThinPrismFisheyeCameraModel.RadialDistortion4": [
+  {
+   "args": []
+  }
+ ],
+ "sfm.ThinPrismFisheyeCameraModel.SetAspectRatio": [
+  {
+   "args": [
+    "aspect_ratio"
+   ]
+  }
+ ],
+ "sfm.ThinPrismFisheyeCameraModel.SetFromCameraIntrinsicsPriors": [
+  {
+   "args": [
+    "prior"
+   ]
+  }
+ ],
+ "sfm.ThinPrismFisheyeCameraModel.SetRadialDistortion": [
+  {
+   "args": [
+    "radial_distortion_1",
+    "radial_distortion_2",
+    "radial_distortion_3",
+    "radial_distortion_4"
+   ]
+  }
+ ],
+ "sfm.ThinPrismFisheyeCameraModel.SetTangentialDistortion": [
+  {
+   "args": [
+    "tangential_distortion_1",
+    "tangential_distortion_2"
+   ]
+  }
+ ],
+ "sfm.ThinPrismFisheyeCameraModel.SetThinPrismDistortion": [
+  {
+   "args": [
+    "thin_prism_distortion_1",
+    "thin_prism_distortion_2"
+   ]
+  }
+ ],
+ "sfm.ThinPrismFisheyeCameraModel.TangentialDistortion1": [
+  {
+   "args": []
+  }
+ ],
+ "sfm.ThinPrismFisheyeCameraModel.TangentialDistortion2": [
+  {
+   "args": []
+  }
+ ],
+ "sfm.ThinPrismFisheyeCameraModel.ThinPrismDistortion1": [
+  {
+   "args": []
+  }
+ ],
+ "sfm.ThinPrismFisheyeCameraModel.ThinPrismDistortion2": [
+  {
+   "args": []
+  }
+ ],
+ "sfm.ThinPrismFisheyeCameraModel.Type": [
+  {
+   "args": []
+  }
+ ],
+ "sfm.ThinPrismFisheyeCameraModel.__init__": [
+  {
+   "args": []
+  }
+ ],
+ "sfm.ThreePointRelativePosePartialRotation": [
+  {
+   "args": [
+    "rotation_axis",
+    "image_1_rays_in",
+    "image_2_rays_in"
+   ]
+  }
+ ],
+ "sfm.Track.AddView": [
+  {
+   "args": [
+    "view_id"
+   ]
+  }
+ ],
+ "sfm.Track.Color": [
+  {
+   "args": []
+  }
+ ],
+ "sfm.Track.HasPositionPrior": [
+  {
+   "args": []
+  }
+ ],
+ "sfm.Track.InverseDepth": [
+  {
+   "args": []
+  }
+ ],
+ "sfm.Track.IsEstimated": [
+  {
+   "args": []
+  }
+ ],
+ "sfm.Track.NumViews": [
+  {
+   "args": []
+  }
+ ],
+ "sfm.Track.Point": [
+  {
+   "args": []
+  }
+ ],
+ "sfm.Track.PositionPrior": [
+  {
+   "args": []
+  }
+ ],
+ "sfm.Track.PositionPriorSqrtInformation": [
+  {
+   "args": []
+  }
+ ],
+ "sfm.Track.ReferenceBearingVector": [
+  {
+   "args": []
+  }
+ ],
+ "sfm.Track.ReferenceDescriptor": [
+  {
+   "args": []
+  }
+ ],
+ "sfm.Track.ReferenceViewId": [
+  {
+   "args": []
+  }
+ ],
+ "sfm.Track.RemovePositionPrior": [
+  {
+   "args": []
+  }
+ ],
+ "sfm.Track.RemoveView": [
+  {
+   "args": [
+    "view_id"
+   ]
+  }
+ ],
+ "sfm.Track.SetColor": [
+  {
+   "args": [
+    "color"
+   ]
+  }
+ ],
+ "sfm.Track.SetInverseDepth": [
+  {
+   "args": [
+    "inverse_depth"
+   ]
+  }
+ ],
+ "sfm.Track.SetIsEstimated": [
+  {
+   "args": [
+    "is_estimated"
+   ]
+  }
+ ],
+ "sfm.Track.SetPoint": [
+  {
+   "args": [
+    "point"
+   ]
+  }
+ ],
+ "sfm.Track.SetPositionPrior": [
+  {
+   "args": [
+    "position",
+    "sqrt_information"
+   ]
+  }
+ ],
+ "sfm.Track.SetPositionPriorCovariance": [
+  {
+   "args": [
+    "position",
+    "covariance"
+   ]
+  }
+ ],
+ "sfm.Track.SetReferenceBearingVector": [
+  {
+   "args": [
+    "ref_bearing"
+   ]
+  }
+ ],
+ "sfm.Track.SetReferenceDescriptor": [
+  {
+   "args": [
+    "descriptor"
+   ]
+  }
+ ],
+ "sfm.Track.SetReferenceViewId": [
+  {
+   "args": [
+    "view_id"
+   ]
+  }
+ ],
+ "sfm.Track.ViewIds": [
+  {
+   "args": []
+  }
+ ],
+ "sfm.Track.__init__": [
+  {
+   "args": []
+  }
+ ],
+ "sfm.TrackBuilder.AddFeatureCorrespondence": [
+  {
+   "args": [
+    "view_id1",
+    "feature1",
+    "view_id2",
+    "feature2"
+   ]
+  }
+ ],
+ "sfm.TrackBuilder.BuildTracks": [
+  {
+   "args": [
+    "reconstruction"
+   ]
+  }
+ ],
+ "sfm.TrackBuilder.BuildTracksIncremental": [
+  {
+   "args": [
+    "reconstruction"
+   ]
+  }
+ ],
+ "sfm.TrackBuilder.__init__": [
+  {
+   "args": [
+    "min_track_length",
+    "max_track_length"
+   ]
+  }
+ ],
+ "sfm.TrackEstimator.EstimateAllTracks": [
+  {
+   "args": []
+  }
+ ],
+ "sfm.TrackEstimator.EstimateTracks": [
+  {
+   "args": [
+    "track_ids"
+   ]
+  }
+ ],
+ "sfm.TrackEstimator.__init__": [
+  {
+   "args": [
+    "options",
+    "reconstruction"
+   ]
+  }
+ ],
+ "sfm.TrackEstimatorOptions.__init__": [
+  {
+   "args": []
+  }
+ ],
+ "sfm.TransformReconstruction": [
+  {
+   "args": [
+    "reconstruction",
+    "rotation",
+    "translation",
+    "scale"
+   ]
+  }
+ ],
+ "sfm.TransformReconstruction4": [
+  {
+   "args": [
+    "reconstruction",
+    "transformation"
+   ]
+  }
+ ],
+ "sfm.Triangulate": [
+  {
+   "args": [
+    "pose1",
+    "pose2",
+    "point1",
+    "point2"
+   ]
+  }
+ ],
+ "sfm.TriangulateDLT": [
+  {
+   "args": [
+    "pose1",
+    "pose2",
+    "point1",
+    "point2"
+   ]
+  }
+ ],
+ "sfm.TriangulateMidpoint": [
+  {
+   "args": [
+    "origins",
+    "ray_directions"
+   ]
+  }
+ ],
+ "sfm.TriangulateNView": [
+  {
+   "args": [
+    "poses",
+    "points"
+   ]
+  }
+ ],
+ "sfm.TriangulateNViewSVD": [
+  {
+   "args": [
+    "poses",
+    "points"
+   ]
+  }
+ ],
+ "sfm.TwoPointPosePartialRotation": [
+  {
+   "args": [
+    "axis",
+    "model_point_1",
+    "model_point_2",
+    "image_ray_1",
+    "image_ray_2"
+   ]
+  }
+ ],
+ "sfm.TwoViewBundleAdjustmentOptions.__init__": [
+  {
+   "args": []
+  }
+ ],
+ "sfm.TwoViewInfo.__init__": [
+  {
+   "args": []
+  }
+ ],
+ "sfm.TwoViewRotationWeight.__init__": [
+  {
+   "args": []
+  }
+ ],
+ "sfm.UPMLPnP": [
+  {
+   "args": [
+    "norm_feature_points",
+    "feature_covariances",
+    "world_points",
+    "gravity_camera",
+    "gravity_world",
+    "gravity_covariance",
+    "run_refinement"
+   ]
+  }
+ ],
+ "sfm.UPMLPnPWithCovariance": [
+  {
+   "args": [
+    "norm_feature_points",
+    "feature_covariances",
+    "world_points",
+    "gravity_camera",
+    "gravity_world",
+    "gravity_covariance",
+    "run_refinement"
+   ]
+  }
+ ],
+ "sfm.UncalibratedAbsolutePose.__init__": [
+  {
+   "args": []
+  }
+ ],
+ "sfm.UncalibratedRelativePose.__init__": [
+  {
+   "args": []
+  }
+ ],
+ "sfm.UpdateFeaturesInView": [
+  {
+   "args": [
+    "view_id",
+    "track_ids",
+    "new_features",
+    "covariances",
+    "reconstruction"
+   ]
+  }
+ ],
+ "sfm.UpgradeToMetric": [
+  {
+   "args": [
+    "problem",
+    "cameras",
+    "points",
+    "options=theia::MetricUpgradeOptions()"
+   ]
+  }
+ ],
+ "sfm.UpgradeToMetricCalibrated": [
+  {
+   "args": [
+    "problem",
+    "cameras",
+    "points"
+   ]
+  }
+ ],
+ "sfm.VarProOptions.__init__": [
+  {
+   "args": []
+  }
+ ],
+ "sfm.View.AddFeature": [
+  {
+   "args": [
+    "track_id",
+    "feature"
+   ]
+  }
+ ],
+ "sfm.View.Camera": [
+  {
+   "args": []
+  }
+ ],
+ "sfm.View.CameraIntrinsicsPrior": [
+  {
+   "args": []
+  }
+ ],
+ "sfm.View.GetFeature": [
+  {
+   "args": [
+    "track_id"
+   ],
+   "policy": "copy"
+  }
+ ],
+ "sfm.View.GetGravityPrior": [
+  {
+   "args": []
+  }
+ ],
+ "sfm.View.GetGravityPriorSqrtInformation": [
+  {
+   "args": []
+  }
+ ],
+ "sfm.View.GetOrientationPrior": [
+  {
+   "args": []
+  }
+ ],
+ "sfm.View.GetOrientationPriorSqrtInformation": [
+  {
+   "args": []
+  }
+ ],
+ "sfm.View.GetPositionPrior": [
+  {
+   "args": []
+  }
+ ],
+ "sfm.View.GetPositionPriorSqrtInformation": [
+  {
+   "args": []
+  }
+ ],
+ "sfm.View.GetTimestamp": [
+  {
+   "args": []
+  }
+ ],
+ "sfm.View.GetTrack": [
+  {
+   "args": [
+    "feature"
+   ]
+  }
+ ],
+ "sfm.View.HasGravityPrior": [
+  {
+   "args": []
+  }
+ ],
+ "sfm.View.HasOrientationPrior": [
+  {
+   "args": []
+  }
+ ],
+ "sfm.View.HasPositionPrior": [
+  {
+   "args": []
+  }
+ ],
+ "sfm.View.IsEstimated": [
+  {
+   "args": []
+  }
+ ],
+ "sfm.View.MutableCamera": [
+  {
+   "args": [],
+   "policy": "reference_internal"
+  }
+ ],
+ "sfm.View.MutableCameraIntrinsicsPrior": [
+  {
+   "args": [],
+   "policy": "reference_internal"
+  }
+ ],
+ "sfm.View.Name": [
+  {
+   "args": []
+  }
+ ],
+ "sfm.View.NumFeatures": [
+  {
+   "args": []
+  }
+ ],
+ "sfm.View.RemoveFeature": [
+  {
+   "args": [
+    "track_id"
+   ]
+  }
+ ],
+ "sfm.View.SetCameraIntrinsicsPrior": [
+  {
+   "args": [
+    "prior"
+   ]
+  }
+ ],
+ "sfm.View.SetGravityPrior": [
+  {
+   "args": [
+    "gravity_prior",
+    "gravity_prior_information"
+   ]
+  }
+ ],
+ "sfm.View.SetIsEstimated": [
+  {
+   "args": [
+    "is_estimated"
+   ]
+  }
+ ],
+ "sfm.View.SetOrientationPrior": [
+  {
+   "args": [
+    "orientation_prior",
+    "orientation_prior_information"
+   ]
+  }
+ ],
+ "sfm.View.SetPositionPrior": [
+  {
+   "args": [
+    "position_prior",
+    "position_prior_information"
+   ]
+  }
+ ],
+ "sfm.View.TrackIds": [
+  {
+   "args": []
+  }
+ ],
+ "sfm.View.UpdateFeature": [
+  {
+   "args": [
+    "track_id",
+    "feature"
+   ]
+  }
+ ],
+ "sfm.View.__init__": [
+  {
+   "args": []
+  },
+  {
+   "args": [
+    "name"
+   ]
+  }
+ ],
+ "sfm.ViewGraph.AddEdge": [
+  {
+   "args": [
+    "view_id_1",
+    "view_id_2",
+    "two_view_info"
+   ]
+  }
+ ],
+ "sfm.ViewGraph.GetAllEdges": [
+  {
+   "args": []
+  }
+ ],
+ "sfm.ViewGraph.GetEdge": [
+  {
+   "args": [
+    "view_id_1",
+    "view_id_2"
+   ],
+   "policy": "reference_internal"
+  }
+ ],
+ "sfm.ViewGraph.GetNeighborIdsForView": [
+  {
+   "args": [
+    "view_id"
+   ],
+   "policy": "reference_internal"
+  }
+ ],
+ "sfm.ViewGraph.HasEdge": [
+  {
+   "args": [
+    "view_id_1",
+    "view_id_2"
+   ]
+  }
+ ],
+ "sfm.ViewGraph.HasView": [
+  {
+   "args": [
+    "view_id"
+   ]
+  }
+ ],
+ "sfm.ViewGraph.NumEdges": [
+  {
+   "args": []
+  }
+ ],
+ "sfm.ViewGraph.NumViews": [
+  {
+   "args": []
+  }
+ ],
+ "sfm.ViewGraph.ReadFromDisk": [
+  {
+   "args": [
+    "input_filepath"
+   ]
+  }
+ ],
+ "sfm.ViewGraph.RemoveEdge": [
+  {
+   "args": [
+    "view_id_1",
+    "view_id_2"
+   ]
+  }
+ ],
+ "sfm.ViewGraph.RemoveView": [
+  {
+   "args": [
+    "view_id"
+   ]
+  }
+ ],
+ "sfm.ViewGraph.WriteToDisk": [
+  {
+   "args": [
+    "output_filepath"
+   ]
+  }
+ ],
+ "sfm.ViewGraph.__init__": [
+  {
+   "args": []
+  }
+ ],
+ "sfm.ViewRigMembership.__init__": [
+  {
+   "args": []
+  }
+ ],
+ "sfm.VisibilityPyramid.AddPoint": [
+  {
+   "args": [
+    "point"
+   ]
+  }
+ ],
+ "sfm.VisibilityPyramid.ComputeScore": [
+  {
+   "args": []
+  }
+ ],
+ "sfm.VisibilityPyramid.__init__": [
+  {
+   "args": [
+    "width",
+    "height",
+    "num_pyramid_levels"
+   ]
+  }
+ ],
+ "solvers.ClearDefaultRandomSeed": [
+  {
+   "args": []
+  }
+ ],
+ "solvers.HasDefaultRandomSeed": [
+  {
+   "args": []
+  }
+ ],
+ "solvers.RandomNumberGenerator.RandDouble": [
+  {
+   "args": [
+    "lower",
+    "upper"
+   ]
+  }
+ ],
+ "solvers.RandomNumberGenerator.RandFloat": [
+  {
+   "args": [
+    "lower",
+    "upper"
+   ]
+  }
+ ],
+ "solvers.RandomNumberGenerator.RandGaussian": [
+  {
+   "args": [
+    "mean",
+    "std_dev"
+   ]
+  }
+ ],
+ "solvers.RandomNumberGenerator.RandInt": [
+  {
+   "args": [
+    "lower",
+    "upper"
+   ]
+  }
+ ],
+ "solvers.RandomNumberGenerator.Seed": [
+  {
+   "args": [
+    "seed"
+   ]
+  }
+ ],
+ "solvers.RandomNumberGenerator.__init__": [
+  {
+   "args": []
+  },
+  {
+   "args": [
+    "seed"
+   ]
+  }
+ ],
+ "solvers.RansacParameters.__init__": [
+  {
+   "args": []
+  }
+ ],
+ "solvers.SetDefaultRandomSeed": [
+  {
+   "args": [
+    "seed"
+   ]
+  }
+ ]
+}

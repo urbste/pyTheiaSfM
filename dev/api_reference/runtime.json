@@ -1,0 +1,6275 @@
+{
+ "io": {
+  "kind": "module"
+ },
+ "io.BundlerCamera": {
+  "bases": [],
+  "kind": "class"
+ },
+ "io.BundlerCamera.__init__": {
+  "kind": "method"
+ },
+ "io.BundlerCamera.focal_length": {
+  "kind": "property",
+  "writable": true
+ },
+ "io.BundlerCamera.radial_coeff_1": {
+  "kind": "property",
+  "writable": true
+ },
+ "io.BundlerCamera.radial_coeff_2": {
+  "kind": "property",
+  "writable": true
+ },
+ "io.BundlerCamera.rotation": {
+  "kind": "property",
+  "writable": true
+ },
+ "io.BundlerCamera.translation": {
+  "kind": "property",
+  "writable": true
+ },
+ "io.BundlerFileReader": {
+  "bases": [],
+  "kind": "class"
+ },
+ "io.BundlerFileReader.ParseBundleFile": {
+  "kind": "method"
+ },
+ "io.BundlerFileReader.ParseListsFile": {
+  "kind": "method"
+ },
+ "io.BundlerFileReader.__init__": {
+  "kind": "method"
+ },
+ "io.BundlerFileReader.cameras": {
+  "kind": "method"
+ },
+ "io.BundlerFileReader.img_entries": {
+  "kind": "method"
+ },
+ "io.BundlerFileReader.points": {
+  "kind": "method"
+ },
+ "io.BundlerObservation": {
+  "bases": [],
+  "kind": "class"
+ },
+ "io.BundlerObservation.__init__": {
+  "kind": "method"
+ },
+ "io.BundlerObservation.camera_index": {
+  "kind": "property",
+  "writable": true
+ },
+ "io.BundlerObservation.feature_index": {
+  "kind": "property",
+  "writable": true
+ },
+ "io.BundlerObservation.x": {
+  "kind": "property",
+  "writable": true
+ },
+ "io.BundlerObservation.y": {
+  "kind": "property",
+  "writable": true
+ },
+ "io.BundlerPoint": {
+  "bases": [],
+  "kind": "class"
+ },
+ "io.BundlerPoint.__init__": {
+  "kind": "method"
+ },
+ "io.BundlerPoint.color": {
+  "kind": "property",
+  "writable": true
+ },
+ "io.BundlerPoint.position": {
+  "kind": "property",
+  "writable": true
+ },
+ "io.BundlerPoint.view_list": {
+  "kind": "property",
+  "writable": true
+ },
+ "io.ImportMessages": {
+  "bases": [],
+  "kind": "class"
+ },
+ "io.ImportMessages.__init__": {
+  "kind": "method"
+ },
+ "io.ImportMessages.error": {
+  "kind": "property",
+  "writable": true
+ },
+ "io.ImportMessages.file_not_found": {
+  "kind": "property",
+  "writable": true
+ },
+ "io.ImportMessages.warnings": {
+  "kind": "property",
+  "writable": true
+ },
+ "io.ImportNVMFile": {
+  "kind": "function"
+ },
+ "io.ListImgEntry": {
+  "bases": [],
+  "kind": "class"
+ },
+ "io.ListImgEntry.__init__": {
+  "kind": "method"
+ },
+ "io.ListImgEntry.filename": {
+  "kind": "property",
+  "writable": true
+ },
+ "io.ListImgEntry.focal_length": {
+  "kind": "property",
+  "writable": true
+ },
+ "io.ListImgEntry.second_entry": {
+  "kind": "property",
+  "writable": true
+ },
+ "io.PopulateImageSizesAndPrincipalPoints": {
+  "kind": "function"
+ },
+ "io.Read1DSFM": {
+  "kind": "function"
+ },
+ "io.ReadBALFile": {
+  "kind": "function"
+ },
+ "io.ReadBundlerFiles": {
+  "kind": "function"
+ },
+ "io.ReadColmapFiles": {
+  "kind": "function"
+ },
+ "io.ReadOpenMVGSfMData": {
+  "kind": "function"
+ },
+ "io.ReadReconstruction": {
+  "kind": "function"
+ },
+ "io.ReadStrechaDataset": {
+  "kind": "function"
+ },
+ "io.WriteBundlerFiles": {
+  "kind": "function"
+ },
+ "io.WriteColmapFiles": {
+  "kind": "function"
+ },
+ "io.WriteNVMFile": {
+  "kind": "function"
+ },
+ "io.WriteNerfStudio": {
+  "kind": "function"
+ },
+ "io.WritePlyFile": {
+  "kind": "function"
+ },
+ "io.WriteReconstruction": {
+  "kind": "function"
+ },
+ "io.WriteReconstructionJson": {
+  "kind": "function"
+ },
+ "io.WriteRigPlyFile": {
+  "kind": "function"
+ },
+ "io.WriteSdfStudio": {
+  "kind": "function"
+ },
+ "io.WriteTransformsJson": {
+  "kind": "function"
+ },
+ "matching": {
+  "kind": "module"
+ },
+ "matching.FeatureCorrespondence": {
+  "bases": [],
+  "kind": "class"
+ },
+ "matching.FeatureCorrespondence.__init__": {
+  "kind": "method"
+ },
+ "matching.FeatureCorrespondence.feature1": {
+  "kind": "property",
+  "writable": true
+ },
+ "matching.FeatureCorrespondence.feature2": {
+  "kind": "property",
+  "writable": true
+ },
+ "matching.FeatureMatcherOptions": {
+  "bases": [],
+  "kind": "class"
+ },
+ "matching.FeatureMatcherOptions.__init__": {
+  "kind": "method"
+ },
+ "matching.FeatureMatcherOptions.geometric_verification_options": {
+  "kind": "property",
+  "writable": true
+ },
+ "matching.FeatureMatcherOptions.keep_only_symmetric_matches": {
+  "kind": "property",
+  "writable": true
+ },
+ "matching.FeatureMatcherOptions.lowes_ratio": {
+  "kind": "property",
+  "writable": true
+ },
+ "matching.FeatureMatcherOptions.min_num_feature_matches": {
+  "kind": "property",
+  "writable": true
+ },
+ "matching.FeatureMatcherOptions.num_threads": {
+  "kind": "property",
+  "writable": true
+ },
+ "matching.FeatureMatcherOptions.perform_geometric_verification": {
+  "kind": "property",
+  "writable": true
+ },
+ "matching.FeatureMatcherOptions.use_lowes_ratio": {
+  "kind": "property",
+  "writable": true
+ },
+ "matching.GLOBAL": {
+  "enum": "MatchingStrategy",
+  "kind": "enum_value",
+  "name": "GLOBAL",
+  "value": 0
+ },
+ "matching.GraphMatch": {
+  "kind": "function"
+ },
+ "matching.INCREMENTAL": {
+  "enum": "MatchingStrategy",
+  "kind": "enum_value",
+  "name": "GLOBAL",
+  "value": 0
+ },
+ "matching.ImagePairMatch": {
+  "bases": [],
+  "kind": "class"
+ },
+ "matching.ImagePairMatch.__init__": {
+  "kind": "method"
+ },
+ "matching.ImagePairMatch.correspondences": {
+  "kind": "property",
+  "writable": true
+ },
+ "matching.ImagePairMatch.image1": {
+  "kind": "property",
+  "writable": true
+ },
+ "matching.ImagePairMatch.image2": {
+  "kind": "property",
+  "writable": true
+ },
+ "matching.ImagePairMatch.twoview_info": {
+  "kind": "property",
+  "writable": true
+ },
+ "matching.IndexedFeatureMatch": {
+  "bases": [],
+  "kind": "class"
+ },
+ "matching.IndexedFeatureMatch.__init__": {
+  "kind": "method"
+ },
+ "matching.IndexedFeatureMatch.distance": {
+  "kind": "property",
+  "writable": true
+ },
+ "matching.IndexedFeatureMatch.feature1_ind": {
+  "kind": "property",
+  "writable": true
+ },
+ "matching.IndexedFeatureMatch.feature2_ind": {
+  "kind": "property",
+  "writable": true
+ },
+ "matching.MatchingStrategy": {
+  "kind": "enum",
+  "members": {
+   "GLOBAL": 0,
+   "INCREMENTAL": 0
+  }
+ },
+ "math": {
+  "kind": "module"
+ },
+ "math.AlignOrientations": {
+  "kind": "function"
+ },
+ "math.AlignRotations": {
+  "kind": "function"
+ },
+ "math.ApplyRelativeRotation": {
+  "kind": "function"
+ },
+ "math.FindQuadraticPolynomialRoots": {
+  "kind": "function"
+ },
+ "math.MultiplyRotations": {
+  "kind": "function"
+ },
+ "math.RelativeRotationFromTwoRotations": {
+  "kind": "function"
+ },
+ "math.RelativeTranslationFromTwoPositions": {
+  "kind": "function"
+ },
+ "math.SE3FromRotationTranslation": {
+  "kind": "function"
+ },
+ "math.SE3d": {
+  "bases": [],
+  "kind": "class"
+ },
+ "math.SE3d.__init__": {
+  "kind": "method"
+ },
+ "math.SE3d.__mul__": {
+  "kind": "method"
+ },
+ "math.SE3d.__repr__": {
+  "kind": "method"
+ },
+ "math.SE3d.adjoint": {
+  "kind": "method"
+ },
+ "math.SE3d.exp": {
+  "kind": "static_method"
+ },
+ "math.SE3d.inverse": {
+  "kind": "method"
+ },
+ "math.SE3d.log": {
+  "kind": "method"
+ },
+ "math.SE3d.matrix": {
+  "kind": "method"
+ },
+ "math.SE3d.matrix3x4": {
+  "kind": "method"
+ },
+ "math.SE3d.params": {
+  "kind": "method"
+ },
+ "math.SE3d.rot_x": {
+  "kind": "static_method"
+ },
+ "math.SE3d.rot_y": {
+  "kind": "static_method"
+ },
+ "math.SE3d.rot_z": {
+  "kind": "static_method"
+ },
+ "math.SE3d.rotation_matrix": {
+  "kind": "method"
+ },
+ "math.SE3d.set_quaternion": {
+  "kind": "method"
+ },
+ "math.SE3d.set_rotation_matrix": {
+  "kind": "method"
+ },
+ "math.SE3d.trans": {
+  "kind": "static_method"
+ },
+ "math.SE3d.trans_x": {
+  "kind": "static_method"
+ },
+ "math.SE3d.trans_y": {
+  "kind": "static_method"
+ },
+ "math.SE3d.trans_z": {
+  "kind": "static_method"
+ },
+ "math.SE3d.translation": {
+  "kind": "method"
+ },
+ "math.Sim3FromRotationTranslationScale": {
+  "kind": "function"
+ },
+ "math.Sim3d": {
+  "bases": [],
+  "kind": "class"
+ },
+ "math.Sim3d.__init__": {
+  "kind": "method"
+ },
+ "math.Sim3d.__mul__": {
+  "kind": "method"
+ },
+ "math.Sim3d.__repr__": {
+  "kind": "method"
+ },
+ "math.Sim3d.adjoint": {
+  "kind": "method"
+ },
+ "math.Sim3d.exp": {
+  "kind": "static_method"
+ },
+ "math.Sim3d.inverse": {
+  "kind": "method"
+ },
+ "math.Sim3d.log": {
+  "kind": "method"
+ },
+ "math.Sim3d.matrix": {
+  "kind": "method"
+ },
+ "math.Sim3d.matrix3x4": {
+  "kind": "method"
+ },
+ "math.Sim3d.params": {
+  "kind": "method"
+ },
+ "math.Sim3d.quaternion": {
+  "kind": "method"
+ },
+ "math.Sim3d.scale": {
+  "kind": "method"
+ },
+ "math.Sim3d.set_quaternion": {
+  "kind": "method"
+ },
+ "math.Sim3d.set_rotation_matrix": {
+  "kind": "method"
+ },
+ "math.Sim3d.set_scale": {
+  "kind": "method"
+ },
+ "math.Sim3d.set_scaled_rotation_matrix": {
+  "kind": "method"
+ },
+ "math.Sim3d.translation": {
+  "kind": "method"
+ },
+ "math.Sophus": {
+  "kind": "module"
+ },
+ "math.Sophus.SE3d": {
+  "kind": "alias",
+  "of": "math.SE3d"
+ },
+ "math.Sophus.Sim3d": {
+  "kind": "alias",
+  "of": "math.Sim3d"
+ },
+ "mvs": {
+  "kind": "module"
+ },
+ "mvs.ViewSelectionMVSNet": {
+  "kind": "function"
+ },
+ "sfm": {
+  "kind": "module"
+ },
+ "sfm.ACCELERATE_SPARSE": {
+  "enum": "SparseLinearAlgebraLibraryType",
+  "kind": "enum_value",
+  "name": "ACCELERATE_SPARSE",
+  "value": 2
+ },
+ "sfm.ALL": {
+  "enum": "OptimizeIntrinsicsType",
+  "kind": "enum_value",
+  "name": "ALL",
+  "value": 63
+ },
+ "sfm.ARCTAN": {
+  "enum": "LossFunctionType",
+  "kind": "enum_value",
+  "name": "ARCTAN",
+  "value": 4
+ },
+ "sfm.ART": {
+  "enum": "GlobalPositionEstimatorType",
+  "kind": "enum_value",
+  "name": "ART",
+  "value": 5
+ },
+ "sfm.ARTPositionEstimator": {
+  "bases": [
+   "sfm.PositionEstimator"
+  ],
+  "kind": "class"
+ },
+ "sfm.ARTPositionEstimator.EstimatePositions": {
+  "kind": "method"
+ },
+ "sfm.ARTPositionEstimator.__init__": {
+  "kind": "method"
+ },
+ "sfm.ARTPositionEstimatorOptions": {
+  "bases": [],
+  "kind": "class"
+ },
+ "sfm.ARTPositionEstimatorOptions.__init__": {
+  "kind": "method"
+ },
+ "sfm.ARTPositionEstimatorOptions.irls_convergence_threshold": {
+  "kind": "property",
+  "writable": true
+ },
+ "sfm.ARTPositionEstimatorOptions.irls_scale": {
+  "kind": "property",
+  "writable": true
+ },
+ "sfm.ARTPositionEstimatorOptions.irls_scale_multiplier": {
+  "kind": "property",
+  "writable": true
+ },
+ "sfm.ARTPositionEstimatorOptions.max_eigen_ratio": {
+  "kind": "property",
+  "writable": true
+ },
+ "sfm.ARTPositionEstimatorOptions.max_tracks_per_triplet": {
+  "kind": "property",
+  "writable": true
+ },
+ "sfm.ARTPositionEstimatorOptions.max_triplets_per_view": {
+  "kind": "property",
+  "writable": true
+ },
+ "sfm.ARTPositionEstimatorOptions.min_bridge_tracks": {
+  "kind": "property",
+  "writable": true
+ },
+ "sfm.ARTPositionEstimatorOptions.min_c_conditioning": {
+  "kind": "property",
+  "writable": true
+ },
+ "sfm.ARTPositionEstimatorOptions.min_tracks_per_triplet": {
+  "kind": "property",
+  "writable": true
+ },
+ "sfm.ARTPositionEstimatorOptions.min_tracks_per_triplet_fallback": {
+  "kind": "property",
+  "writable": true
+ },
+ "sfm.ARTPositionEstimatorOptions.num_coverage_rounds": {
+  "kind": "property",
+  "writable": true
+ },
+ "sfm.ARTPositionEstimatorOptions.num_irls_iterations": {
+  "kind": "property",
+  "writable": true
+ },
+ "sfm.ARTPositionEstimatorOptions.num_obs_filter_iterations": {
+  "kind": "property",
+  "writable": true
+ },
+ "sfm.ARTPositionEstimatorOptions.num_robust_samples": {
+  "kind": "property",
+  "writable": true
+ },
+ "sfm.ARTPositionEstimatorOptions.num_threads": {
+  "kind": "property",
+  "writable": true
+ },
+ "sfm.ARTPositionEstimatorOptions.obs_mad_factor": {
+  "kind": "property",
+  "writable": true
+ },
+ "sfm.ARTPositionEstimatorOptions.triplet_conf_factor": {
+  "kind": "property",
+  "writable": true
+ },
+ "sfm.ARTPositionEstimatorOptions.use_track_covisibility_triplets": {
+  "kind": "property",
+  "writable": true
+ },
+ "sfm.ASPECT_RATIO": {
+  "enum": "OptimizeIntrinsicsType",
+  "kind": "enum_value",
+  "name": "ASPECT_RATIO",
+  "value": 2
+ },
+ "sfm.AUTO": {
+  "enum": "BundleAdjustmentBackend",
+  "kind": "enum_value",
+  "name": "AUTO",
+  "value": 2
+ },
+ "sfm.AddFeatureCorrespondencesToTrackBuilder": {
+  "kind": "function"
+ },
+ "sfm.AddFullFeatureCorrespondencesToTrackBuilder": {
+  "kind": "function"
+ },
+ "sfm.AddObservations": {
+  "kind": "function"
+ },
+ "sfm.AddTracks": {
+  "kind": "function"
+ },
+ "sfm.AlignPointCloudsUmeyama": {
+  "kind": "function"
+ },
+ "sfm.AlignPointCloudsUmeyamaWithWeights": {
+  "kind": "function"
+ },
+ "sfm.AlignReconstructions": {
+  "kind": "function"
+ },
+ "sfm.AlignReconstructionsRobust": {
+  "kind": "function"
+ },
+ "sfm.AlignReconstructionsWithPoseGraph": {
+  "kind": "function"
+ },
+ "sfm.AlignRotations": {
+  "kind": "function"
+ },
+ "sfm.BuildCaptureViewGraph": {
+  "kind": "function"
+ },
+ "sfm.BuildCaptureViewGraphOptions": {
+  "bases": [],
+  "kind": "class"
+ },
+ "sfm.BuildCaptureViewGraphOptions.__init__": {
+  "kind": "method"
+ },
+ "sfm.BuildCaptureViewGraphOptions.fallback_to_twoview_strip": {
+  "kind": "property",
+  "writable": true
+ },
+ "sfm.BuildCaptureViewGraphOptions.relative_rig_ransac": {
+  "kind": "property",
+  "writable": true
+ },
+ "sfm.BuildCaptureViewGraphOptions.use_metric_relative_rig_pose": {
+  "kind": "property",
+  "writable": true
+ },
+ "sfm.BuildOseProblem": {
+  "kind": "function"
+ },
+ "sfm.BulkAddViewGraphEdgesAndCorrespondences": {
+  "kind": "function"
+ },
+ "sfm.BulkEstimateTwoViewInfo": {
+  "kind": "function"
+ },
+ "sfm.BundleAdjustBALFile": {
+  "kind": "function"
+ },
+ "sfm.BundleAdjustPartialReconstruction": {
+  "kind": "function"
+ },
+ "sfm.BundleAdjustPartialViewsConstant": {
+  "kind": "function"
+ },
+ "sfm.BundleAdjustPartialViewsConstantWithRelativePoseEdges": {
+  "kind": "function"
+ },
+ "sfm.BundleAdjustReconstruction": {
+  "kind": "function"
+ },
+ "sfm.BundleAdjustReconstructionWithConstantTracks": {
+  "kind": "function"
+ },
+ "sfm.BundleAdjustReconstructionWithRelativePoseEdges": {
+  "kind": "function"
+ },
+ "sfm.BundleAdjustRigReconstruction": {
+  "kind": "function"
+ },
+ "sfm.BundleAdjustTrack": {
+  "kind": "function"
+ },
+ "sfm.BundleAdjustTrackWithCov": {
+  "kind": "function"
+ },
+ "sfm.BundleAdjustTracks": {
+  "kind": "function"
+ },
+ "sfm.BundleAdjustTracksWithCov": {
+  "kind": "function"
+ },
+ "sfm.BundleAdjustTwoViewsAngular": {
+  "kind": "function"
+ },
+ "sfm.BundleAdjustView": {
+  "kind": "function"
+ },
+ "sfm.BundleAdjustViewWithCov": {
+  "kind": "function"
+ },
+ "sfm.BundleAdjustViews": {
+  "kind": "function"
+ },
+ "sfm.BundleAdjustViewsWithCov": {
+  "kind": "function"
+ },
+ "sfm.BundleAdjuster": {
+  "bases": [],
+  "kind": "class"
+ },
+ "sfm.BundleAdjuster.AddInvTrack": {
+  "kind": "method"
+ },
+ "sfm.BundleAdjuster.AddTrack": {
+  "kind": "method"
+ },
+ "sfm.BundleAdjuster.AddView": {
+  "kind": "method"
+ },
+ "sfm.BundleAdjuster.Optimize": {
+  "kind": "method"
+ },
+ "sfm.BundleAdjuster.__init__": {
+  "kind": "method"
+ },
+ "sfm.BundleAdjustmentBackend": {
+  "kind": "enum",
+  "members": {
+   "AUTO": 2,
+   "CERES": 0,
+   "FAST_NATIVE": 1,
+   "GENERAL": 0
+  }
+ },
+ "sfm.BundleAdjustmentOptions": {
+  "bases": [],
+  "kind": "class"
+ },
+ "sfm.BundleAdjustmentOptions.__init__": {
+  "kind": "method"
+ },
+ "sfm.BundleAdjustmentOptions.analytic_jacobians": {
+  "kind": "property",
+  "writable": true
+ },
+ "sfm.BundleAdjustmentOptions.backend": {
+  "kind": "property",
+  "writable": true
+ },
+ "sfm.BundleAdjustmentOptions.constant_camera_orientation": {
+  "kind": "property",
+  "writable": true
+ },
+ "sfm.BundleAdjustmentOptions.constant_camera_position": {
+  "kind": "property",
+  "writable": true
+ },
+ "sfm.BundleAdjustmentOptions.dense_linear_algebra_library_type": {
+  "kind": "property",
+  "writable": true
+ },
+ "sfm.BundleAdjustmentOptions.fast_ba_max_avg_bandwidth": {
+  "kind": "property",
+  "writable": true
+ },
+ "sfm.BundleAdjustmentOptions.function_tolerance": {
+  "kind": "property",
+  "writable": true
+ },
+ "sfm.BundleAdjustmentOptions.gradient_tolerance": {
+  "kind": "property",
+  "writable": true
+ },
+ "sfm.BundleAdjustmentOptions.gravity_prior_error_type": {
+  "kind": "property",
+  "writable": true
+ },
+ "sfm.BundleAdjustmentOptions.gravity_world_direction": {
+  "kind": "property",
+  "writable": true
+ },
+ "sfm.BundleAdjustmentOptions.intrinsics_to_optimize": {
+  "kind": "property",
+  "writable": true
+ },
+ "sfm.BundleAdjustmentOptions.linear_solver_type": {
+  "kind": "property",
+  "writable": true
+ },
+ "sfm.BundleAdjustmentOptions.loss_function_type": {
+  "kind": "property",
+  "writable": true
+ },
+ "sfm.BundleAdjustmentOptions.max_num_iterations": {
+  "kind": "property",
+  "writable": true
+ },
+ "sfm.BundleAdjustmentOptions.max_num_refinement_iterations": {
+  "kind": "property",
+  "writable": true
+ },
+ "sfm.BundleAdjustmentOptions.max_solver_time_in_seconds": {
+  "kind": "property",
+  "writable": true
+ },
+ "sfm.BundleAdjustmentOptions.max_trust_region_radius": {
+  "kind": "property",
+  "writable": true
+ },
+ "sfm.BundleAdjustmentOptions.num_threads": {
+  "kind": "property",
+  "writable": true
+ },
+ "sfm.BundleAdjustmentOptions.optimize_for_forward_facing_trajectory": {
+  "kind": "property",
+  "writable": true
+ },
+ "sfm.BundleAdjustmentOptions.orthographic_camera": {
+  "kind": "property",
+  "writable": true
+ },
+ "sfm.BundleAdjustmentOptions.parameter_tolerance": {
+  "kind": "property",
+  "writable": true
+ },
+ "sfm.BundleAdjustmentOptions.preconditioner_type": {
+  "kind": "property",
+  "writable": true
+ },
+ "sfm.BundleAdjustmentOptions.robust_loss_width": {
+  "kind": "property",
+  "writable": true
+ },
+ "sfm.BundleAdjustmentOptions.robust_loss_width_depth_prior": {
+  "kind": "property",
+  "writable": true
+ },
+ "sfm.BundleAdjustmentOptions.robust_loss_width_point_prior": {
+  "kind": "property",
+  "writable": true
+ },
+ "sfm.BundleAdjustmentOptions.sparse_linear_algebra_library_type": {
+  "kind": "property",
+  "writable": true
+ },
+ "sfm.BundleAdjustmentOptions.use_depth_priors": {
+  "kind": "property",
+  "writable": true
+ },
+ "sfm.BundleAdjustmentOptions.use_gravity_priors": {
+  "kind": "property",
+  "writable": true
+ },
+ "sfm.BundleAdjustmentOptions.use_homogeneous_point_parametrization": {
+  "kind": "property",
+  "writable": true
+ },
+ "sfm.BundleAdjustmentOptions.use_inner_iterations": {
+  "kind": "property",
+  "writable": true
+ },
+ "sfm.BundleAdjustmentOptions.use_inverse_depth_parametrization": {
+  "kind": "property",
+  "writable": true
+ },
+ "sfm.BundleAdjustmentOptions.use_mixed_precision_solves": {
+  "kind": "property",
+  "writable": true
+ },
+ "sfm.BundleAdjustmentOptions.use_orientation_priors": {
+  "kind": "property",
+  "writable": true
+ },
+ "sfm.BundleAdjustmentOptions.use_point_priors": {
+  "kind": "property",
+  "writable": true
+ },
+ "sfm.BundleAdjustmentOptions.use_position_priors": {
+  "kind": "property",
+  "writable": true
+ },
+ "sfm.BundleAdjustmentOptions.verbose": {
+  "kind": "property",
+  "writable": true
+ },
+ "sfm.BundleAdjustmentOptions.visibility_clustering_type": {
+  "kind": "property",
+  "writable": true
+ },
+ "sfm.BundleAdjustmentSummary": {
+  "bases": [],
+  "kind": "class"
+ },
+ "sfm.BundleAdjustmentSummary.__init__": {
+  "kind": "method"
+ },
+ "sfm.BundleAdjustmentSummary.final_cost": {
+  "kind": "property",
+  "writable": true
+ },
+ "sfm.BundleAdjustmentSummary.initial_cost": {
+  "kind": "property",
+  "writable": true
+ },
+ "sfm.BundleAdjustmentSummary.setup_time_in_seconds": {
+  "kind": "property",
+  "writable": true
+ },
+ "sfm.BundleAdjustmentSummary.solve_time_in_seconds": {
+  "kind": "property",
+  "writable": true
+ },
+ "sfm.BundleAdjustmentSummary.success": {
+  "kind": "property",
+  "writable": true
+ },
+ "sfm.CANONICAL_VIEWS": {
+  "enum": "VisibilityClusteringType",
+  "kind": "enum_value",
+  "name": "CANONICAL_VIEWS",
+  "value": 0
+ },
+ "sfm.CAUCHY": {
+  "enum": "LossFunctionType",
+  "kind": "enum_value",
+  "name": "CAUCHY",
+  "value": 3
+ },
+ "sfm.CERES": {
+  "enum": "BundleAdjustmentBackend",
+  "kind": "enum_value",
+  "name": "GENERAL",
+  "value": 0
+ },
+ "sfm.CGNR": {
+  "enum": "LinearSolverType",
+  "kind": "enum_value",
+  "name": "CGNR",
+  "value": 6
+ },
+ "sfm.CLUSTER_JACOBI": {
+  "enum": "PreconditionerType",
+  "kind": "enum_value",
+  "name": "CLUSTER_JACOBI",
+  "value": 3
+ },
+ "sfm.CLUSTER_TRIDIAGONAL": {
+  "enum": "PreconditionerType",
+  "kind": "enum_value",
+  "name": "CLUSTER_TRIDIAGONAL",
+  "value": 4
+ },
+ "sfm.CalibratedAbsolutePose": {
+  "bases": [],
+  "kind": "class"
+ },
+ "sfm.CalibratedAbsolutePose.__init__": {
+  "kind": "method"
+ },
+ "sfm.CalibratedAbsolutePose.position": {
+  "kind": "property",
+  "writable": true
+ },
+ "sfm.CalibratedAbsolutePose.rotation": {
+  "kind": "property",
+  "writable": true
+ },
+ "sfm.CalibrationMatrixToIntrinsics": {
+  "kind": "function"
+ },
+ "sfm.Camera": {
+  "bases": [],
+  "kind": "class"
+ },
+ "sfm.Camera.CameraIntrinsics": {
+  "kind": "method"
+ },
+ "sfm.Camera.CameraIntrinsicsPriorFromIntrinsics": {
+  "kind": "method"
+ },
+ "sfm.Camera.DeepCopy": {
+  "kind": "method"
+ },
+ "sfm.Camera.FocalLength": {
+  "kind": "method"
+ },
+ "sfm.Camera.GetCalibrationMatrix": {
+  "kind": "method"
+ },
+ "sfm.Camera.GetCameraIntrinsicsModelType": {
+  "kind": "method"
+ },
+ "sfm.Camera.GetOrientationAsAngleAxis": {
+  "kind": "method"
+ },
+ "sfm.Camera.GetOrientationAsRotationMatrix": {
+  "kind": "method"
+ },
+ "sfm.Camera.GetPosition": {
+  "kind": "method"
+ },
+ "sfm.Camera.GetProjectionMatrix": {
+  "kind": "method"
+ },
+ "sfm.Camera.ImageHeight": {
+  "kind": "method"
+ },
+ "sfm.Camera.ImageWidth": {
+  "kind": "method"
+ },
+ "sfm.Camera.InitializeFromProjectionMatrix": {
+  "kind": "method"
+ },
+ "sfm.Camera.PixelToNormalizedCoordinates": {
+  "kind": "method"
+ },
+ "sfm.Camera.PixelToUnitDepthRay": {
+  "kind": "method"
+ },
+ "sfm.Camera.PrincipalPointX": {
+  "kind": "method"
+ },
+ "sfm.Camera.PrincipalPointY": {
+  "kind": "method"
+ },
+ "sfm.Camera.PrintCameraIntrinsics": {
+  "kind": "method"
+ },
+ "sfm.Camera.ProjectPoint": {
+  "kind": "method"
+ },
+ "sfm.Camera.SetCameraIntrinsicsModelType": {
+  "kind": "method"
+ },
+ "sfm.Camera.SetFocalLength": {
+  "kind": "method"
+ },
+ "sfm.Camera.SetFromCameraIntrinsicsPriors": {
+  "kind": "method"
+ },
+ "sfm.Camera.SetImageSize": {
+  "kind": "method"
+ },
+ "sfm.Camera.SetOrientationFromAngleAxis": {
+  "kind": "method"
+ },
+ "sfm.Camera.SetOrientationFromRotationMatrix": {
+  "kind": "method"
+ },
+ "sfm.Camera.SetPosition": {
+  "kind": "method"
+ },
+ "sfm.Camera.SetPrincipalPoint": {
+  "kind": "method"
+ },
+ "sfm.Camera.__init__": {
+  "kind": "method"
+ },
+ "sfm.CameraAndFeatureCorrespondence2D3D": {
+  "bases": [],
+  "kind": "class"
+ },
+ "sfm.CameraAndFeatureCorrespondence2D3D.__init__": {
+  "kind": "method"
+ },
+ "sfm.CameraAndFeatureCorrespondence2D3D.camera": {
+  "kind": "property",
+  "writable": true
+ },
+ "sfm.CameraAndFeatureCorrespondence2D3D.observation": {
+  "kind": "property",
+  "writable": true
+ },
+ "sfm.CameraAndFeatureCorrespondence2D3D.point3d": {
+  "kind": "property",
+  "writable": true
+ },
+ "sfm.CameraIntrinsicsModel": {
+  "bases": [],
+  "kind": "class"
+ },
+ "sfm.CameraIntrinsicsModel.CameraToImageCoordinates": {
+  "kind": "method"
+ },
+ "sfm.CameraIntrinsicsModel.FocalLength": {
+  "kind": "method"
+ },
+ "sfm.CameraIntrinsicsModel.GetParameter": {
+  "kind": "method"
+ },
+ "sfm.CameraIntrinsicsModel.ImageToCameraCoordinates": {
+  "kind": "method"
+ },
+ "sfm.CameraIntrinsicsModel.PrincipalPointX": {
+  "kind": "method"
+ },
+ "sfm.CameraIntrinsicsModel.PrincipalPointY": {
+  "kind": "method"
+ },
+ "sfm.CameraIntrinsicsModel.SetFocalLength": {
+  "kind": "method"
+ },
+ "sfm.CameraIntrinsicsModel.SetParameter": {
+  "kind": "method"
+ },
+ "sfm.CameraIntrinsicsModel.SetPrincipalPoint": {
+  "kind": "method"
+ },
+ "sfm.CameraIntrinsicsModel.__init__": {
+  "kind": "method"
+ },
+ "sfm.CameraIntrinsicsModelType": {
+  "kind": "enum",
+  "members": {
+   "DIVISION_UNDISTORTION": 4,
+   "DOUBLE_SPHERE": 5,
+   "EXTENDED_UNIFIED": 6,
+   "FISHEYE": 2,
+   "FOV": 3,
+   "FULL_OPENCV": 8,
+   "INVALID": -1,
+   "ORTHOGRAPHIC": 7,
+   "PINHOLE": 0,
+   "PINHOLE_RADIAL_TANGENTIAL": 1,
+   "RADIAL_FISHEYE": 9,
+   "RAD_TAN_THIN_PRISM_FISHEYE": 11,
+   "THIN_PRISM_FISHEYE": 10
+  }
+ },
+ "sfm.CameraIntrinsicsPrior": {
+  "bases": [],
+  "kind": "class"
+ },
+ "sfm.CameraIntrinsicsPrior.__init__": {
+  "kind": "method"
+ },
+ "sfm.CameraIntrinsicsPrior.altitude": {
+  "kind": "property",
+  "writable": true
+ },
+ "sfm.CameraIntrinsicsPrior.aspect_ratio": {
+  "kind": "property",
+  "writable": true
+ },
+ "sfm.CameraIntrinsicsPrior.camera_intrinsics_model_type": {
+  "kind": "property",
+  "writable": true
+ },
+ "sfm.CameraIntrinsicsPrior.focal_length": {
+  "kind": "property",
+  "writable": true
+ },
+ "sfm.CameraIntrinsicsPrior.image_height": {
+  "kind": "property",
+  "writable": true
+ },
+ "sfm.CameraIntrinsicsPrior.image_width": {
+  "kind": "property",
+  "writable": true
+ },
+ "sfm.CameraIntrinsicsPrior.latitude": {
+  "kind": "property",
+  "writable": true
+ },
+ "sfm.CameraIntrinsicsPrior.longitude": {
+  "kind": "property",
+  "writable": true
+ },
+ "sfm.CameraIntrinsicsPrior.orientation": {
+  "kind": "property",
+  "writable": true
+ },
+ "sfm.CameraIntrinsicsPrior.position": {
+  "kind": "property",
+  "writable": true
+ },
+ "sfm.CameraIntrinsicsPrior.principal_point": {
+  "kind": "property",
+  "writable": true
+ },
+ "sfm.CameraIntrinsicsPrior.radial_distortion": {
+  "kind": "property",
+  "writable": true
+ },
+ "sfm.CameraIntrinsicsPrior.radial_distortion_6": {
+  "kind": "property",
+  "writable": true
+ },
+ "sfm.CameraIntrinsicsPrior.skew": {
+  "kind": "property",
+  "writable": true
+ },
+ "sfm.CameraIntrinsicsPrior.tangential_distortion": {
+  "kind": "property",
+  "writable": true
+ },
+ "sfm.CameraIntrinsicsPrior.thin_prism_distortion": {
+  "kind": "property",
+  "writable": true
+ },
+ "sfm.CameraRig": {
+  "bases": [],
+  "kind": "class"
+ },
+ "sfm.CameraRig.AddSensor": {
+  "kind": "method"
+ },
+ "sfm.CameraRig.GetSensor": {
+  "kind": "method"
+ },
+ "sfm.CameraRig.HasSensor": {
+  "kind": "method"
+ },
+ "sfm.CameraRig.MutableSensor": {
+  "kind": "method"
+ },
+ "sfm.CameraRig.Name": {
+  "kind": "method"
+ },
+ "sfm.CameraRig.NumSensors": {
+  "kind": "method"
+ },
+ "sfm.CameraRig.SensorIds": {
+  "kind": "method"
+ },
+ "sfm.CameraRig.SetName": {
+  "kind": "method"
+ },
+ "sfm.CameraRig.__init__": {
+  "kind": "method"
+ },
+ "sfm.ColorizeReconstruction": {
+  "kind": "function"
+ },
+ "sfm.ComposeFundamentalMatrix": {
+  "kind": "function"
+ },
+ "sfm.ComposeProjectionMatrix": {
+  "kind": "function"
+ },
+ "sfm.ComputeMeanReprojectionError": {
+  "kind": "function"
+ },
+ "sfm.ComputeTripletBaselineRatios": {
+  "kind": "function"
+ },
+ "sfm.ComputeTwoViewRotationWeight": {
+  "kind": "function"
+ },
+ "sfm.CreateEstimatedSubreconstruction": {
+  "kind": "function"
+ },
+ "sfm.CrossReconstructionConstraints": {
+  "bases": [],
+  "kind": "class"
+ },
+ "sfm.CrossReconstructionConstraints.__init__": {
+  "kind": "method"
+ },
+ "sfm.CrossReconstructionConstraints.cross_view_edges": {
+  "kind": "property",
+  "writable": true
+ },
+ "sfm.CrossReconstructionConstraints.fixed_anchor_view_ids": {
+  "kind": "property",
+  "writable": true
+ },
+ "sfm.CrossReconstructionConstraints.sequential_edges": {
+  "kind": "property",
+  "writable": true
+ },
+ "sfm.CrossReconstructionConstraints.variable_keyframe_view_ids": {
+  "kind": "property",
+  "writable": true
+ },
+ "sfm.CrossReconstructionPoseGraphOptions": {
+  "bases": [],
+  "kind": "class"
+ },
+ "sfm.CrossReconstructionPoseGraphOptions.__init__": {
+  "kind": "method"
+ },
+ "sfm.CrossReconstructionPoseGraphOptions.anchor_weight": {
+  "kind": "property",
+  "writable": true
+ },
+ "sfm.CrossReconstructionPoseGraphOptions.auto_scale_smoothness": {
+  "kind": "property",
+  "writable": true
+ },
+ "sfm.CrossReconstructionPoseGraphOptions.debug_cost_breakdown": {
+  "kind": "property",
+  "writable": true
+ },
+ "sfm.CrossReconstructionPoseGraphOptions.huber_delta_anchor": {
+  "kind": "property",
+  "writable": true
+ },
+ "sfm.CrossReconstructionPoseGraphOptions.max_num_iterations": {
+  "kind": "property",
+  "writable": true
+ },
+ "sfm.CrossReconstructionPoseGraphOptions.scale_smooth_weight": {
+  "kind": "property",
+  "writable": true
+ },
+ "sfm.CrossReconstructionPoseGraphOptions.sequential_translation_magnitude_weight": {
+  "kind": "property",
+  "writable": true
+ },
+ "sfm.CrossReconstructionPoseGraphOptions.sequential_weight": {
+  "kind": "property",
+  "writable": true
+ },
+ "sfm.CrossReconstructionPoseGraphOptions.verbose": {
+  "kind": "property",
+  "writable": true
+ },
+ "sfm.CrossReconstructionPoseGraphSummary": {
+  "bases": [],
+  "kind": "class"
+ },
+ "sfm.CrossReconstructionPoseGraphSummary.__init__": {
+  "kind": "method"
+ },
+ "sfm.CrossReconstructionPoseGraphSummary.anchor_residual_cost": {
+  "kind": "property",
+  "writable": true
+ },
+ "sfm.CrossReconstructionPoseGraphSummary.final_cost": {
+  "kind": "property",
+  "writable": true
+ },
+ "sfm.CrossReconstructionPoseGraphSummary.initial_cost": {
+  "kind": "property",
+  "writable": true
+ },
+ "sfm.CrossReconstructionPoseGraphSummary.num_iterations": {
+  "kind": "property",
+  "writable": true
+ },
+ "sfm.CrossReconstructionPoseGraphSummary.poses_finite_after": {
+  "kind": "property",
+  "writable": true
+ },
+ "sfm.CrossReconstructionPoseGraphSummary.poses_finite_before": {
+  "kind": "property",
+  "writable": true
+ },
+ "sfm.CrossReconstructionPoseGraphSummary.scale_smooth_residual_cost": {
+  "kind": "property",
+  "writable": true
+ },
+ "sfm.CrossReconstructionPoseGraphSummary.sequential_residual_cost": {
+  "kind": "property",
+  "writable": true
+ },
+ "sfm.CrossReconstructionPoseGraphSummary.success": {
+  "kind": "property",
+  "writable": true
+ },
+ "sfm.CrossReconstructionSim3PoseGraphOptimizer": {
+  "bases": [],
+  "kind": "class"
+ },
+ "sfm.CrossReconstructionSim3PoseGraphOptimizer.__init__": {
+  "kind": "method"
+ },
+ "sfm.CrossReconstructionSim3PoseGraphOptimizer.add_cross_view_edge": {
+  "kind": "method"
+ },
+ "sfm.CrossReconstructionSim3PoseGraphOptimizer.add_scale_smoothness_edge": {
+  "kind": "method"
+ },
+ "sfm.CrossReconstructionSim3PoseGraphOptimizer.add_sequential_edge": {
+  "kind": "method"
+ },
+ "sfm.CrossReconstructionSim3PoseGraphOptimizer.apply_to_variable_reconstruction": {
+  "kind": "method"
+ },
+ "sfm.CrossReconstructionSim3PoseGraphOptimizer.optimize": {
+  "kind": "method"
+ },
+ "sfm.CrossReconstructionSim3PoseGraphOptimizer.set_constraints": {
+  "kind": "method"
+ },
+ "sfm.CrossReconstructionSim3PoseGraphOptimizer.set_fixed_reconstruction": {
+  "kind": "method"
+ },
+ "sfm.CrossReconstructionSim3PoseGraphOptimizer.set_initial_variable_poses": {
+  "kind": "method"
+ },
+ "sfm.CrossReconstructionSim3PoseGraphOptimizer.set_variable_reconstruction": {
+  "kind": "method"
+ },
+ "sfm.CrossReconstructionSim3PoseGraphOptimizer.variable_poses": {
+  "kind": "method"
+ },
+ "sfm.CrossViewAnchorEdge": {
+  "bases": [],
+  "kind": "class"
+ },
+ "sfm.CrossViewAnchorEdge.__init__": {
+  "kind": "method"
+ },
+ "sfm.CrossViewAnchorEdge.measured_S_run_in_seg_log": {
+  "kind": "property",
+  "writable": true
+ },
+ "sfm.CrossViewAnchorEdge.variable_view_id": {
+  "kind": "property",
+  "writable": true
+ },
+ "sfm.CrossViewAnchorEdge.weight": {
+  "kind": "property",
+  "writable": true
+ },
+ "sfm.CudaReducedCameraSolverAvailable": {
+  "kind": "function"
+ },
+ "sfm.DENSE_NORMAL_CHOLESKY": {
+  "enum": "LinearSolverType",
+  "kind": "enum_value",
+  "name": "DENSE_NORMAL_CHOLESKY",
+  "value": 0
+ },
+ "sfm.DENSE_QR": {
+  "enum": "LinearSolverType",
+  "kind": "enum_value",
+  "name": "DENSE_QR",
+  "value": 1
+ },
+ "sfm.DENSE_SCHUR": {
+  "enum": "LinearSolverType",
+  "kind": "enum_value",
+  "name": "DENSE_SCHUR",
+  "value": 3
+ },
+ "sfm.DIRECTION_CROSS": {
+  "enum": "GravityPriorErrorType",
+  "kind": "enum_value",
+  "name": "DIRECTION_CROSS",
+  "value": 1
+ },
+ "sfm.DISTORTION": {
+  "enum": "OptimizeIntrinsicsType",
+  "kind": "enum_value",
+  "name": "DISTORTION",
+  "value": 48
+ },
+ "sfm.DIVISION_UNDISTORTION": {
+  "enum": "CameraIntrinsicsModelType",
+  "kind": "enum_value",
+  "name": "DIVISION_UNDISTORTION",
+  "value": 4
+ },
+ "sfm.DLS": {
+  "enum": "PnPType",
+  "kind": "enum_value",
+  "name": "DLS",
+  "value": 2
+ },
+ "sfm.DOUBLE_SPHERE": {
+  "enum": "CameraIntrinsicsModelType",
+  "kind": "enum_value",
+  "name": "DOUBLE_SPHERE",
+  "value": 5
+ },
+ "sfm.DecomposeEssentialMatrix": {
+  "kind": "function"
+ },
+ "sfm.DecomposeProjectionMatrix": {
+  "kind": "function"
+ },
+ "sfm.DenseLinearAlgebraLibraryType": {
+  "kind": "enum",
+  "members": {
+   "EIGEN": 0,
+   "LAPACK": 1
+  }
+ },
+ "sfm.DivisionUndistortionCameraModel": {
+  "bases": [
+   "sfm.CameraIntrinsicsModel"
+  ],
+  "kind": "class"
+ },
+ "sfm.DivisionUndistortionCameraModel.AspectRatio": {
+  "kind": "method"
+ },
+ "sfm.DivisionUndistortionCameraModel.CameraIntrinsicsPriorFromIntrinsics": {
+  "kind": "method"
+ },
+ "sfm.DivisionUndistortionCameraModel.GetCalibrationMatrix": {
+  "kind": "method"
+ },
+ "sfm.DivisionUndistortionCameraModel.GetSubsetFromOptimizeIntrinsicsType": {
+  "kind": "method"
+ },
+ "sfm.DivisionUndistortionCameraModel.NumParameters": {
+  "kind": "method"
+ },
+ "sfm.DivisionUndistortionCameraModel.PrintIntrinsics": {
+  "kind": "method"
+ },
+ "sfm.DivisionUndistortionCameraModel.RadialDistortion1": {
+  "kind": "method"
+ },
+ "sfm.DivisionUndistortionCameraModel.SetAspectRatio": {
+  "kind": "method"
+ },
+ "sfm.DivisionUndistortionCameraModel.SetFromCameraIntrinsicsPriors": {
+  "kind": "method"
+ },
+ "sfm.DivisionUndistortionCameraModel.SetRadialDistortion": {
+  "kind": "method"
+ },
+ "sfm.DivisionUndistortionCameraModel.Type": {
+  "kind": "method"
+ },
+ "sfm.DivisionUndistortionCameraModel.__init__": {
+  "kind": "method"
+ },
+ "sfm.DivisionUndistortionCameraModel.kIntrinsicsSize": {
+  "kind": "property",
+  "writable": false
+ },
+ "sfm.DlsPnp": {
+  "kind": "function"
+ },
+ "sfm.DoseRefinementOptions": {
+  "bases": [],
+  "kind": "class"
+ },
+ "sfm.DoseRefinementOptions.__init__": {
+  "kind": "method"
+ },
+ "sfm.DoseRefinementOptions.cheirality_tau": {
+  "kind": "property",
+  "writable": true
+ },
+ "sfm.DoseRefinementOptions.cheirality_weight": {
+  "kind": "property",
+  "writable": true
+ },
+ "sfm.DoseRefinementOptions.depth_huber_width": {
+  "kind": "property",
+  "writable": true
+ },
+ "sfm.DoseRefinementOptions.depth_weight": {
+  "kind": "property",
+  "writable": true
+ },
+ "sfm.DoseRefinementOptions.function_tolerance": {
+  "kind": "property",
+  "writable": true
+ },
+ "sfm.DoseRefinementOptions.image_huber_width_px": {
+  "kind": "property",
+  "writable": true
+ },
+ "sfm.DoseRefinementOptions.image_residual_uses_depth_scale": {
+  "kind": "property",
+  "writable": true
+ },
+ "sfm.DoseRefinementOptions.log_ratio_depth_residual": {
+  "kind": "property",
+  "writable": true
+ },
+ "sfm.DoseRefinementOptions.max_num_iterations": {
+  "kind": "property",
+  "writable": true
+ },
+ "sfm.DoseRefinementOptions.optimize_depth_scales": {
+  "kind": "property",
+  "writable": true
+ },
+ "sfm.DoseRefinementOptions.outlier_threshold_px": {
+  "kind": "property",
+  "writable": true
+ },
+ "sfm.DoseRefinementOptions.parameter_tolerance": {
+  "kind": "property",
+  "writable": true
+ },
+ "sfm.DoseRefinementOptions.reprojection_image_residual": {
+  "kind": "property",
+  "writable": true
+ },
+ "sfm.DoseRefinementOptions.rotation_weight": {
+  "kind": "property",
+  "writable": true
+ },
+ "sfm.DoseRefinementOptions.scale_regularization_weight": {
+  "kind": "property",
+  "writable": true
+ },
+ "sfm.DoseRefinementOptions.translation_direction_weight": {
+  "kind": "property",
+  "writable": true
+ },
+ "sfm.DoseRefinementOptions.verbose": {
+  "kind": "property",
+  "writable": true
+ },
+ "sfm.DoseRefinementResult": {
+  "bases": [],
+  "kind": "class"
+ },
+ "sfm.DoseRefinementResult.__init__": {
+  "kind": "method"
+ },
+ "sfm.DoseRefinementResult.depth_scales": {
+  "kind": "property",
+  "writable": false
+ },
+ "sfm.DoseRefinementResult.final_cost": {
+  "kind": "property",
+  "writable": false
+ },
+ "sfm.DoseRefinementResult.initial_cost": {
+  "kind": "property",
+  "writable": false
+ },
+ "sfm.DoseRefinementResult.median_relative_depth_error": {
+  "kind": "property",
+  "writable": false
+ },
+ "sfm.DoseRefinementResult.median_reprojection_error_px": {
+  "kind": "property",
+  "writable": false
+ },
+ "sfm.DoseRefinementResult.message": {
+  "kind": "property",
+  "writable": false
+ },
+ "sfm.DoseRefinementResult.num_iterations": {
+  "kind": "property",
+  "writable": false
+ },
+ "sfm.DoseRefinementResult.num_outlier_observations": {
+  "kind": "property",
+  "writable": false
+ },
+ "sfm.DoseRefinementResult.observation_inlier": {
+  "kind": "property",
+  "writable": false
+ },
+ "sfm.DoseRefinementResult.points": {
+  "kind": "property",
+  "writable": false
+ },
+ "sfm.DoseRefinementResult.rms_reprojection_error_px": {
+  "kind": "property",
+  "writable": false
+ },
+ "sfm.DoseRefinementResult.rotations": {
+  "kind": "property",
+  "writable": false
+ },
+ "sfm.DoseRefinementResult.solve_time_seconds": {
+  "kind": "property",
+  "writable": false
+ },
+ "sfm.DoseRefinementResult.translations": {
+  "kind": "property",
+  "writable": false
+ },
+ "sfm.DoubleSphereCameraModel": {
+  "bases": [
+   "sfm.CameraIntrinsicsModel"
+  ],
+  "kind": "class"
+ },
+ "sfm.DoubleSphereCameraModel.Alpha": {
+  "kind": "method"
+ },
+ "sfm.DoubleSphereCameraModel.AspectRatio": {
+  "kind": "method"
+ },
+ "sfm.DoubleSphereCameraModel.CameraIntrinsicsPriorFromIntrinsics": {
+  "kind": "method"
+ },
+ "sfm.DoubleSphereCameraModel.GetCalibrationMatrix": {
+  "kind": "method"
+ },
+ "sfm.DoubleSphereCameraModel.GetSubsetFromOptimizeIntrinsicsType": {
+  "kind": "method"
+ },
+ "sfm.DoubleSphereCameraModel.NumParameters": {
+  "kind": "method"
+ },
+ "sfm.DoubleSphereCameraModel.PrintIntrinsics": {
+  "kind": "method"
+ },
+ "sfm.DoubleSphereCameraModel.SetAlphaXiDistortion": {
+  "kind": "method"
+ },
+ "sfm.DoubleSphereCameraModel.SetAspectRatio": {
+  "kind": "method"
+ },
+ "sfm.DoubleSphereCameraModel.SetFromCameraIntrinsicsPriors": {
+  "kind": "method"
+ },
+ "sfm.DoubleSphereCameraModel.SetSkew": {
+  "kind": "method"
+ },
+ "sfm.DoubleSphereCameraModel.Skew": {
+  "kind": "method"
+ },
+ "sfm.DoubleSphereCameraModel.Type": {
+  "kind": "method"
+ },
+ "sfm.DoubleSphereCameraModel.Xi": {
+  "kind": "method"
+ },
+ "sfm.DoubleSphereCameraModel.__init__": {
+  "kind": "method"
+ },
+ "sfm.DoubleSphereCameraModel.kIntrinsicsSize": {
+  "kind": "property",
+  "writable": false
+ },
+ "sfm.EIGEN": {
+  "enum": "DenseLinearAlgebraLibraryType",
+  "kind": "enum_value",
+  "name": "EIGEN",
+  "value": 0
+ },
+ "sfm.EIGEN_SPARSE": {
+  "enum": "SparseLinearAlgebraLibraryType",
+  "kind": "enum_value",
+  "name": "EIGEN_SPARSE",
+  "value": 1
+ },
+ "sfm.EXHAUSTIVE": {
+  "enum": "RansacType",
+  "kind": "enum_value",
+  "name": "EXHAUSTIVE",
+  "value": 3
+ },
+ "sfm.EXTENDED_UNIFIED": {
+  "enum": "CameraIntrinsicsModelType",
+  "kind": "enum_value",
+  "name": "EXTENDED_UNIFIED",
+  "value": 6
+ },
+ "sfm.EssentialMatrixFromFundamentalMatrix": {
+  "kind": "function"
+ },
+ "sfm.EssentialMatrixFromTwoProjectionMatrices": {
+  "kind": "function"
+ },
+ "sfm.EstimateAbsolutePoseWithKnownOrientation": {
+  "kind": "function"
+ },
+ "sfm.EstimateCalibratedAbsolutePose": {
+  "kind": "function"
+ },
+ "sfm.EstimateDominantPlaneFromPoints": {
+  "kind": "function"
+ },
+ "sfm.EstimateEssentialMatrix": {
+  "kind": "function"
+ },
+ "sfm.EstimateFundamentalMatrix": {
+  "kind": "function"
+ },
+ "sfm.EstimateHomography": {
+  "kind": "function"
+ },
+ "sfm.EstimateMetricEdgeScales": {
+  "kind": "function"
+ },
+ "sfm.EstimateMonoDepthRelativePose": {
+  "kind": "function"
+ },
+ "sfm.EstimateMonoDepthRelativePoseSharedFocal": {
+  "kind": "function"
+ },
+ "sfm.EstimateMonoDepthRelativePoseVaryingFocal": {
+  "kind": "function"
+ },
+ "sfm.EstimateRadialDistUncalibratedAbsolutePose": {
+  "kind": "function"
+ },
+ "sfm.EstimateRadialHomographyMatrix": {
+  "kind": "function"
+ },
+ "sfm.EstimateRelativePose": {
+  "kind": "function"
+ },
+ "sfm.EstimateRelativePoseWithKnownOrientation": {
+  "kind": "function"
+ },
+ "sfm.EstimateRelativeRigInfo": {
+  "kind": "function"
+ },
+ "sfm.EstimateRelativeRigInfoUpright": {
+  "kind": "function"
+ },
+ "sfm.EstimateRigidTransformation2D3D": {
+  "kind": "function"
+ },
+ "sfm.EstimateRigidTransformation2D3DNormalized": {
+  "kind": "function"
+ },
+ "sfm.EstimateSimilarityTransformation2D3D": {
+  "kind": "function"
+ },
+ "sfm.EstimateTriangulation": {
+  "kind": "function"
+ },
+ "sfm.EstimateTwoViewInfo": {
+  "kind": "function"
+ },
+ "sfm.EstimateTwoViewInfoOptions": {
+  "bases": [],
+  "kind": "class"
+ },
+ "sfm.EstimateTwoViewInfoOptions.__init__": {
+  "kind": "method"
+ },
+ "sfm.EstimateTwoViewInfoOptions.expected_ransac_confidence": {
+  "kind": "property",
+  "writable": true
+ },
+ "sfm.EstimateTwoViewInfoOptions.lo_start_iterations": {
+  "kind": "property",
+  "writable": true
+ },
+ "sfm.EstimateTwoViewInfoOptions.max_focal_length": {
+  "kind": "property",
+  "writable": true
+ },
+ "sfm.EstimateTwoViewInfoOptions.max_ransac_iterations": {
+  "kind": "property",
+  "writable": true
+ },
+ "sfm.EstimateTwoViewInfoOptions.max_sampson_error_pixels": {
+  "kind": "property",
+  "writable": true
+ },
+ "sfm.EstimateTwoViewInfoOptions.min_focal_length": {
+  "kind": "property",
+  "writable": true
+ },
+ "sfm.EstimateTwoViewInfoOptions.min_inlier_ratio": {
+  "kind": "property",
+  "writable": true
+ },
+ "sfm.EstimateTwoViewInfoOptions.min_ransac_iterations": {
+  "kind": "property",
+  "writable": true
+ },
+ "sfm.EstimateTwoViewInfoOptions.monodepth_reprojection_weight": {
+  "kind": "property",
+  "writable": true
+ },
+ "sfm.EstimateTwoViewInfoOptions.monodepth_shared_focal": {
+  "kind": "property",
+  "writable": true
+ },
+ "sfm.EstimateTwoViewInfoOptions.ransac_type": {
+  "kind": "property",
+  "writable": true
+ },
+ "sfm.EstimateTwoViewInfoOptions.scale_threshold_with_resolution": {
+  "kind": "property",
+  "writable": true
+ },
+ "sfm.EstimateTwoViewInfoOptions.use_lo": {
+  "kind": "property",
+  "writable": true
+ },
+ "sfm.EstimateTwoViewInfoOptions.use_mle": {
+  "kind": "property",
+  "writable": true
+ },
+ "sfm.EstimateTwoViewInfoOptions.use_monodepth": {
+  "kind": "property",
+  "writable": true
+ },
+ "sfm.EstimateTwoViewInfoOptions.use_sturm_5pt": {
+  "kind": "property",
+  "writable": true
+ },
+ "sfm.EstimateUncalibratedAbsolutePose": {
+  "kind": "function"
+ },
+ "sfm.EstimateUncalibratedRelativePose": {
+  "kind": "function"
+ },
+ "sfm.EvaluateOseCost": {
+  "kind": "function"
+ },
+ "sfm.ExtendedUnifiedCameraModel": {
+  "bases": [
+   "sfm.CameraIntrinsicsModel"
+  ],
+  "kind": "class"
+ },
+ "sfm.ExtendedUnifiedCameraModel.Alpha": {
+  "kind": "method"
+ },
+ "sfm.ExtendedUnifiedCameraModel.AspectRatio": {
+  "kind": "method"
+ },
+ "sfm.ExtendedUnifiedCameraModel.Beta": {
+  "kind": "method"
+ },
+ "sfm.ExtendedUnifiedCameraModel.CameraIntrinsicsPriorFromIntrinsics": {
+  "kind": "method"
+ },
+ "sfm.ExtendedUnifiedCameraModel.GetCalibrationMatrix": {
+  "kind": "method"
+ },
+ "sfm.ExtendedUnifiedCameraModel.GetSubsetFromOptimizeIntrinsicsType": {
+  "kind": "method"
+ },
+ "sfm.ExtendedUnifiedCameraModel.NumParameters": {
+  "kind": "method"
+ },
+ "sfm.ExtendedUnifiedCameraModel.PrintIntrinsics": {
+  "kind": "method"
+ },
+ "sfm.ExtendedUnifiedCameraModel.SetAlphaBetaDistortion": {
+  "kind": "method"
+ },
+ "sfm.ExtendedUnifiedCameraModel.SetAspectRatio": {
+  "kind": "method"
+ },
+ "sfm.ExtendedUnifiedCameraModel.SetFromCameraIntrinsicsPriors": {
+  "kind": "method"
+ },
+ "sfm.ExtendedUnifiedCameraModel.SetSkew": {
+  "kind": "method"
+ },
+ "sfm.ExtendedUnifiedCameraModel.Skew": {
+  "kind": "method"
+ },
+ "sfm.ExtendedUnifiedCameraModel.Type": {
+  "kind": "method"
+ },
+ "sfm.ExtendedUnifiedCameraModel.__init__": {
+  "kind": "method"
+ },
+ "sfm.ExtendedUnifiedCameraModel.kIntrinsicsSize": {
+  "kind": "property",
+  "writable": false
+ },
+ "sfm.ExtractMaximallyParallelRigidSubgraph": {
+  "kind": "function"
+ },
+ "sfm.FAST_NATIVE": {
+  "enum": "BundleAdjustmentBackend",
+  "kind": "enum_value",
+  "name": "FAST_NATIVE",
+  "value": 1
+ },
+ "sfm.FISHEYE": {
+  "enum": "CameraIntrinsicsModelType",
+  "kind": "enum_value",
+  "name": "FISHEYE",
+  "value": 2
+ },
+ "sfm.FOCAL_LENGTH": {
+  "enum": "OptimizeIntrinsicsType",
+  "kind": "enum_value",
+  "name": "FOCAL_LENGTH",
+  "value": 1
+ },
+ "sfm.FOCAL_LENGTH_DISTORTION": {
+  "enum": "OptimizeIntrinsicsType",
+  "kind": "enum_value",
+  "name": "FOCAL_LENGTH_DISTORTION",
+  "value": 49
+ },
+ "sfm.FOCAL_LENGTH_RADIAL_DISTORTION": {
+  "enum": "OptimizeIntrinsicsType",
+  "kind": "enum_value",
+  "name": "FOCAL_LENGTH_RADIAL_DISTORTION",
+  "value": 17
+ },
+ "sfm.FOV": {
+  "enum": "CameraIntrinsicsModelType",
+  "kind": "enum_value",
+  "name": "FOV",
+  "value": 3
+ },
+ "sfm.FOVCameraModel": {
+  "bases": [
+   "sfm.CameraIntrinsicsModel"
+  ],
+  "kind": "class"
+ },
+ "sfm.FOVCameraModel.AspectRatio": {
+  "kind": "method"
+ },
+ "sfm.FOVCameraModel.CameraIntrinsicsPriorFromIntrinsics": {
+  "kind": "method"
+ },
+ "sfm.FOVCameraModel.GetCalibrationMatrix": {
+  "kind": "method"
+ },
+ "sfm.FOVCameraModel.GetSubsetFromOptimizeIntrinsicsType": {
+  "kind": "method"
+ },
+ "sfm.FOVCameraModel.NumParameters": {
+  "kind": "method"
+ },
+ "sfm.FOVCameraModel.PrintIntrinsics": {
+  "kind": "method"
+ },
+ "sfm.FOVCameraModel.RadialDistortion1": {
+  "kind": "method"
+ },
+ "sfm.FOVCameraModel.SetAspectRatio": {
+  "kind": "method"
+ },
+ "sfm.FOVCameraModel.SetFromCameraIntrinsicsPriors": {
+  "kind": "method"
+ },
+ "sfm.FOVCameraModel.SetRadialDistortion": {
+  "kind": "method"
+ },
+ "sfm.FOVCameraModel.Type": {
+  "kind": "method"
+ },
+ "sfm.FOVCameraModel.__init__": {
+  "kind": "method"
+ },
+ "sfm.FOVCameraModel.kIntrinsicsSize": {
+  "kind": "property",
+  "writable": false
+ },
+ "sfm.FULL_OPENCV": {
+  "enum": "CameraIntrinsicsModelType",
+  "kind": "enum_value",
+  "name": "FULL_OPENCV",
+  "value": 8
+ },
+ "sfm.Feature": {
+  "bases": [],
+  "kind": "class"
+ },
+ "sfm.Feature.__init__": {
+  "kind": "method"
+ },
+ "sfm.Feature.covariance": {
+  "kind": "property",
+  "writable": true
+ },
+ "sfm.Feature.depth_prior": {
+  "kind": "property",
+  "writable": true
+ },
+ "sfm.Feature.depth_prior_variance": {
+  "kind": "property",
+  "writable": true
+ },
+ "sfm.Feature.get_depth_prior": {
+  "kind": "method"
+ },
+ "sfm.Feature.get_depth_prior_variance": {
+  "kind": "method"
+ },
+ "sfm.Feature.point": {
+  "kind": "property",
+  "writable": true
+ },
+ "sfm.Feature.set_isotropic_sigma": {
+  "kind": "method"
+ },
+ "sfm.Feature.sqrt_information": {
+  "kind": "method"
+ },
+ "sfm.Feature.x": {
+  "kind": "method"
+ },
+ "sfm.Feature.y": {
+  "kind": "method"
+ },
+ "sfm.FeatureCorrespondence2D3D": {
+  "bases": [],
+  "kind": "class"
+ },
+ "sfm.FeatureCorrespondence2D3D.__init__": {
+  "kind": "method"
+ },
+ "sfm.FeatureCorrespondence2D3D.feature": {
+  "kind": "property",
+  "writable": true
+ },
+ "sfm.FeatureCorrespondence2D3D.world_point": {
+  "kind": "property",
+  "writable": true
+ },
+ "sfm.FilterViewGraphByRelativeInliers": {
+  "kind": "function"
+ },
+ "sfm.FilterViewGraphCyclesByRotation": {
+  "kind": "function"
+ },
+ "sfm.FilterViewPairsFromOrientation": {
+  "kind": "function"
+ },
+ "sfm.FilterViewPairsFromRelativeTranslation": {
+  "kind": "function"
+ },
+ "sfm.FilterViewPairsFromRelativeTranslationOptions": {
+  "bases": [],
+  "kind": "class"
+ },
+ "sfm.FilterViewPairsFromRelativeTranslationOptions.__init__": {
+  "kind": "method"
+ },
+ "sfm.FilterViewPairsFromRelativeTranslationOptions.num_iterations": {
+  "kind": "property",
+  "writable": true
+ },
+ "sfm.FilterViewPairsFromRelativeTranslationOptions.num_threads": {
+  "kind": "property",
+  "writable": true
+ },
+ "sfm.FilterViewPairsFromRelativeTranslationOptions.translation_projection_tolerance": {
+  "kind": "property",
+  "writable": true
+ },
+ "sfm.FindCommonTracksByFeatureInReconstructions": {
+  "kind": "function"
+ },
+ "sfm.FindCommonTracksInViews": {
+  "kind": "function"
+ },
+ "sfm.FindCommonViewsByName": {
+  "kind": "function"
+ },
+ "sfm.FisheyeCameraModel": {
+  "bases": [
+   "sfm.CameraIntrinsicsModel"
+  ],
+  "kind": "class"
+ },
+ "sfm.FisheyeCameraModel.AspectRatio": {
+  "kind": "method"
+ },
+ "sfm.FisheyeCameraModel.CameraIntrinsicsPriorFromIntrinsics": {
+  "kind": "method"
+ },
+ "sfm.FisheyeCameraModel.GetCalibrationMatrix": {
+  "kind": "method"
+ },
+ "sfm.FisheyeCameraModel.GetSubsetFromOptimizeIntrinsicsType": {
+  "kind": "method"
+ },
+ "sfm.FisheyeCameraModel.NumParameters": {
+  "kind": "method"
+ },
+ "sfm.FisheyeCameraModel.PrintIntrinsics": {
+  "kind": "method"
+ },
+ "sfm.FisheyeCameraModel.RadialDistortion1": {
+  "kind": "method"
+ },
+ "sfm.FisheyeCameraModel.RadialDistortion2": {
+  "kind": "method"
+ },
+ "sfm.FisheyeCameraModel.RadialDistortion3": {
+  "kind": "method"
+ },
+ "sfm.FisheyeCameraModel.RadialDistortion4": {
+  "kind": "method"
+ },
+ "sfm.FisheyeCameraModel.SetAspectRatio": {
+  "kind": "method"
+ },
+ "sfm.FisheyeCameraModel.SetFromCameraIntrinsicsPriors": {
+  "kind": "method"
+ },
+ "sfm.FisheyeCameraModel.SetRadialDistortion": {
+  "kind": "method"
+ },
+ "sfm.FisheyeCameraModel.SetSkew": {
+  "kind": "method"
+ },
+ "sfm.FisheyeCameraModel.Skew": {
+  "kind": "method"
+ },
+ "sfm.FisheyeCameraModel.Type": {
+  "kind": "method"
+ },
+ "sfm.FisheyeCameraModel.__init__": {
+  "kind": "method"
+ },
+ "sfm.FisheyeCameraModel.kIntrinsicsSize": {
+  "kind": "property",
+  "writable": false
+ },
+ "sfm.FivePointFocalLengthRadialDistortion": {
+  "kind": "function"
+ },
+ "sfm.FivePointOnePointGeneralizedRelativePose": {
+  "kind": "function"
+ },
+ "sfm.FivePointRelativePose": {
+  "kind": "function"
+ },
+ "sfm.FocalLengthsFromFundamentalMatrix": {
+  "kind": "function"
+ },
+ "sfm.FourPointHomography": {
+  "kind": "function"
+ },
+ "sfm.FourPointPoseAndFocalLength": {
+  "kind": "function"
+ },
+ "sfm.FourPointRelativePosePartialRotation": {
+  "kind": "function"
+ },
+ "sfm.FourPointUprightGeneralizedRelativePose": {
+  "kind": "function"
+ },
+ "sfm.FourPointsPoseFocalLengthRadialDistortion": {
+  "kind": "function"
+ },
+ "sfm.FullOpenCVCameraModel": {
+  "bases": [
+   "sfm.CameraIntrinsicsModel"
+  ],
+  "kind": "class"
+ },
+ "sfm.FullOpenCVCameraModel.AspectRatio": {
+  "kind": "method"
+ },
+ "sfm.FullOpenCVCameraModel.CameraIntrinsicsPriorFromIntrinsics": {
+  "kind": "method"
+ },
+ "sfm.FullOpenCVCameraModel.GetCalibrationMatrix": {
+  "kind": "method"
+ },
+ "sfm.FullOpenCVCameraModel.GetSubsetFromOptimizeIntrinsicsType": {
+  "kind": "method"
+ },
+ "sfm.FullOpenCVCameraModel.NumParameters": {
+  "kind": "method"
+ },
+ "sfm.FullOpenCVCameraModel.PrintIntrinsics": {
+  "kind": "method"
+ },
+ "sfm.FullOpenCVCameraModel.RadialDistortion1": {
+  "kind": "method"
+ },
+ "sfm.FullOpenCVCameraModel.RadialDistortion2": {
+  "kind": "method"
+ },
+ "sfm.FullOpenCVCameraModel.RadialDistortion3": {
+  "kind": "method"
+ },
+ "sfm.FullOpenCVCameraModel.RadialDistortion4": {
+  "kind": "method"
+ },
+ "sfm.FullOpenCVCameraModel.RadialDistortion5": {
+  "kind": "method"
+ },
+ "sfm.FullOpenCVCameraModel.RadialDistortion6": {
+  "kind": "method"
+ },
+ "sfm.FullOpenCVCameraModel.SetAspectRatio": {
+  "kind": "method"
+ },
+ "sfm.FullOpenCVCameraModel.SetFromCameraIntrinsicsPriors": {
+  "kind": "method"
+ },
+ "sfm.FullOpenCVCameraModel.SetRadialDistortion": {
+  "kind": "method"
+ },
+ "sfm.FullOpenCVCameraModel.SetTangentialDistortion": {
+  "kind": "method"
+ },
+ "sfm.FullOpenCVCameraModel.TangentialDistortion1": {
+  "kind": "method"
+ },
+ "sfm.FullOpenCVCameraModel.TangentialDistortion2": {
+  "kind": "method"
+ },
+ "sfm.FullOpenCVCameraModel.Type": {
+  "kind": "method"
+ },
+ "sfm.FullOpenCVCameraModel.__init__": {
+  "kind": "method"
+ },
+ "sfm.FullOpenCVCameraModel.kIntrinsicsSize": {
+  "kind": "property",
+  "writable": false
+ },
+ "sfm.FundamentalMatrixFromProjectionMatrices": {
+  "kind": "function"
+ },
+ "sfm.GENERAL": {
+  "enum": "BundleAdjustmentBackend",
+  "kind": "enum_value",
+  "name": "GENERAL",
+  "value": 0
+ },
+ "sfm.GLOBAL": {
+  "enum": "ReconstructionEstimatorType",
+  "kind": "enum_value",
+  "name": "GLOBAL",
+  "value": 0
+ },
+ "sfm.GLOMAP": {
+  "enum": "GlobalPositionEstimatorType",
+  "kind": "enum_value",
+  "name": "GLOMAP",
+  "value": 4
+ },
+ "sfm.GPSConverter": {
+  "bases": [],
+  "kind": "class"
+ },
+ "sfm.GPSConverter.ECEFToLLA": {
+  "kind": "static_method"
+ },
+ "sfm.GPSConverter.LLAToECEF": {
+  "kind": "static_method"
+ },
+ "sfm.GPSConverter.__init__": {
+  "kind": "method"
+ },
+ "sfm.GdlsSimilarityTransform": {
+  "kind": "function"
+ },
+ "sfm.GeneralizedRayCorrespondence": {
+  "bases": [],
+  "kind": "class"
+ },
+ "sfm.GeneralizedRayCorrespondence.__init__": {
+  "kind": "method"
+ },
+ "sfm.GeneralizedRayCorrespondence.direction1": {
+  "kind": "property",
+  "writable": true
+ },
+ "sfm.GeneralizedRayCorrespondence.direction2": {
+  "kind": "property",
+  "writable": true
+ },
+ "sfm.GeneralizedRayCorrespondence.origin1": {
+  "kind": "property",
+  "writable": true
+ },
+ "sfm.GeneralizedRayCorrespondence.origin2": {
+  "kind": "property",
+  "writable": true
+ },
+ "sfm.GetBestPoseFromEssentialMatrix": {
+  "kind": "function"
+ },
+ "sfm.GetEstimatedTracksFromReconstruction": {
+  "kind": "function"
+ },
+ "sfm.GetEstimatedViewsFromReconstruction": {
+  "kind": "function"
+ },
+ "sfm.GetSim3LieFromView": {
+  "kind": "function"
+ },
+ "sfm.GlobalPositionEstimatorType": {
+  "kind": "enum",
+  "members": {
+   "ART": 5,
+   "GLOMAP": 4,
+   "LEAST_UNSQUARED_DEVIATION": 2,
+   "LIGT": 3,
+   "LINEAR_TRIPLET": 1,
+   "NONLINEAR": 0
+  }
+ },
+ "sfm.GlobalReconstructionEstimator": {
+  "bases": [
+   "sfm.ReconstructionEstimator"
+  ],
+  "kind": "class"
+ },
+ "sfm.GlobalReconstructionEstimator.Estimate": {
+  "kind": "method"
+ },
+ "sfm.GlobalReconstructionEstimator.__init__": {
+  "kind": "method"
+ },
+ "sfm.GlobalRigReconstructor": {
+  "bases": [],
+  "kind": "class"
+ },
+ "sfm.GlobalRigReconstructor.Estimate": {
+  "kind": "method"
+ },
+ "sfm.GlobalRigReconstructor.__init__": {
+  "kind": "method"
+ },
+ "sfm.GlobalRigReconstructorOptions": {
+  "bases": [],
+  "kind": "class"
+ },
+ "sfm.GlobalRigReconstructorOptions.__init__": {
+  "kind": "method"
+ },
+ "sfm.GlobalRigReconstructorOptions.capture_graph_options": {
+  "kind": "property",
+  "writable": true
+ },
+ "sfm.GlobalRigReconstructorOptions.rescale_positions_to_metric_edges": {
+  "kind": "property",
+  "writable": true
+ },
+ "sfm.GlobalRigReconstructorOptions.sfm_options": {
+  "kind": "property",
+  "writable": true
+ },
+ "sfm.GlobalRigReconstructorOptions.use_rig_constrained_ba": {
+  "kind": "property",
+  "writable": true
+ },
+ "sfm.GlobalRigReconstructorOptions.use_rig_constraints_in_position_estimation": {
+  "kind": "property",
+  "writable": true
+ },
+ "sfm.GlobalRigReconstructorOptions.use_rig_edge_scales": {
+  "kind": "property",
+  "writable": true
+ },
+ "sfm.GlobalRotationEstimatorType": {
+  "kind": "enum",
+  "members": {
+   "HYBRID": 4,
+   "LAGRANGE_DUAL": 3,
+   "LINEAR": 2,
+   "NONLINEAR": 1,
+   "ROBUST_L1L2": 0
+  }
+ },
+ "sfm.GlomapPositionEstimator": {
+  "bases": [
+   "sfm.PositionEstimator"
+  ],
+  "kind": "class"
+ },
+ "sfm.GlomapPositionEstimator.EstimatePositions": {
+  "kind": "method"
+ },
+ "sfm.GlomapPositionEstimator.__init__": {
+  "kind": "method"
+ },
+ "sfm.GlomapPositionEstimatorOptions": {
+  "bases": [],
+  "kind": "class"
+ },
+ "sfm.GlomapPositionEstimatorOptions.__init__": {
+  "kind": "method"
+ },
+ "sfm.GlomapPositionEstimatorOptions.max_num_iterations": {
+  "kind": "property",
+  "writable": true
+ },
+ "sfm.GlomapPositionEstimatorOptions.max_num_tracks": {
+  "kind": "property",
+  "writable": true
+ },
+ "sfm.GlomapPositionEstimatorOptions.min_track_length": {
+  "kind": "property",
+  "writable": true
+ },
+ "sfm.GlomapPositionEstimatorOptions.num_threads": {
+  "kind": "property",
+  "writable": true
+ },
+ "sfm.GlomapPositionEstimatorOptions.pairwise_scale_prior_weight": {
+  "kind": "property",
+  "writable": true
+ },
+ "sfm.GlomapPositionEstimatorOptions.robust_loss_width": {
+  "kind": "property",
+  "writable": true
+ },
+ "sfm.GlomapPositionEstimatorOptions.use_pairwise_scale_priors": {
+  "kind": "property",
+  "writable": true
+ },
+ "sfm.GlomapPositionEstimatorOptions.write_points_to_reconstruction": {
+  "kind": "property",
+  "writable": true
+ },
+ "sfm.GravityPriorErrorType": {
+  "kind": "enum",
+  "members": {
+   "DIRECTION_CROSS": 1,
+   "VECTOR_DIFF": 0
+  }
+ },
+ "sfm.HUBER": {
+  "enum": "LossFunctionType",
+  "kind": "enum_value",
+  "name": "HUBER",
+  "value": 1
+ },
+ "sfm.HYBRID": {
+  "enum": "GlobalRotationEstimatorType",
+  "kind": "enum_value",
+  "name": "HYBRID",
+  "value": 4
+ },
+ "sfm.HybridReconstructionEstimator": {
+  "bases": [
+   "sfm.ReconstructionEstimator"
+  ],
+  "kind": "class"
+ },
+ "sfm.HybridReconstructionEstimator.Estimate": {
+  "kind": "method"
+ },
+ "sfm.HybridReconstructionEstimator.__init__": {
+  "kind": "method"
+ },
+ "sfm.HybridRotationEstimator": {
+  "bases": [
+   "sfm.RotationEstimator"
+  ],
+  "kind": "class"
+ },
+ "sfm.HybridRotationEstimator.EstimateRotations": {
+  "kind": "method"
+ },
+ "sfm.HybridRotationEstimator.__init__": {
+  "kind": "method"
+ },
+ "sfm.IDENTITY": {
+  "enum": "PreconditionerType",
+  "kind": "enum_value",
+  "name": "IDENTITY",
+  "value": 0
+ },
+ "sfm.INCREMENTAL": {
+  "enum": "ReconstructionEstimatorType",
+  "kind": "enum_value",
+  "name": "INCREMENTAL",
+  "value": 1
+ },
+ "sfm.INIT_FREE": {
+  "enum": "ReconstructionEstimatorType",
+  "kind": "enum_value",
+  "name": "INIT_FREE",
+  "value": 3
+ },
+ "sfm.INVALID": {
+  "enum": "CameraIntrinsicsModelType",
+  "kind": "enum_value",
+  "name": "INVALID",
+  "value": -1
+ },
+ "sfm.INVERSE_DEPTH": {
+  "enum": "TrackParametrizationType",
+  "kind": "enum_value",
+  "name": "INVERSE_DEPTH",
+  "value": 2
+ },
+ "sfm.ITERATIVE_SCHUR": {
+  "enum": "LinearSolverType",
+  "kind": "enum_value",
+  "name": "ITERATIVE_SCHUR",
+  "value": 5
+ },
+ "sfm.IncrementalReconstructionEstimator": {
+  "bases": [
+   "sfm.ReconstructionEstimator"
+  ],
+  "kind": "class"
+ },
+ "sfm.IncrementalReconstructionEstimator.Estimate": {
+  "kind": "method"
+ },
+ "sfm.IncrementalReconstructionEstimator.__init__": {
+  "kind": "method"
+ },
+ "sfm.IncrementalRigReconstructor": {
+  "bases": [],
+  "kind": "class"
+ },
+ "sfm.IncrementalRigReconstructor.Estimate": {
+  "kind": "method"
+ },
+ "sfm.IncrementalRigReconstructor.__init__": {
+  "kind": "method"
+ },
+ "sfm.IncrementalRigReconstructorOptions": {
+  "bases": [],
+  "kind": "class"
+ },
+ "sfm.IncrementalRigReconstructorOptions.__init__": {
+  "kind": "method"
+ },
+ "sfm.IncrementalRigReconstructorOptions.ba_options": {
+  "kind": "property",
+  "writable": true
+ },
+ "sfm.IncrementalRigReconstructorOptions.bundle_adjust_after_localize": {
+  "kind": "property",
+  "writable": true
+ },
+ "sfm.IncrementalRigReconstructorOptions.bundle_adjust_every_n_captures": {
+  "kind": "property",
+  "writable": true
+ },
+ "sfm.IncrementalRigReconstructorOptions.max_reprojection_error_in_pixels": {
+  "kind": "property",
+  "writable": true
+ },
+ "sfm.IncrementalRigReconstructorOptions.min_num_abs_pose_features": {
+  "kind": "property",
+  "writable": true
+ },
+ "sfm.IncrementalRigReconstructorOptions.min_num_inliers_for_localization": {
+  "kind": "property",
+  "writable": true
+ },
+ "sfm.IncrementalRigReconstructorOptions.min_triangulation_angle_degrees": {
+  "kind": "property",
+  "writable": true
+ },
+ "sfm.IncrementalRigReconstructorOptions.num_seed_candidates": {
+  "kind": "property",
+  "writable": true
+ },
+ "sfm.IncrementalRigReconstructorOptions.use_generalized_localization": {
+  "kind": "property",
+  "writable": true
+ },
+ "sfm.IncrementalRigReconstructorOptions.use_rig_constrained_ba": {
+  "kind": "property",
+  "writable": true
+ },
+ "sfm.InitFreeCameraInitType": {
+  "kind": "enum",
+  "members": {
+   "EUCLIDEAN_RANDOM": 3,
+   "NORMAL": 0,
+   "UNIFORM": 1,
+   "UNIT_CIRCLE": 2
+  }
+ },
+ "sfm.InitFreeDiagnostics": {
+  "bases": [],
+  "kind": "class"
+ },
+ "sfm.InitFreeDiagnostics.__init__": {
+  "kind": "method"
+ },
+ "sfm.InitFreeDiagnostics.best_restart": {
+  "kind": "property",
+  "writable": false
+ },
+ "sfm.InitFreeDiagnostics.bundle_adjustment_time": {
+  "kind": "property",
+  "writable": false
+ },
+ "sfm.InitFreeDiagnostics.dose_depth_scales": {
+  "kind": "property",
+  "writable": false
+ },
+ "sfm.InitFreeDiagnostics.dose_median_relative_depth_error": {
+  "kind": "property",
+  "writable": false
+ },
+ "sfm.InitFreeDiagnostics.dose_rms_reprojection_error_px": {
+  "kind": "property",
+  "writable": false
+ },
+ "sfm.InitFreeDiagnostics.dropped_view_ids": {
+  "kind": "property",
+  "writable": false
+ },
+ "sfm.InitFreeDiagnostics.focal_lengths": {
+  "kind": "property",
+  "writable": false
+ },
+ "sfm.InitFreeDiagnostics.fraction_in_front": {
+  "kind": "property",
+  "writable": false
+ },
+ "sfm.InitFreeDiagnostics.linear_mean_orthogonality_error": {
+  "kind": "property",
+  "writable": false
+ },
+ "sfm.InitFreeDiagnostics.mean_orthogonality_error": {
+  "kind": "property",
+  "writable": false
+ },
+ "sfm.InitFreeDiagnostics.metric_upgrade_success": {
+  "kind": "property",
+  "writable": false
+ },
+ "sfm.InitFreeDiagnostics.metric_upgrade_time": {
+  "kind": "property",
+  "writable": false
+ },
+ "sfm.InitFreeDiagnostics.num_cameras": {
+  "kind": "property",
+  "writable": false
+ },
+ "sfm.InitFreeDiagnostics.num_observations": {
+  "kind": "property",
+  "writable": false
+ },
+ "sfm.InitFreeDiagnostics.num_points": {
+  "kind": "property",
+  "writable": false
+ },
+ "sfm.InitFreeDiagnostics.num_rotation_terms": {
+  "kind": "property",
+  "writable": false
+ },
+ "sfm.InitFreeDiagnostics.ose_time": {
+  "kind": "property",
+  "writable": false
+ },
+ "sfm.InitFreeDiagnostics.problem_build_time": {
+  "kind": "property",
+  "writable": false
+ },
+ "sfm.InitFreeDiagnostics.restarts": {
+  "kind": "property",
+  "writable": false
+ },
+ "sfm.InitFreeDiagnostics.used_unrefined_fallback": {
+  "kind": "property",
+  "writable": false
+ },
+ "sfm.InitFreeOptions": {
+  "bases": [],
+  "kind": "class"
+ },
+ "sfm.InitFreeOptions.__init__": {
+  "kind": "method"
+ },
+ "sfm.InitFreeOptions.alpha": {
+  "kind": "property",
+  "writable": true
+ },
+ "sfm.InitFreeOptions.camera_init": {
+  "kind": "property",
+  "writable": true
+ },
+ "sfm.InitFreeOptions.dose_check_before_refinement": {
+  "kind": "property",
+  "writable": true
+ },
+ "sfm.InitFreeOptions.dose_depth_huber_width": {
+  "kind": "property",
+  "writable": true
+ },
+ "sfm.InitFreeOptions.dose_depth_weight": {
+  "kind": "property",
+  "writable": true
+ },
+ "sfm.InitFreeOptions.dose_depth_weight_schedule": {
+  "kind": "property",
+  "writable": true
+ },
+ "sfm.InitFreeOptions.dose_iterations_per_stage": {
+  "kind": "property",
+  "writable": true
+ },
+ "sfm.InitFreeOptions.dose_refinement": {
+  "kind": "property",
+  "writable": true
+ },
+ "sfm.InitFreeOptions.dose_robust_from_stage": {
+  "kind": "property",
+  "writable": true
+ },
+ "sfm.InitFreeOptions.expose_warmup_iterations": {
+  "kind": "property",
+  "writable": true
+ },
+ "sfm.InitFreeOptions.formulation": {
+  "kind": "property",
+  "writable": true
+ },
+ "sfm.InitFreeOptions.include_self_rotation_terms": {
+  "kind": "property",
+  "writable": true
+ },
+ "sfm.InitFreeOptions.max_camera_orthogonality_error": {
+  "kind": "property",
+  "writable": true
+ },
+ "sfm.InitFreeOptions.max_fraction_dropped_cameras": {
+  "kind": "property",
+  "writable": true
+ },
+ "sfm.InitFreeOptions.max_mean_orthogonality_error": {
+  "kind": "property",
+  "writable": true
+ },
+ "sfm.InitFreeOptions.max_relative_rotation_error_deg": {
+  "kind": "property",
+  "writable": true
+ },
+ "sfm.InitFreeOptions.max_translation_direction_error_deg": {
+  "kind": "property",
+  "writable": true
+ },
+ "sfm.InitFreeOptions.metric_upgrade": {
+  "kind": "property",
+  "writable": true
+ },
+ "sfm.InitFreeOptions.min_fraction_in_front": {
+  "kind": "property",
+  "writable": true
+ },
+ "sfm.InitFreeOptions.min_observations_per_view": {
+  "kind": "property",
+  "writable": true
+ },
+ "sfm.InitFreeOptions.min_rotation_information_points": {
+  "kind": "property",
+  "writable": true
+ },
+ "sfm.InitFreeOptions.min_track_length": {
+  "kind": "property",
+  "writable": true
+ },
+ "sfm.InitFreeOptions.min_upgrade_conditioning": {
+  "kind": "property",
+  "writable": true
+ },
+ "sfm.InitFreeOptions.num_random_restarts": {
+  "kind": "property",
+  "writable": true
+ },
+ "sfm.InitFreeOptions.num_threads": {
+  "kind": "property",
+  "writable": true
+ },
+ "sfm.InitFreeOptions.observation_normalization": {
+  "kind": "property",
+  "writable": true
+ },
+ "sfm.InitFreeOptions.projective_refinement": {
+  "kind": "property",
+  "writable": true
+ },
+ "sfm.InitFreeOptions.restart_selection": {
+  "kind": "property",
+  "writable": true
+ },
+ "sfm.InitFreeOptions.rotation_normal_weight": {
+  "kind": "property",
+  "writable": true
+ },
+ "sfm.InitFreeOptions.rotation_weight": {
+  "kind": "property",
+  "writable": true
+ },
+ "sfm.InitFreeOptions.rotation_weighting": {
+  "kind": "property",
+  "writable": true
+ },
+ "sfm.InitFreeOptions.run_metric_bundle_adjustment": {
+  "kind": "property",
+  "writable": true
+ },
+ "sfm.InitFreeOptions.seed": {
+  "kind": "property",
+  "writable": true
+ },
+ "sfm.InitFreeOptions.shared_focal_length": {
+  "kind": "property",
+  "writable": true
+ },
+ "sfm.InitFreeOptions.upgrade_unrefined_fallback": {
+  "kind": "property",
+  "writable": true
+ },
+ "sfm.InitFreeOptions.varpro": {
+  "kind": "property",
+  "writable": true
+ },
+ "sfm.InitFreeReconstructionEstimator": {
+  "bases": [
+   "sfm.ReconstructionEstimator"
+  ],
+  "kind": "class"
+ },
+ "sfm.InitFreeReconstructionEstimator.Diagnostics": {
+  "kind": "method"
+ },
+ "sfm.InitFreeReconstructionEstimator.Estimate": {
+  "kind": "method"
+ },
+ "sfm.InitFreeReconstructionEstimator.__init__": {
+  "kind": "method"
+ },
+ "sfm.InitFreeRestartDiagnostics": {
+  "bases": [],
+  "kind": "class"
+ },
+ "sfm.InitFreeRestartDiagnostics.__init__": {
+  "kind": "method"
+ },
+ "sfm.InitFreeRestartDiagnostics.converged": {
+  "kind": "property",
+  "writable": false
+ },
+ "sfm.InitFreeRestartDiagnostics.final_cost": {
+  "kind": "property",
+  "writable": false
+ },
+ "sfm.InitFreeRestartDiagnostics.initial_cost": {
+  "kind": "property",
+  "writable": false
+ },
+ "sfm.InitFreeRestartDiagnostics.message": {
+  "kind": "property",
+  "writable": false
+ },
+ "sfm.InitFreeRestartDiagnostics.num_iterations": {
+  "kind": "property",
+  "writable": false
+ },
+ "sfm.InitFreeRestartDiagnostics.ose_rms_error": {
+  "kind": "property",
+  "writable": false
+ },
+ "sfm.InitFreeRestartDiagnostics.pre_refinement_check_message": {
+  "kind": "property",
+  "writable": false
+ },
+ "sfm.InitFreeRestartDiagnostics.refined_num_outlier_observations": {
+  "kind": "property",
+  "writable": false
+ },
+ "sfm.InitFreeRestartDiagnostics.refined_rms_error": {
+  "kind": "property",
+  "writable": false
+ },
+ "sfm.InitFreeRestartDiagnostics.refined_truncated_rms_error": {
+  "kind": "property",
+  "writable": false
+ },
+ "sfm.InitFreeRestartDiagnostics.refinement_iterations": {
+  "kind": "property",
+  "writable": false
+ },
+ "sfm.InitFreeRestartDiagnostics.refinement_time_seconds": {
+  "kind": "property",
+  "writable": false
+ },
+ "sfm.InitFreeRestartDiagnostics.seed": {
+  "kind": "property",
+  "writable": false
+ },
+ "sfm.InitFreeRestartDiagnostics.solve_time_seconds": {
+  "kind": "property",
+  "writable": false
+ },
+ "sfm.InitFreeRestartDiagnostics.unrefined_upgrade_attempted": {
+  "kind": "property",
+  "writable": false
+ },
+ "sfm.InitFreeRestartDiagnostics.unrefined_upgrade_message": {
+  "kind": "property",
+  "writable": false
+ },
+ "sfm.InitFreeRestartDiagnostics.unrefined_upgrade_success": {
+  "kind": "property",
+  "writable": false
+ },
+ "sfm.InitFreeRestartDiagnostics.upgrade_attempted": {
+  "kind": "property",
+  "writable": false
+ },
+ "sfm.InitFreeRestartDiagnostics.upgrade_conditioning": {
+  "kind": "property",
+  "writable": false
+ },
+ "sfm.InitFreeRestartDiagnostics.upgrade_fraction_in_front": {
+  "kind": "property",
+  "writable": false
+ },
+ "sfm.InitFreeRestartDiagnostics.upgrade_mean_orthogonality_error": {
+  "kind": "property",
+  "writable": false
+ },
+ "sfm.InitFreeRestartDiagnostics.upgrade_message": {
+  "kind": "property",
+  "writable": false
+ },
+ "sfm.InitFreeRestartDiagnostics.upgrade_num_dropped_cameras": {
+  "kind": "property",
+  "writable": false
+ },
+ "sfm.InitFreeRestartDiagnostics.upgrade_relative_rotation_error_deg": {
+  "kind": "property",
+  "writable": false
+ },
+ "sfm.InitFreeRestartDiagnostics.upgrade_success": {
+  "kind": "property",
+  "writable": false
+ },
+ "sfm.InitFreeRestartDiagnostics.upgrade_translation_direction_error_deg": {
+  "kind": "property",
+  "writable": false
+ },
+ "sfm.InitFreeRestartSelection": {
+  "kind": "enum",
+  "members": {
+   "OSE_COST": 0,
+   "REPROJECTION_ERROR": 1
+  }
+ },
+ "sfm.IntrinsicsToCalibrationMatrix": {
+  "kind": "function"
+ },
+ "sfm.IsTriangulatedPointInFrontOfCameras": {
+  "kind": "function"
+ },
+ "sfm.JACOBI": {
+  "enum": "PreconditionerType",
+  "kind": "enum_value",
+  "name": "JACOBI",
+  "value": 1
+ },
+ "sfm.KNEIP": {
+  "enum": "PnPType",
+  "kind": "enum_value",
+  "name": "KNEIP",
+  "value": 0
+ },
+ "sfm.L2_MINIMIZATION": {
+  "enum": "TriangulationMethodType",
+  "kind": "enum_value",
+  "name": "L2_MINIMIZATION",
+  "value": 2
+ },
+ "sfm.LAGRANGE_DUAL": {
+  "enum": "GlobalRotationEstimatorType",
+  "kind": "enum_value",
+  "name": "LAGRANGE_DUAL",
+  "value": 3
+ },
+ "sfm.LAPACK": {
+  "enum": "DenseLinearAlgebraLibraryType",
+  "kind": "enum_value",
+  "name": "LAPACK",
+  "value": 1
+ },
+ "sfm.LEAST_UNSQUARED_DEVIATION": {
+  "enum": "GlobalPositionEstimatorType",
+  "kind": "enum_value",
+  "name": "LEAST_UNSQUARED_DEVIATION",
+  "value": 2
+ },
+ "sfm.LIGT": {
+  "enum": "GlobalPositionEstimatorType",
+  "kind": "enum_value",
+  "name": "LIGT",
+  "value": 3
+ },
+ "sfm.LINEAR": {
+  "enum": "GlobalRotationEstimatorType",
+  "kind": "enum_value",
+  "name": "LINEAR",
+  "value": 2
+ },
+ "sfm.LINEAR_TRIPLET": {
+  "enum": "GlobalPositionEstimatorType",
+  "kind": "enum_value",
+  "name": "LINEAR_TRIPLET",
+  "value": 1
+ },
+ "sfm.LMED": {
+  "enum": "RansacType",
+  "kind": "enum_value",
+  "name": "LMED",
+  "value": 2
+ },
+ "sfm.LagrangeDualRotationEstimator": {
+  "bases": [
+   "sfm.RotationEstimator"
+  ],
+  "kind": "class"
+ },
+ "sfm.LagrangeDualRotationEstimator.EstimateRotations": {
+  "kind": "method"
+ },
+ "sfm.LagrangeDualRotationEstimator.__init__": {
+  "kind": "method"
+ },
+ "sfm.LeastUnsquaredDeviationPositionEstimator": {
+  "bases": [
+   "sfm.PositionEstimator"
+  ],
+  "kind": "class"
+ },
+ "sfm.LeastUnsquaredDeviationPositionEstimator.EstimatePositions": {
+  "kind": "method"
+ },
+ "sfm.LeastUnsquaredDeviationPositionEstimator.__init__": {
+  "kind": "method"
+ },
+ "sfm.LeastUnsquaredDeviationPositionEstimatorOptions": {
+  "bases": [],
+  "kind": "class"
+ },
+ "sfm.LeastUnsquaredDeviationPositionEstimatorOptions.__init__": {
+  "kind": "method"
+ },
+ "sfm.LeastUnsquaredDeviationPositionEstimatorOptions.convergence_criterion": {
+  "kind": "property",
+  "writable": true
+ },
+ "sfm.LeastUnsquaredDeviationPositionEstimatorOptions.max_num_iterations": {
+  "kind": "property",
+  "writable": true
+ },
+ "sfm.LeastUnsquaredDeviationPositionEstimatorOptions.max_num_reweighted_iterations": {
+  "kind": "property",
+  "writable": true
+ },
+ "sfm.LeastUnsquaredDeviationPositionEstimatorOptions.min_valid_scale_estimate": {
+  "kind": "property",
+  "writable": true
+ },
+ "sfm.LeastUnsquaredDeviationPositionEstimatorOptions.use_scale_estimates": {
+  "kind": "property",
+  "writable": true
+ },
+ "sfm.LiGTPositionEstimator": {
+  "bases": [
+   "sfm.PositionEstimator"
+  ],
+  "kind": "class"
+ },
+ "sfm.LiGTPositionEstimator.EstimatePositions": {
+  "kind": "method"
+ },
+ "sfm.LiGTPositionEstimator.__init__": {
+  "kind": "method"
+ },
+ "sfm.LiGTPositionEstimatorOptions": {
+  "bases": [],
+  "kind": "class"
+ },
+ "sfm.LiGTPositionEstimatorOptions.__init__": {
+  "kind": "method"
+ },
+ "sfm.LiGTPositionEstimatorOptions.eigensolver_threshold": {
+  "kind": "property",
+  "writable": true
+ },
+ "sfm.LiGTPositionEstimatorOptions.irls_convergence_threshold": {
+  "kind": "property",
+  "writable": true
+ },
+ "sfm.LiGTPositionEstimatorOptions.irls_scale_multiplier": {
+  "kind": "property",
+  "writable": true
+ },
+ "sfm.LiGTPositionEstimatorOptions.max_num_views_svd": {
+  "kind": "property",
+  "writable": true
+ },
+ "sfm.LiGTPositionEstimatorOptions.max_power_iterations": {
+  "kind": "property",
+  "writable": true
+ },
+ "sfm.LiGTPositionEstimatorOptions.min_tracks_per_view": {
+  "kind": "property",
+  "writable": true
+ },
+ "sfm.LiGTPositionEstimatorOptions.normalize_constraints": {
+  "kind": "property",
+  "writable": true
+ },
+ "sfm.LiGTPositionEstimatorOptions.num_irls_iterations": {
+  "kind": "property",
+  "writable": true
+ },
+ "sfm.LiGTPositionEstimatorOptions.num_threads": {
+  "kind": "property",
+  "writable": true
+ },
+ "sfm.LiGTPositionEstimatorOptions.use_scale_constraint": {
+  "kind": "property",
+  "writable": true
+ },
+ "sfm.LinearPositionEstimator": {
+  "bases": [
+   "sfm.PositionEstimator"
+  ],
+  "kind": "class"
+ },
+ "sfm.LinearPositionEstimator.EstimatePositions": {
+  "kind": "method"
+ },
+ "sfm.LinearPositionEstimator.__init__": {
+  "kind": "method"
+ },
+ "sfm.LinearPositionEstimatorOptions": {
+  "bases": [],
+  "kind": "class"
+ },
+ "sfm.LinearPositionEstimatorOptions.__init__": {
+  "kind": "method"
+ },
+ "sfm.LinearPositionEstimatorOptions.eigensolver_threshold": {
+  "kind": "property",
+  "writable": true
+ },
+ "sfm.LinearPositionEstimatorOptions.max_power_iterations": {
+  "kind": "property",
+  "writable": true
+ },
+ "sfm.LinearPositionEstimatorOptions.num_threads": {
+  "kind": "property",
+  "writable": true
+ },
+ "sfm.LinearRotationEstimator": {
+  "bases": [
+   "sfm.RotationEstimator"
+  ],
+  "kind": "class"
+ },
+ "sfm.LinearRotationEstimator.AddRelativeRotationConstraint": {
+  "kind": "method"
+ },
+ "sfm.LinearRotationEstimator.EstimateRotations": {
+  "kind": "method"
+ },
+ "sfm.LinearRotationEstimator.__init__": {
+  "kind": "method"
+ },
+ "sfm.LinearSolverType": {
+  "kind": "enum",
+  "members": {
+   "CGNR": 6,
+   "DENSE_NORMAL_CHOLESKY": 0,
+   "DENSE_QR": 1,
+   "DENSE_SCHUR": 3,
+   "ITERATIVE_SCHUR": 5,
+   "SPARSE_NORMAL_CHOLESKY": 2,
+   "SPARSE_SCHUR": 4
+  }
+ },
+ "sfm.LocalizeViewToReconstruction": {
+  "kind": "function"
+ },
+ "sfm.LocalizeViewToReconstructionOptions": {
+  "bases": [],
+  "kind": "class"
+ },
+ "sfm.LocalizeViewToReconstructionOptions.__init__": {
+  "kind": "method"
+ },
+ "sfm.LocalizeViewToReconstructionOptions.assume_known_orientation": {
+  "kind": "property",
+  "writable": true
+ },
+ "sfm.LocalizeViewToReconstructionOptions.ba_options": {
+  "kind": "property",
+  "writable": true
+ },
+ "sfm.LocalizeViewToReconstructionOptions.bundle_adjust_view": {
+  "kind": "property",
+  "writable": true
+ },
+ "sfm.LocalizeViewToReconstructionOptions.min_num_inliers": {
+  "kind": "property",
+  "writable": true
+ },
+ "sfm.LocalizeViewToReconstructionOptions.pnp_type": {
+  "kind": "property",
+  "writable": true
+ },
+ "sfm.LocalizeViewToReconstructionOptions.ransac_params": {
+  "kind": "property",
+  "writable": true
+ },
+ "sfm.LocalizeViewToReconstructionOptions.reprojection_error_threshold_pixels": {
+  "kind": "property",
+  "writable": true
+ },
+ "sfm.LossFunctionType": {
+  "kind": "enum",
+  "members": {
+   "ARCTAN": 4,
+   "CAUCHY": 3,
+   "HUBER": 1,
+   "SOFTLONE": 2,
+   "TRIVIAL": 0,
+   "TUKEY": 5
+  }
+ },
+ "sfm.MIDPOINT": {
+  "enum": "TriangulationMethodType",
+  "kind": "enum_value",
+  "name": "MIDPOINT",
+  "value": 0
+ },
+ "sfm.MLPnP": {
+  "kind": "function"
+ },
+ "sfm.MetricUpgradeOptions": {
+  "bases": [],
+  "kind": "class"
+ },
+ "sfm.MetricUpgradeOptions.__init__": {
+  "kind": "method"
+ },
+ "sfm.MetricUpgradeOptions.camera_mask": {
+  "kind": "property",
+  "writable": true
+ },
+ "sfm.MetricUpgradeOptions.max_num_iterations": {
+  "kind": "property",
+  "writable": true
+ },
+ "sfm.MetricUpgradeOptions.nonlinear_refinement": {
+  "kind": "property",
+  "writable": true
+ },
+ "sfm.MetricUpgradeOptions.radial_cameras": {
+  "kind": "property",
+  "writable": true
+ },
+ "sfm.MetricUpgradeOptions.shared_focal_length": {
+  "kind": "property",
+  "writable": true
+ },
+ "sfm.MetricUpgradeResult": {
+  "bases": [],
+  "kind": "class"
+ },
+ "sfm.MetricUpgradeResult.H": {
+  "kind": "property",
+  "writable": false
+ },
+ "sfm.MetricUpgradeResult.__init__": {
+  "kind": "method"
+ },
+ "sfm.MetricUpgradeResult.camera_orthogonality_errors": {
+  "kind": "property",
+  "writable": false
+ },
+ "sfm.MetricUpgradeResult.conditioning": {
+  "kind": "property",
+  "writable": false
+ },
+ "sfm.MetricUpgradeResult.focal_lengths": {
+  "kind": "property",
+  "writable": false
+ },
+ "sfm.MetricUpgradeResult.fraction_in_front": {
+  "kind": "property",
+  "writable": false
+ },
+ "sfm.MetricUpgradeResult.linear_mean_orthogonality_error": {
+  "kind": "property",
+  "writable": false
+ },
+ "sfm.MetricUpgradeResult.mean_orthogonality_error": {
+  "kind": "property",
+  "writable": false
+ },
+ "sfm.MetricUpgradeResult.nonlinear_refinement_run": {
+  "kind": "property",
+  "writable": false
+ },
+ "sfm.MetricUpgradeResult.point_valid": {
+  "kind": "property",
+  "writable": false
+ },
+ "sfm.MetricUpgradeResult.points": {
+  "kind": "property",
+  "writable": false
+ },
+ "sfm.MetricUpgradeResult.rotations": {
+  "kind": "property",
+  "writable": false
+ },
+ "sfm.MetricUpgradeResult.translations": {
+  "kind": "property",
+  "writable": false
+ },
+ "sfm.MetricUpgradeType": {
+  "kind": "enum",
+  "members": {
+   "LINEAR": 1,
+   "LINEAR_AND_NONLINEAR": 2,
+   "NONE": 0
+  }
+ },
+ "sfm.MonoDepthRelativePoseResult": {
+  "bases": [],
+  "kind": "class"
+ },
+ "sfm.MonoDepthRelativePoseResult.__init__": {
+  "kind": "method"
+ },
+ "sfm.MonoDepthRelativePoseResult.focal_length1": {
+  "kind": "property",
+  "writable": true
+ },
+ "sfm.MonoDepthRelativePoseResult.focal_length2": {
+  "kind": "property",
+  "writable": true
+ },
+ "sfm.MonoDepthRelativePoseResult.position": {
+  "kind": "property",
+  "writable": true
+ },
+ "sfm.MonoDepthRelativePoseResult.rotation": {
+  "kind": "property",
+  "writable": true
+ },
+ "sfm.MonoDepthRelativePoseResult.scale": {
+  "kind": "property",
+  "writable": true
+ },
+ "sfm.MonoDepthRelativePoseResult.shift1": {
+  "kind": "property",
+  "writable": true
+ },
+ "sfm.MonoDepthRelativePoseResult.shift2": {
+  "kind": "property",
+  "writable": true
+ },
+ "sfm.NONE": {
+  "enum": "OptimizeIntrinsicsType",
+  "kind": "enum_value",
+  "name": "NONE",
+  "value": 0
+ },
+ "sfm.NONLINEAR": {
+  "enum": "GlobalRotationEstimatorType",
+  "kind": "enum_value",
+  "name": "NONLINEAR",
+  "value": 1
+ },
+ "sfm.NonlinearPositionEstimator": {
+  "bases": [
+   "sfm.PositionEstimator"
+  ],
+  "kind": "class"
+ },
+ "sfm.NonlinearPositionEstimator.EstimatePositions": {
+  "kind": "method"
+ },
+ "sfm.NonlinearPositionEstimator.EstimateRemainingPositionsInRecon": {
+  "kind": "method"
+ },
+ "sfm.NonlinearPositionEstimator.__init__": {
+  "kind": "method"
+ },
+ "sfm.NonlinearPositionEstimatorOptions": {
+  "bases": [],
+  "kind": "class"
+ },
+ "sfm.NonlinearPositionEstimatorOptions.__init__": {
+  "kind": "method"
+ },
+ "sfm.NonlinearPositionEstimatorOptions.eigensolver_threshold": {
+  "kind": "property",
+  "writable": true
+ },
+ "sfm.NonlinearPositionEstimatorOptions.max_num_iterations": {
+  "kind": "property",
+  "writable": true
+ },
+ "sfm.NonlinearPositionEstimatorOptions.max_power_iterations": {
+  "kind": "property",
+  "writable": true
+ },
+ "sfm.NonlinearPositionEstimatorOptions.min_num_points_per_view": {
+  "kind": "property",
+  "writable": true
+ },
+ "sfm.NonlinearPositionEstimatorOptions.num_threads": {
+  "kind": "property",
+  "writable": true
+ },
+ "sfm.NonlinearPositionEstimatorOptions.point_to_camera_weight": {
+  "kind": "property",
+  "writable": true
+ },
+ "sfm.NonlinearPositionEstimatorOptions.robust_loss_width": {
+  "kind": "property",
+  "writable": true
+ },
+ "sfm.NonlinearRotationEstimator": {
+  "bases": [
+   "sfm.RotationEstimator"
+  ],
+  "kind": "class"
+ },
+ "sfm.NonlinearRotationEstimator.EstimateRotations": {
+  "kind": "method"
+ },
+ "sfm.NonlinearRotationEstimator.__init__": {
+  "kind": "method"
+ },
+ "sfm.NormalizedEightPointFundamentalMatrix": {
+  "kind": "function"
+ },
+ "sfm.NumEstimatedTracks": {
+  "kind": "function"
+ },
+ "sfm.NumEstimatedViews": {
+  "kind": "function"
+ },
+ "sfm.ORTHOGRAPHIC": {
+  "enum": "CameraIntrinsicsModelType",
+  "kind": "enum_value",
+  "name": "ORTHOGRAPHIC",
+  "value": 7
+ },
+ "sfm.OptimizeAbsolutePoseOnNormFeatures": {
+  "kind": "function"
+ },
+ "sfm.OptimizeAlignmentSim3": {
+  "kind": "function"
+ },
+ "sfm.OptimizeIntrinsicsType": {
+  "kind": "enum",
+  "members": {
+   "ALL": 63,
+   "ASPECT_RATIO": 2,
+   "DISTORTION": 48,
+   "FOCAL_LENGTH": 1,
+   "FOCAL_LENGTH_DISTORTION": 49,
+   "FOCAL_LENGTH_RADIAL_DISTORTION": 17,
+   "NONE": 0,
+   "PRINCIPAL_POINTS": 8,
+   "RADIAL_DISTORTION": 16,
+   "SKEW": 4,
+   "TANGENTIAL_DISTORTION": 32
+  }
+ },
+ "sfm.OptimizeRelativePositionWithKnownRotation": {
+  "kind": "function"
+ },
+ "sfm.OrthographicCameraModel": {
+  "bases": [
+   "sfm.CameraIntrinsicsModel"
+  ],
+  "kind": "class"
+ },
+ "sfm.OrthographicCameraModel.AspectRatio": {
+  "kind": "method"
+ },
+ "sfm.OrthographicCameraModel.CameraIntrinsicsPriorFromIntrinsics": {
+  "kind": "method"
+ },
+ "sfm.OrthographicCameraModel.GetCalibrationMatrix": {
+  "kind": "method"
+ },
+ "sfm.OrthographicCameraModel.GetSubsetFromOptimizeIntrinsicsType": {
+  "kind": "method"
+ },
+ "sfm.OrthographicCameraModel.NumParameters": {
+  "kind": "method"
+ },
+ "sfm.OrthographicCameraModel.PrintIntrinsics": {
+  "kind": "method"
+ },
+ "sfm.OrthographicCameraModel.RadialDistortion1": {
+  "kind": "method"
+ },
+ "sfm.OrthographicCameraModel.RadialDistortion2": {
+  "kind": "method"
+ },
+ "sfm.OrthographicCameraModel.SetAspectRatio": {
+  "kind": "method"
+ },
+ "sfm.OrthographicCameraModel.SetFromCameraIntrinsicsPriors": {
+  "kind": "method"
+ },
+ "sfm.OrthographicCameraModel.SetRadialDistortion": {
+  "kind": "method"
+ },
+ "sfm.OrthographicCameraModel.SetSkew": {
+  "kind": "method"
+ },
+ "sfm.OrthographicCameraModel.Skew": {
+  "kind": "method"
+ },
+ "sfm.OrthographicCameraModel.Type": {
+  "kind": "method"
+ },
+ "sfm.OrthographicCameraModel.__init__": {
+  "kind": "method"
+ },
+ "sfm.OrthographicCameraModel.kIntrinsicsSize": {
+  "kind": "property",
+  "writable": false
+ },
+ "sfm.OseFormulationType": {
+  "kind": "enum",
+  "members": {
+   "DOSE": 5,
+   "EXPOSE": 3,
+   "POSE": 0,
+   "POSE_ROT": 4,
+   "ROSE": 1,
+   "RPOSE": 2
+  }
+ },
+ "sfm.OseObservationNormalization": {
+  "kind": "enum",
+  "members": {
+   "CALIBRATED_RAYS": 0,
+   "PIXEL_ISOTROPIC": 1
+  }
+ },
+ "sfm.OseProblem": {
+  "bases": [],
+  "kind": "class"
+ },
+ "sfm.OseProblem.NumCameras": {
+  "kind": "method"
+ },
+ "sfm.OseProblem.NumObservations": {
+  "kind": "method"
+ },
+ "sfm.OseProblem.NumPoints": {
+  "kind": "method"
+ },
+ "sfm.OseProblem.__init__": {
+  "kind": "method"
+ },
+ "sfm.OseProblem.focal_lengths": {
+  "kind": "property",
+  "writable": false
+ },
+ "sfm.OseProblem.normalization": {
+  "kind": "property",
+  "writable": false
+ },
+ "sfm.OseProblem.normalizations": {
+  "kind": "property",
+  "writable": false
+ },
+ "sfm.OseProblem.observation_camera": {
+  "kind": "property",
+  "writable": false
+ },
+ "sfm.OseProblem.observation_depths": {
+  "kind": "property",
+  "writable": false
+ },
+ "sfm.OseProblem.observation_point": {
+  "kind": "property",
+  "writable": false
+ },
+ "sfm.OseProblem.observations": {
+  "kind": "property",
+  "writable": false
+ },
+ "sfm.OseProblem.point_offsets": {
+  "kind": "property",
+  "writable": false
+ },
+ "sfm.OseProblem.rotation_terms": {
+  "kind": "property",
+  "writable": false
+ },
+ "sfm.OseProblem.track_ids": {
+  "kind": "property",
+  "writable": false
+ },
+ "sfm.OseProblem.view_ids": {
+  "kind": "property",
+  "writable": false
+ },
+ "sfm.OseRotationTerm": {
+  "bases": [],
+  "kind": "class"
+ },
+ "sfm.OseRotationTerm.__init__": {
+  "kind": "method"
+ },
+ "sfm.OseRotationTerm.camera_a": {
+  "kind": "property",
+  "writable": true
+ },
+ "sfm.OseRotationTerm.camera_b": {
+  "kind": "property",
+  "writable": true
+ },
+ "sfm.OseRotationTerm.relative_rotation": {
+  "kind": "property",
+  "writable": true
+ },
+ "sfm.OseRotationTerm.sqrt_weight_matrix": {
+  "kind": "property",
+  "writable": true
+ },
+ "sfm.OseRotationTerm.weight": {
+  "kind": "property",
+  "writable": true
+ },
+ "sfm.OseSolution": {
+  "bases": [],
+  "kind": "class"
+ },
+ "sfm.OseSolution.__init__": {
+  "kind": "method"
+ },
+ "sfm.OseSolution.cameras": {
+  "kind": "property",
+  "writable": false
+ },
+ "sfm.OseSolution.converged": {
+  "kind": "property",
+  "writable": false
+ },
+ "sfm.OseSolution.cost_history": {
+  "kind": "property",
+  "writable": false
+ },
+ "sfm.OseSolution.final_cost": {
+  "kind": "property",
+  "writable": false
+ },
+ "sfm.OseSolution.initial_cost": {
+  "kind": "property",
+  "writable": false
+ },
+ "sfm.OseSolution.message": {
+  "kind": "property",
+  "writable": false
+ },
+ "sfm.OseSolution.num_iterations": {
+  "kind": "property",
+  "writable": false
+ },
+ "sfm.OseSolution.points": {
+  "kind": "property",
+  "writable": false
+ },
+ "sfm.OseSolution.solve_time_seconds": {
+  "kind": "property",
+  "writable": false
+ },
+ "sfm.PINHOLE": {
+  "enum": "CameraIntrinsicsModelType",
+  "kind": "enum_value",
+  "name": "PINHOLE",
+  "value": 0
+ },
+ "sfm.PINHOLE_RADIAL_TANGENTIAL": {
+  "enum": "CameraIntrinsicsModelType",
+  "kind": "enum_value",
+  "name": "PINHOLE_RADIAL_TANGENTIAL",
+  "value": 1
+ },
+ "sfm.POINT_TO_PLANE": {
+  "enum": "Sim3AlignmentType",
+  "kind": "enum_value",
+  "name": "POINT_TO_PLANE",
+  "value": 2
+ },
+ "sfm.POINT_TO_POINT": {
+  "enum": "Sim3AlignmentType",
+  "kind": "enum_value",
+  "name": "POINT_TO_POINT",
+  "value": 0
+ },
+ "sfm.PRINCIPAL_POINTS": {
+  "enum": "OptimizeIntrinsicsType",
+  "kind": "enum_value",
+  "name": "PRINCIPAL_POINTS",
+  "value": 8
+ },
+ "sfm.PROSAC": {
+  "enum": "RansacType",
+  "kind": "enum_value",
+  "name": "PROSAC",
+  "value": 1
+ },
+ "sfm.PinholeCameraModel": {
+  "bases": [
+   "sfm.CameraIntrinsicsModel"
+  ],
+  "kind": "class"
+ },
+ "sfm.PinholeCameraModel.AspectRatio": {
+  "kind": "method"
+ },
+ "sfm.PinholeCameraModel.CameraIntrinsicsPriorFromIntrinsics": {
+  "kind": "method"
+ },
+ "sfm.PinholeCameraModel.GetCalibrationMatrix": {
+  "kind": "method"
+ },
+ "sfm.PinholeCameraModel.GetSubsetFromOptimizeIntrinsicsType": {
+  "kind": "method"
+ },
+ "sfm.PinholeCameraModel.NumParameters": {
+  "kind": "method"
+ },
+ "sfm.PinholeCameraModel.PrintIntrinsics": {
+  "kind": "method"
+ },
+ "sfm.PinholeCameraModel.RadialDistortion1": {
+  "kind": "method"
+ },
+ "sfm.PinholeCameraModel.RadialDistortion2": {
+  "kind": "method"
+ },
+ "sfm.PinholeCameraModel.SetAspectRatio": {
+  "kind": "method"
+ },
+ "sfm.PinholeCameraModel.SetFromCameraIntrinsicsPriors": {
+  "kind": "method"
+ },
+ "sfm.PinholeCameraModel.SetRadialDistortion": {
+  "kind": "method"
+ },
+ "sfm.PinholeCameraModel.SetSkew": {
+  "kind": "method"
+ },
+ "sfm.PinholeCameraModel.Skew": {
+  "kind": "method"
+ },
+ "sfm.PinholeCameraModel.Type": {
+  "kind": "method"
+ },
+ "sfm.PinholeCameraModel.__init__": {
+  "kind": "method"
+ },
+ "sfm.PinholeCameraModel.kIntrinsicsSize": {
+  "kind": "property",
+  "writable": false
+ },
+ "sfm.PinholeRadialTangentialCameraModel": {
+  "bases": [
+   "sfm.CameraIntrinsicsModel"
+  ],
+  "kind": "class"
+ },
+ "sfm.PinholeRadialTangentialCameraModel.AspectRatio": {
+  "kind": "method"
+ },
+ "sfm.PinholeRadialTangentialCameraModel.CameraIntrinsicsPriorFromIntrinsics": {
+  "kind": "method"
+ },
+ "sfm.PinholeRadialTangentialCameraModel.GetCalibrationMatrix": {
+  "kind": "method"
+ },
+ "sfm.PinholeRadialTangentialCameraModel.GetSubsetFromOptimizeIntrinsicsType": {
+  "kind": "method"
+ },
+ "sfm.PinholeRadialTangentialCameraModel.NumParameters": {
+  "kind": "method"
+ },
+ "sfm.PinholeRadialTangentialCameraModel.PrintIntrinsics": {
+  "kind": "method"
+ },
+ "sfm.PinholeRadialTangentialCameraModel.RadialDistortion1": {
+  "kind": "method"
+ },
+ "sfm.PinholeRadialTangentialCameraModel.RadialDistortion2": {
+  "kind": "method"
+ },
+ "sfm.PinholeRadialTangentialCameraModel.RadialDistortion3": {
+  "kind": "method"
+ },
+ "sfm.PinholeRadialTangentialCameraModel.SetAspectRatio": {
+  "kind": "method"
+ },
+ "sfm.PinholeRadialTangentialCameraModel.SetFromCameraIntrinsicsPriors": {
+  "kind": "method"
+ },
+ "sfm.PinholeRadialTangentialCameraModel.SetRadialDistortion": {
+  "kind": "method"
+ },
+ "sfm.PinholeRadialTangentialCameraModel.SetSkew": {
+  "kind": "method"
+ },
+ "sfm.PinholeRadialTangentialCameraModel.SetTangentialDistortion": {
+  "kind": "method"
+ },
+ "sfm.PinholeRadialTangentialCameraModel.Skew": {
+  "kind": "method"
+ },
+ "sfm.PinholeRadialTangentialCameraModel.TangentialDistortion1": {
+  "kind": "method"
+ },
+ "sfm.PinholeRadialTangentialCameraModel.TangentialDistortion2": {
+  "kind": "method"
+ },
+ "sfm.PinholeRadialTangentialCameraModel.Type": {
+  "kind": "method"
+ },
+ "sfm.PinholeRadialTangentialCameraModel.__init__": {
+  "kind": "method"
+ },
+ "sfm.PinholeRadialTangentialCameraModel.kIntrinsicsSize": {
+  "kind": "property",
+  "writable": false
+ },
+ "sfm.PlanarUncalibratedOrthographicPose": {
+  "kind": "function"
+ },
+ "sfm.Plane": {
+  "bases": [],
+  "kind": "class"
+ },
+ "sfm.Plane.__init__": {
+  "kind": "method"
+ },
+ "sfm.Plane.point": {
+  "kind": "property",
+  "writable": true
+ },
+ "sfm.Plane.unit_normal": {
+  "kind": "property",
+  "writable": true
+ },
+ "sfm.PnPType": {
+  "kind": "enum",
+  "members": {
+   "DLS": 2,
+   "KNEIP": 0,
+   "MLPnP": 3,
+   "SQPnP": 1
+  }
+ },
+ "sfm.PoseFromThreePoints": {
+  "kind": "function"
+ },
+ "sfm.PositionEstimator": {
+  "bases": [],
+  "kind": "class"
+ },
+ "sfm.PositionEstimator.__init__": {
+  "kind": "method"
+ },
+ "sfm.PositionFromTwoRays": {
+  "kind": "function"
+ },
+ "sfm.PreconditionerType": {
+  "kind": "enum",
+  "members": {
+   "CLUSTER_JACOBI": 3,
+   "CLUSTER_TRIDIAGONAL": 4,
+   "IDENTITY": 0,
+   "JACOBI": 1,
+   "SCHUR_JACOBI": 2
+  }
+ },
+ "sfm.PriorScalar": {
+  "bases": [],
+  "kind": "class"
+ },
+ "sfm.PriorScalar.__init__": {
+  "kind": "method"
+ },
+ "sfm.PriorScalar.is_set": {
+  "kind": "property",
+  "writable": true
+ },
+ "sfm.PriorScalar.value": {
+  "kind": "property",
+  "writable": true
+ },
+ "sfm.PriorVector2d": {
+  "bases": [],
+  "kind": "class"
+ },
+ "sfm.PriorVector2d.__init__": {
+  "kind": "method"
+ },
+ "sfm.PriorVector2d.is_set": {
+  "kind": "property",
+  "writable": true
+ },
+ "sfm.PriorVector2d.value": {
+  "kind": "property",
+  "writable": true
+ },
+ "sfm.PriorVector3d": {
+  "bases": [],
+  "kind": "class"
+ },
+ "sfm.PriorVector3d.__init__": {
+  "kind": "method"
+ },
+ "sfm.PriorVector3d.is_set": {
+  "kind": "property",
+  "writable": true
+ },
+ "sfm.PriorVector3d.value": {
+  "kind": "property",
+  "writable": true
+ },
+ "sfm.PriorVector4d": {
+  "bases": [],
+  "kind": "class"
+ },
+ "sfm.PriorVector4d.__init__": {
+  "kind": "method"
+ },
+ "sfm.PriorVector4d.is_set": {
+  "kind": "property",
+  "writable": true
+ },
+ "sfm.PriorVector4d.value": {
+  "kind": "property",
+  "writable": true
+ },
+ "sfm.PriorVector6d": {
+  "bases": [],
+  "kind": "class"
+ },
+ "sfm.PriorVector6d.__init__": {
+  "kind": "method"
+ },
+ "sfm.PriorVector6d.is_set": {
+  "kind": "property",
+  "writable": true
+ },
+ "sfm.PriorVector6d.value": {
+  "kind": "property",
+  "writable": true
+ },
+ "sfm.ProjectionMatricesFromFundamentalMatrix": {
+  "kind": "function"
+ },
+ "sfm.ProjectiveReconstruction": {
+  "bases": [],
+  "kind": "class"
+ },
+ "sfm.ProjectiveReconstruction.__init__": {
+  "kind": "method"
+ },
+ "sfm.ProjectiveReconstruction.cameras": {
+  "kind": "property",
+  "writable": false
+ },
+ "sfm.ProjectiveReconstruction.points": {
+  "kind": "property",
+  "writable": false
+ },
+ "sfm.ProjectiveRefinementOptions": {
+  "bases": [],
+  "kind": "class"
+ },
+ "sfm.ProjectiveRefinementOptions.__init__": {
+  "kind": "method"
+ },
+ "sfm.ProjectiveRefinementOptions.deterministic": {
+  "kind": "property",
+  "writable": true
+ },
+ "sfm.ProjectiveRefinementOptions.function_tolerance": {
+  "kind": "property",
+  "writable": true
+ },
+ "sfm.ProjectiveRefinementOptions.loss_function_type": {
+  "kind": "property",
+  "writable": true
+ },
+ "sfm.ProjectiveRefinementOptions.max_num_iterations": {
+  "kind": "property",
+  "writable": true
+ },
+ "sfm.ProjectiveRefinementOptions.outlier_rejection_rounds": {
+  "kind": "property",
+  "writable": true
+ },
+ "sfm.ProjectiveRefinementOptions.outlier_threshold": {
+  "kind": "property",
+  "writable": true
+ },
+ "sfm.ProjectiveRefinementOptions.robust_loss_width": {
+  "kind": "property",
+  "writable": true
+ },
+ "sfm.ProjectiveRefinementOptions.verbose": {
+  "kind": "property",
+  "writable": true
+ },
+ "sfm.ProjectiveRefinementResult": {
+  "bases": [],
+  "kind": "class"
+ },
+ "sfm.ProjectiveRefinementResult.__init__": {
+  "kind": "method"
+ },
+ "sfm.ProjectiveRefinementResult.cameras": {
+  "kind": "property",
+  "writable": false
+ },
+ "sfm.ProjectiveRefinementResult.converged": {
+  "kind": "property",
+  "writable": false
+ },
+ "sfm.ProjectiveRefinementResult.final_inlier_rms_error": {
+  "kind": "property",
+  "writable": false
+ },
+ "sfm.ProjectiveRefinementResult.final_rms_error": {
+  "kind": "property",
+  "writable": false
+ },
+ "sfm.ProjectiveRefinementResult.final_truncated_rms_error": {
+  "kind": "property",
+  "writable": false
+ },
+ "sfm.ProjectiveRefinementResult.initial_rms_error": {
+  "kind": "property",
+  "writable": false
+ },
+ "sfm.ProjectiveRefinementResult.message": {
+  "kind": "property",
+  "writable": false
+ },
+ "sfm.ProjectiveRefinementResult.num_iterations": {
+  "kind": "property",
+  "writable": false
+ },
+ "sfm.ProjectiveRefinementResult.num_outlier_observations": {
+  "kind": "property",
+  "writable": false
+ },
+ "sfm.ProjectiveRefinementResult.num_rejection_rounds": {
+  "kind": "property",
+  "writable": false
+ },
+ "sfm.ProjectiveRefinementResult.observation_inlier": {
+  "kind": "property",
+  "writable": false
+ },
+ "sfm.ProjectiveRefinementResult.points": {
+  "kind": "property",
+  "writable": false
+ },
+ "sfm.ProjectiveRefinementResult.solve_time_seconds": {
+  "kind": "property",
+  "writable": false
+ },
+ "sfm.ProjectiveRmsError": {
+  "kind": "function"
+ },
+ "sfm.PropagateAllEstimatedCapturePoses": {
+  "kind": "function"
+ },
+ "sfm.PropagateCameraPosesForCapture": {
+  "kind": "function"
+ },
+ "sfm.PruneTracksToViewGraph": {
+  "kind": "function"
+ },
+ "sfm.RADIAL_DISTORTION": {
+  "enum": "OptimizeIntrinsicsType",
+  "kind": "enum_value",
+  "name": "RADIAL_DISTORTION",
+  "value": 16
+ },
+ "sfm.RADIAL_FISHEYE": {
+  "enum": "CameraIntrinsicsModelType",
+  "kind": "enum_value",
+  "name": "RADIAL_FISHEYE",
+  "value": 9
+ },
+ "sfm.RAD_TAN_THIN_PRISM_FISHEYE": {
+  "enum": "CameraIntrinsicsModelType",
+  "kind": "enum_value",
+  "name": "RAD_TAN_THIN_PRISM_FISHEYE",
+  "value": 11
+ },
+ "sfm.RANSAC": {
+  "enum": "RansacType",
+  "kind": "enum_value",
+  "name": "RANSAC",
+  "value": 0
+ },
+ "sfm.ROBUST_L1L2": {
+  "enum": "GlobalRotationEstimatorType",
+  "kind": "enum_value",
+  "name": "ROBUST_L1L2",
+  "value": 0
+ },
+ "sfm.ROBUST_POINT_TO_POINT": {
+  "enum": "Sim3AlignmentType",
+  "kind": "enum_value",
+  "name": "ROBUST_POINT_TO_POINT",
+  "value": 1
+ },
+ "sfm.RadTanThinPrismFisheyeCameraModel": {
+  "bases": [
+   "sfm.CameraIntrinsicsModel"
+  ],
+  "kind": "class"
+ },
+ "sfm.RadTanThinPrismFisheyeCameraModel.AspectRatio": {
+  "kind": "method"
+ },
+ "sfm.RadTanThinPrismFisheyeCameraModel.CameraIntrinsicsPriorFromIntrinsics": {
+  "kind": "method"
+ },
+ "sfm.RadTanThinPrismFisheyeCameraModel.GetCalibrationMatrix": {
+  "kind": "method"
+ },
+ "sfm.RadTanThinPrismFisheyeCameraModel.GetSubsetFromOptimizeIntrinsicsType": {
+  "kind": "method"
+ },
+ "sfm.RadTanThinPrismFisheyeCameraModel.NumParameters": {
+  "kind": "method"
+ },
+ "sfm.RadTanThinPrismFisheyeCameraModel.PrintIntrinsics": {
+  "kind": "method"
+ },
+ "sfm.RadTanThinPrismFisheyeCameraModel.RadialDistortion1": {
+  "kind": "method"
+ },
+ "sfm.RadTanThinPrismFisheyeCameraModel.RadialDistortion2": {
+  "kind": "method"
+ },
+ "sfm.RadTanThinPrismFisheyeCameraModel.RadialDistortion3": {
+  "kind": "method"
+ },
+ "sfm.RadTanThinPrismFisheyeCameraModel.RadialDistortion4": {
+  "kind": "method"
+ },
+ "sfm.RadTanThinPrismFisheyeCameraModel.RadialDistortion5": {
+  "kind": "method"
+ },
+ "sfm.RadTanThinPrismFisheyeCameraModel.RadialDistortion6": {
+  "kind": "method"
+ },
+ "sfm.RadTanThinPrismFisheyeCameraModel.SetAspectRatio": {
+  "kind": "method"
+ },
+ "sfm.RadTanThinPrismFisheyeCameraModel.SetFromCameraIntrinsicsPriors": {
+  "kind": "method"
+ },
+ "sfm.RadTanThinPrismFisheyeCameraModel.SetRadialDistortion": {
+  "kind": "method"
+ },
+ "sfm.RadTanThinPrismFisheyeCameraModel.SetTangentialDistortion": {
+  "kind": "method"
+ },
+ "sfm.RadTanThinPrismFisheyeCameraModel.SetThinPrismDistortion": {
+  "kind": "method"
+ },
+ "sfm.RadTanThinPrismFisheyeCameraModel.TangentialDistortion1": {
+  "kind": "method"
+ },
+ "sfm.RadTanThinPrismFisheyeCameraModel.TangentialDistortion2": {
+  "kind": "method"
+ },
+ "sfm.RadTanThinPrismFisheyeCameraModel.ThinPrismDistortion1": {
+  "kind": "method"
+ },
+ "sfm.RadTanThinPrismFisheyeCameraModel.ThinPrismDistortion2": {
+  "kind": "method"
+ },
+ "sfm.RadTanThinPrismFisheyeCameraModel.ThinPrismDistortion3": {
+  "kind": "method"
+ },
+ "sfm.RadTanThinPrismFisheyeCameraModel.ThinPrismDistortion4": {
+  "kind": "method"
+ },
+ "sfm.RadTanThinPrismFisheyeCameraModel.Type": {
+  "kind": "method"
+ },
+ "sfm.RadTanThinPrismFisheyeCameraModel.__init__": {
+  "kind": "method"
+ },
+ "sfm.RadTanThinPrismFisheyeCameraModel.kIntrinsicsSize": {
+  "kind": "property",
+  "writable": false
+ },
+ "sfm.RadialDistUncalibratedAbsolutePose": {
+  "bases": [],
+  "kind": "class"
+ },
+ "sfm.RadialDistUncalibratedAbsolutePose.__init__": {
+  "kind": "method"
+ },
+ "sfm.RadialDistUncalibratedAbsolutePose.focal_length": {
+  "kind": "property",
+  "writable": true
+ },
+ "sfm.RadialDistUncalibratedAbsolutePose.radial_distortion": {
+  "kind": "property",
+  "writable": true
+ },
+ "sfm.RadialDistUncalibratedAbsolutePose.rotation": {
+  "kind": "property",
+  "writable": true
+ },
+ "sfm.RadialDistUncalibratedAbsolutePose.translation": {
+  "kind": "property",
+  "writable": true
+ },
+ "sfm.RadialDistUncalibratedAbsolutePoseMetaData": {
+  "bases": [],
+  "kind": "class"
+ },
+ "sfm.RadialDistUncalibratedAbsolutePoseMetaData.__init__": {
+  "kind": "method"
+ },
+ "sfm.RadialDistUncalibratedAbsolutePoseMetaData.max_focal_length": {
+  "kind": "property",
+  "writable": true
+ },
+ "sfm.RadialDistUncalibratedAbsolutePoseMetaData.max_radial_distortion": {
+  "kind": "property",
+  "writable": true
+ },
+ "sfm.RadialDistUncalibratedAbsolutePoseMetaData.min_focal_length": {
+  "kind": "property",
+  "writable": true
+ },
+ "sfm.RadialDistUncalibratedAbsolutePoseMetaData.min_radial_distortion": {
+  "kind": "property",
+  "writable": true
+ },
+ "sfm.RadialDistortionFeatureCorrespondence": {
+  "bases": [],
+  "kind": "class"
+ },
+ "sfm.RadialDistortionFeatureCorrespondence.__init__": {
+  "kind": "method"
+ },
+ "sfm.RadialDistortionFeatureCorrespondence.feature_left": {
+  "kind": "property",
+  "writable": true
+ },
+ "sfm.RadialDistortionFeatureCorrespondence.feature_right": {
+  "kind": "property",
+  "writable": true
+ },
+ "sfm.RadialDistortionFeatureCorrespondence.focal_length_estimate_left": {
+  "kind": "property",
+  "writable": true
+ },
+ "sfm.RadialDistortionFeatureCorrespondence.focal_length_estimate_right": {
+  "kind": "property",
+  "writable": true
+ },
+ "sfm.RadialDistortionFeatureCorrespondence.max_radial_distortion": {
+  "kind": "property",
+  "writable": true
+ },
+ "sfm.RadialDistortionFeatureCorrespondence.min_radial_distortion": {
+  "kind": "property",
+  "writable": true
+ },
+ "sfm.RadialDistortionFeatureCorrespondence.normalized_feature_left": {
+  "kind": "property",
+  "writable": true
+ },
+ "sfm.RadialDistortionFeatureCorrespondence.normalized_feature_right": {
+  "kind": "property",
+  "writable": true
+ },
+ "sfm.RadialFisheyeCameraModel": {
+  "bases": [
+   "sfm.CameraIntrinsicsModel"
+  ],
+  "kind": "class"
+ },
+ "sfm.RadialFisheyeCameraModel.AspectRatio": {
+  "kind": "method"
+ },
+ "sfm.RadialFisheyeCameraModel.CameraIntrinsicsPriorFromIntrinsics": {
+  "kind": "method"
+ },
+ "sfm.RadialFisheyeCameraModel.GetCalibrationMatrix": {
+  "kind": "method"
+ },
+ "sfm.RadialFisheyeCameraModel.GetSubsetFromOptimizeIntrinsicsType": {
+  "kind": "method"
+ },
+ "sfm.RadialFisheyeCameraModel.NumParameters": {
+  "kind": "method"
+ },
+ "sfm.RadialFisheyeCameraModel.PrintIntrinsics": {
+  "kind": "method"
+ },
+ "sfm.RadialFisheyeCameraModel.RadialDistortion1": {
+  "kind": "method"
+ },
+ "sfm.RadialFisheyeCameraModel.RadialDistortion2": {
+  "kind": "method"
+ },
+ "sfm.RadialFisheyeCameraModel.SetAspectRatio": {
+  "kind": "method"
+ },
+ "sfm.RadialFisheyeCameraModel.SetFromCameraIntrinsicsPriors": {
+  "kind": "method"
+ },
+ "sfm.RadialFisheyeCameraModel.SetRadialDistortion": {
+  "kind": "method"
+ },
+ "sfm.RadialFisheyeCameraModel.Type": {
+  "kind": "method"
+ },
+ "sfm.RadialFisheyeCameraModel.__init__": {
+  "kind": "method"
+ },
+ "sfm.RadialFisheyeCameraModel.kIntrinsicsSize": {
+  "kind": "property",
+  "writable": false
+ },
+ "sfm.RansacType": {
+  "kind": "enum",
+  "members": {
+   "EXHAUSTIVE": 3,
+   "LMED": 2,
+   "PROSAC": 1,
+   "RANSAC": 0
+  }
+ },
+ "sfm.Reconstruction": {
+  "bases": [],
+  "kind": "class"
+ },
+ "sfm.Reconstruction.AddCameraRig": {
+  "kind": "method"
+ },
+ "sfm.Reconstruction.AddCapture": {
+  "kind": "method"
+ },
+ "sfm.Reconstruction.AddObservation": {
+  "kind": "method"
+ },
+ "sfm.Reconstruction.AddRigCapture": {
+  "kind": "method"
+ },
+ "sfm.Reconstruction.AddTrack": {
+  "kind": "method"
+ },
+ "sfm.Reconstruction.AddView": {
+  "kind": "method"
+ },
+ "sfm.Reconstruction.CameraIntrinsicsGroupIdFromViewId": {
+  "kind": "method"
+ },
+ "sfm.Reconstruction.CameraIntrinsicsGroupIds": {
+  "kind": "method"
+ },
+ "sfm.Reconstruction.CaptureIdFromRigAndTimestamp": {
+  "kind": "method"
+ },
+ "sfm.Reconstruction.CaptureIds": {
+  "kind": "method"
+ },
+ "sfm.Reconstruction.CaptureIdsForRig": {
+  "kind": "method"
+ },
+ "sfm.Reconstruction.GetCameraRig": {
+  "kind": "method"
+ },
+ "sfm.Reconstruction.GetRigCapture": {
+  "kind": "method"
+ },
+ "sfm.Reconstruction.GetViewRigMembership": {
+  "kind": "method"
+ },
+ "sfm.Reconstruction.GetViewsInCameraIntrinsicGroup": {
+  "kind": "method"
+ },
+ "sfm.Reconstruction.InitializeInverseDepth": {
+  "kind": "method"
+ },
+ "sfm.Reconstruction.InitializeTrackInverseDepth": {
+  "kind": "method"
+ },
+ "sfm.Reconstruction.MutableCameraRig": {
+  "kind": "method"
+ },
+ "sfm.Reconstruction.MutableRigCapture": {
+  "kind": "method"
+ },
+ "sfm.Reconstruction.MutableTrack": {
+  "kind": "method"
+ },
+ "sfm.Reconstruction.MutableView": {
+  "kind": "method"
+ },
+ "sfm.Reconstruction.Normalize": {
+  "kind": "method"
+ },
+ "sfm.Reconstruction.NumCameraIntrinsicGroups": {
+  "kind": "method"
+ },
+ "sfm.Reconstruction.NumCameraRigs": {
+  "kind": "method"
+ },
+ "sfm.Reconstruction.NumCaptures": {
+  "kind": "method"
+ },
+ "sfm.Reconstruction.NumTracks": {
+  "kind": "method"
+ },
+ "sfm.Reconstruction.NumViews": {
+  "kind": "method"
+ },
+ "sfm.Reconstruction.RemoveTrack": {
+  "kind": "method"
+ },
+ "sfm.Reconstruction.RemoveView": {
+  "kind": "method"
+ },
+ "sfm.Reconstruction.RigIds": {
+  "kind": "method"
+ },
+ "sfm.Reconstruction.SetViewRigMembership": {
+  "kind": "method"
+ },
+ "sfm.Reconstruction.Track": {
+  "kind": "method"
+ },
+ "sfm.Reconstruction.TrackIds": {
+  "kind": "method"
+ },
+ "sfm.Reconstruction.View": {
+  "kind": "method"
+ },
+ "sfm.Reconstruction.ViewHasRigMembership": {
+  "kind": "method"
+ },
+ "sfm.Reconstruction.ViewIdFromName": {
+  "kind": "method"
+ },
+ "sfm.Reconstruction.ViewIds": {
+  "kind": "method"
+ },
+ "sfm.Reconstruction.__init__": {
+  "kind": "method"
+ },
+ "sfm.ReconstructionEstimator": {
+  "bases": [],
+  "kind": "class"
+ },
+ "sfm.ReconstructionEstimator.Create": {
+  "kind": "static_method"
+ },
+ "sfm.ReconstructionEstimator.__init__": {
+  "kind": "method"
+ },
+ "sfm.ReconstructionEstimatorOptions": {
+  "bases": [],
+  "kind": "class"
+ },
+ "sfm.ReconstructionEstimatorOptions.__init__": {
+  "kind": "method"
+ },
+ "sfm.ReconstructionEstimatorOptions.absolute_pose_reprojection_error_threshold": {
+  "kind": "property",
+  "writable": true
+ },
+ "sfm.ReconstructionEstimatorOptions.art_position_estimator_options": {
+  "kind": "property",
+  "writable": true
+ },
+ "sfm.ReconstructionEstimatorOptions.bundle_adjust_tracks": {
+  "kind": "property",
+  "writable": true
+ },
+ "sfm.ReconstructionEstimatorOptions.bundle_adjustment_backend": {
+  "kind": "property",
+  "writable": true
+ },
+ "sfm.ReconstructionEstimatorOptions.bundle_adjustment_loss_function_type": {
+  "kind": "property",
+  "writable": true
+ },
+ "sfm.ReconstructionEstimatorOptions.bundle_adjustment_robust_loss_width": {
+  "kind": "property",
+  "writable": true
+ },
+ "sfm.ReconstructionEstimatorOptions.dense_linear_algebra_library_type": {
+  "kind": "property",
+  "writable": true
+ },
+ "sfm.ReconstructionEstimatorOptions.extract_maximal_rigid_subgraph": {
+  "kind": "property",
+  "writable": true
+ },
+ "sfm.ReconstructionEstimatorOptions.fast_ba_max_avg_bandwidth": {
+  "kind": "property",
+  "writable": true
+ },
+ "sfm.ReconstructionEstimatorOptions.filter_relative_translations_with_1dsfm": {
+  "kind": "property",
+  "writable": true
+ },
+ "sfm.ReconstructionEstimatorOptions.full_bundle_adjustment_growth_percent": {
+  "kind": "property",
+  "writable": true
+ },
+ "sfm.ReconstructionEstimatorOptions.global_position_estimator_type": {
+  "kind": "property",
+  "writable": true
+ },
+ "sfm.ReconstructionEstimatorOptions.global_rotation_estimator_type": {
+  "kind": "property",
+  "writable": true
+ },
+ "sfm.ReconstructionEstimatorOptions.glomap_position_estimator_options": {
+  "kind": "property",
+  "writable": true
+ },
+ "sfm.ReconstructionEstimatorOptions.init_free_options": {
+  "kind": "property",
+  "writable": true
+ },
+ "sfm.ReconstructionEstimatorOptions.intrinsics_to_optimize": {
+  "kind": "property",
+  "writable": true
+ },
+ "sfm.ReconstructionEstimatorOptions.least_unsquared_deviation_position_estimator_options": {
+  "kind": "property",
+  "writable": true
+ },
+ "sfm.ReconstructionEstimatorOptions.ligt_position_estimator_options": {
+  "kind": "property",
+  "writable": true
+ },
+ "sfm.ReconstructionEstimatorOptions.linear_solver_type": {
+  "kind": "property",
+  "writable": true
+ },
+ "sfm.ReconstructionEstimatorOptions.linear_triplet_position_estimator_options": {
+  "kind": "property",
+  "writable": true
+ },
+ "sfm.ReconstructionEstimatorOptions.localization_pnp_type": {
+  "kind": "property",
+  "writable": true
+ },
+ "sfm.ReconstructionEstimatorOptions.max_num_iterations": {
+  "kind": "property",
+  "writable": true
+ },
+ "sfm.ReconstructionEstimatorOptions.max_reprojection_error_in_pixels": {
+  "kind": "property",
+  "writable": true
+ },
+ "sfm.ReconstructionEstimatorOptions.min_cameras_for_iterative_solver": {
+  "kind": "property",
+  "writable": true
+ },
+ "sfm.ReconstructionEstimatorOptions.min_num_absolute_pose_inliers": {
+  "kind": "property",
+  "writable": true
+ },
+ "sfm.ReconstructionEstimatorOptions.min_num_optimized_tracks_per_view": {
+  "kind": "property",
+  "writable": true
+ },
+ "sfm.ReconstructionEstimatorOptions.min_num_two_view_inliers": {
+  "kind": "property",
+  "writable": true
+ },
+ "sfm.ReconstructionEstimatorOptions.min_triangulation_angle_degrees": {
+  "kind": "property",
+  "writable": true
+ },
+ "sfm.ReconstructionEstimatorOptions.multiple_view_localization_ratio": {
+  "kind": "property",
+  "writable": true
+ },
+ "sfm.ReconstructionEstimatorOptions.nonlinear_position_estimator_options": {
+  "kind": "property",
+  "writable": true
+ },
+ "sfm.ReconstructionEstimatorOptions.num_retriangulation_iterations": {
+  "kind": "property",
+  "writable": true
+ },
+ "sfm.ReconstructionEstimatorOptions.num_threads": {
+  "kind": "property",
+  "writable": true
+ },
+ "sfm.ReconstructionEstimatorOptions.optimize_for_forward_facing_trajectory": {
+  "kind": "property",
+  "writable": true
+ },
+ "sfm.ReconstructionEstimatorOptions.partial_bundle_adjustment_num_views": {
+  "kind": "property",
+  "writable": true
+ },
+ "sfm.ReconstructionEstimatorOptions.preconditioner_type": {
+  "kind": "property",
+  "writable": true
+ },
+ "sfm.ReconstructionEstimatorOptions.ransac_confidence": {
+  "kind": "property",
+  "writable": true
+ },
+ "sfm.ReconstructionEstimatorOptions.ransac_lo_start_iterations": {
+  "kind": "property",
+  "writable": true
+ },
+ "sfm.ReconstructionEstimatorOptions.ransac_max_iterations": {
+  "kind": "property",
+  "writable": true
+ },
+ "sfm.ReconstructionEstimatorOptions.ransac_min_iterations": {
+  "kind": "property",
+  "writable": true
+ },
+ "sfm.ReconstructionEstimatorOptions.ransac_use_lo": {
+  "kind": "property",
+  "writable": true
+ },
+ "sfm.ReconstructionEstimatorOptions.ransac_use_mle": {
+  "kind": "property",
+  "writable": true
+ },
+ "sfm.ReconstructionEstimatorOptions.reconstruction_estimator_type": {
+  "kind": "property",
+  "writable": true
+ },
+ "sfm.ReconstructionEstimatorOptions.refine_camera_positions_and_points_after_position_estimation": {
+  "kind": "property",
+  "writable": true
+ },
+ "sfm.ReconstructionEstimatorOptions.refine_relative_translations_after_rotation_estimation": {
+  "kind": "property",
+  "writable": true
+ },
+ "sfm.ReconstructionEstimatorOptions.refine_rotations_with_rotation_only_error": {
+  "kind": "property",
+  "writable": true
+ },
+ "sfm.ReconstructionEstimatorOptions.relative_position_estimation_max_sampson_error_pixels": {
+  "kind": "property",
+  "writable": true
+ },
+ "sfm.ReconstructionEstimatorOptions.rotation_estimation_robust_loss_scale": {
+  "kind": "property",
+  "writable": true
+ },
+ "sfm.ReconstructionEstimatorOptions.rotation_filtering_max_difference_degrees": {
+  "kind": "property",
+  "writable": true
+ },
+ "sfm.ReconstructionEstimatorOptions.rotation_only_refiner_options": {
+  "kind": "property",
+  "writable": true
+ },
+ "sfm.ReconstructionEstimatorOptions.sparse_linear_algebra_library_type": {
+  "kind": "property",
+  "writable": true
+ },
+ "sfm.ReconstructionEstimatorOptions.subsample_tracks_for_bundle_adjustment": {
+  "kind": "property",
+  "writable": true
+ },
+ "sfm.ReconstructionEstimatorOptions.track_parametrization_type": {
+  "kind": "property",
+  "writable": true
+ },
+ "sfm.ReconstructionEstimatorOptions.track_selection_image_grid_cell_size_pixels": {
+  "kind": "property",
+  "writable": true
+ },
+ "sfm.ReconstructionEstimatorOptions.track_subset_selection_long_track_length_threshold": {
+  "kind": "property",
+  "writable": true
+ },
+ "sfm.ReconstructionEstimatorOptions.translation_filtering_num_iterations": {
+  "kind": "property",
+  "writable": true
+ },
+ "sfm.ReconstructionEstimatorOptions.translation_filtering_projection_tolerance": {
+  "kind": "property",
+  "writable": true
+ },
+ "sfm.ReconstructionEstimatorOptions.triangulation_max_reprojection_error_in_pixels": {
+  "kind": "property",
+  "writable": true
+ },
+ "sfm.ReconstructionEstimatorOptions.triangulation_method": {
+  "kind": "property",
+  "writable": true
+ },
+ "sfm.ReconstructionEstimatorOptions.use_inner_iterations": {
+  "kind": "property",
+  "writable": true
+ },
+ "sfm.ReconstructionEstimatorOptions.use_mixed_precision_solves": {
+  "kind": "property",
+  "writable": true
+ },
+ "sfm.ReconstructionEstimatorOptions.view_graph_max_cycle_rotation_error_degrees": {
+  "kind": "property",
+  "writable": true
+ },
+ "sfm.ReconstructionEstimatorOptions.view_graph_min_relative_inliers": {
+  "kind": "property",
+  "writable": true
+ },
+ "sfm.ReconstructionEstimatorOptions.visibility_clustering_type": {
+  "kind": "property",
+  "writable": true
+ },
+ "sfm.ReconstructionEstimatorSummary": {
+  "bases": [],
+  "kind": "class"
+ },
+ "sfm.ReconstructionEstimatorSummary.__init__": {
+  "kind": "method"
+ },
+ "sfm.ReconstructionEstimatorSummary.bundle_adjustment_time": {
+  "kind": "property",
+  "writable": true
+ },
+ "sfm.ReconstructionEstimatorSummary.camera_intrinsics_calibration_time": {
+  "kind": "property",
+  "writable": true
+ },
+ "sfm.ReconstructionEstimatorSummary.estimated_tracks": {
+  "kind": "property",
+  "writable": true
+ },
+ "sfm.ReconstructionEstimatorSummary.estimated_views": {
+  "kind": "property",
+  "writable": true
+ },
+ "sfm.ReconstructionEstimatorSummary.message": {
+  "kind": "property",
+  "writable": true
+ },
+ "sfm.ReconstructionEstimatorSummary.pose_estimation_time": {
+  "kind": "property",
+  "writable": true
+ },
+ "sfm.ReconstructionEstimatorSummary.success": {
+  "kind": "property",
+  "writable": true
+ },
+ "sfm.ReconstructionEstimatorSummary.total_time": {
+  "kind": "property",
+  "writable": true
+ },
+ "sfm.ReconstructionEstimatorSummary.triangulation_time": {
+  "kind": "property",
+  "writable": true
+ },
+ "sfm.ReconstructionEstimatorType": {
+  "kind": "enum",
+  "members": {
+   "GLOBAL": 0,
+   "HYBRID": 2,
+   "INCREMENTAL": 1,
+   "INIT_FREE": 3
+  }
+ },
+ "sfm.ReducedCameraSolverType": {
+  "kind": "enum",
+  "members": {
+   "CUDA_DENSE_CHOLESKY": 1,
+   "CUDA_POWER_SERIES": 4,
+   "DENSE_CHOLESKY": 0,
+   "POWER_SERIES": 3,
+   "SPARSE_CHOLESKY": 2
+  }
+ },
+ "sfm.RefineDoseReconstruction": {
+  "kind": "function"
+ },
+ "sfm.RefineProjectiveReconstruction": {
+  "kind": "function"
+ },
+ "sfm.RefineRotationsWithRotationOnlyError": {
+  "kind": "function"
+ },
+ "sfm.RelativePose": {
+  "bases": [],
+  "kind": "class"
+ },
+ "sfm.RelativePose.__init__": {
+  "kind": "method"
+ },
+ "sfm.RelativePose.essential_matrix": {
+  "kind": "property",
+  "writable": true
+ },
+ "sfm.RelativePose.position": {
+  "kind": "property",
+  "writable": true
+ },
+ "sfm.RelativePose.rotation": {
+  "kind": "property",
+  "writable": true
+ },
+ "sfm.RelativePoseConstraint": {
+  "bases": [],
+  "kind": "class"
+ },
+ "sfm.RelativePoseConstraint.__init__": {
+  "kind": "method"
+ },
+ "sfm.RelativePoseConstraint.rotation_sqrt_weight": {
+  "kind": "property",
+  "writable": true
+ },
+ "sfm.RelativePoseConstraint.scale_invariant_translation": {
+  "kind": "property",
+  "writable": true
+ },
+ "sfm.RelativePoseConstraint.translation_direction_sqrt_weight": {
+  "kind": "property",
+  "writable": true
+ },
+ "sfm.RelativePoseConstraint.translation_magnitude_sqrt_weight": {
+  "kind": "property",
+  "writable": true
+ },
+ "sfm.RelativePoseConstraint.translation_sqrt_weight": {
+  "kind": "property",
+  "writable": true
+ },
+ "sfm.RelativePoseConstraint.view_id_i": {
+  "kind": "property",
+  "writable": true
+ },
+ "sfm.RelativePoseConstraint.view_id_j": {
+  "kind": "property",
+  "writable": true
+ },
+ "sfm.RelativePoseFromTwoPointsWithKnownRotation": {
+  "kind": "function"
+ },
+ "sfm.RelativeRigInfo": {
+  "bases": [],
+  "kind": "class"
+ },
+ "sfm.RelativeRigInfo.ToTwoViewInfo": {
+  "kind": "method"
+ },
+ "sfm.RelativeRigInfo.__init__": {
+  "kind": "method"
+ },
+ "sfm.RelativeRigInfo.position": {
+  "kind": "property",
+  "writable": true
+ },
+ "sfm.RelativeRigInfo.rotation": {
+  "kind": "property",
+  "writable": true
+ },
+ "sfm.RelativeRigInfo.translation": {
+  "kind": "property",
+  "writable": true
+ },
+ "sfm.RelativeRotationsFromViewGraph": {
+  "kind": "function"
+ },
+ "sfm.RelativeSim3BetweenViews": {
+  "kind": "function"
+ },
+ "sfm.RemoveDisconnectedViewPairs": {
+  "kind": "function"
+ },
+ "sfm.RigCapture": {
+  "bases": [],
+  "kind": "class"
+ },
+ "sfm.RigCapture.GetOrientationAsAngleAxis": {
+  "kind": "method"
+ },
+ "sfm.RigCapture.GetOrientationAsRotationMatrix": {
+  "kind": "method"
+ },
+ "sfm.RigCapture.GetPosition": {
+  "kind": "method"
+ },
+ "sfm.RigCapture.GetRigId": {
+  "kind": "method"
+ },
+ "sfm.RigCapture.GetTimestamp": {
+  "kind": "method"
+ },
+ "sfm.RigCapture.GetViewIds": {
+  "kind": "method"
+ },
+ "sfm.RigCapture.IsEstimated": {
+  "kind": "method"
+ },
+ "sfm.RigCapture.NumViews": {
+  "kind": "method"
+ },
+ "sfm.RigCapture.SetEstimated": {
+  "kind": "method"
+ },
+ "sfm.RigCapture.SetOrientationFromAngleAxis": {
+  "kind": "method"
+ },
+ "sfm.RigCapture.SetOrientationFromRotationMatrix": {
+  "kind": "method"
+ },
+ "sfm.RigCapture.SetPosition": {
+  "kind": "method"
+ },
+ "sfm.RigCapture.SetTimestamp": {
+  "kind": "method"
+ },
+ "sfm.RigCapture.ViewIdForCamera": {
+  "kind": "method"
+ },
+ "sfm.RigCapture.__init__": {
+  "kind": "method"
+ },
+ "sfm.RigSensor": {
+  "bases": [],
+  "kind": "class"
+ },
+ "sfm.RigSensor.GetOrientationAsRotationMatrix": {
+  "kind": "method"
+ },
+ "sfm.RigSensor.SetOrientationFromAngleAxis": {
+  "kind": "method"
+ },
+ "sfm.RigSensor.SetOrientationFromRotationMatrix": {
+  "kind": "method"
+ },
+ "sfm.RigSensor.SetPosition": {
+  "kind": "method"
+ },
+ "sfm.RigSensor.__init__": {
+  "kind": "method"
+ },
+ "sfm.RigSensor.intrinsics_group_id": {
+  "kind": "property",
+  "writable": true
+ },
+ "sfm.RigSensor.name": {
+  "kind": "property",
+  "writable": true
+ },
+ "sfm.RigSensor.optimize_extrinsics": {
+  "kind": "property",
+  "writable": true
+ },
+ "sfm.RigSensor.orientation": {
+  "kind": "property",
+  "writable": true
+ },
+ "sfm.RigSensor.position": {
+  "kind": "property",
+  "writable": true
+ },
+ "sfm.RigidTransformation": {
+  "bases": [],
+  "kind": "class"
+ },
+ "sfm.RigidTransformation.__init__": {
+  "kind": "method"
+ },
+ "sfm.RigidTransformation.rotation": {
+  "kind": "property",
+  "writable": true
+ },
+ "sfm.RigidTransformation.translation": {
+  "kind": "property",
+  "writable": true
+ },
+ "sfm.RobustRotationEstimator": {
+  "bases": [
+   "sfm.RotationEstimator"
+  ],
+  "kind": "class"
+ },
+ "sfm.RobustRotationEstimator.AddRelativeRotationConstraint": {
+  "kind": "method"
+ },
+ "sfm.RobustRotationEstimator.EstimateRotations": {
+  "kind": "method"
+ },
+ "sfm.RobustRotationEstimator.SetFixedGlobalRotations": {
+  "kind": "method"
+ },
+ "sfm.RobustRotationEstimator.__init__": {
+  "kind": "method"
+ },
+ "sfm.RobustRotationEstimatorOptions": {
+  "bases": [],
+  "kind": "class"
+ },
+ "sfm.RobustRotationEstimatorOptions.__init__": {
+  "kind": "method"
+ },
+ "sfm.RobustRotationEstimatorOptions.irls_loss_parameter_sigma": {
+  "kind": "property",
+  "writable": true
+ },
+ "sfm.RobustRotationEstimatorOptions.irls_step_convergence_threshold": {
+  "kind": "property",
+  "writable": true
+ },
+ "sfm.RobustRotationEstimatorOptions.l1_step_convergence_threshold": {
+  "kind": "property",
+  "writable": true
+ },
+ "sfm.RobustRotationEstimatorOptions.max_num_irls_iterations": {
+  "kind": "property",
+  "writable": true
+ },
+ "sfm.RobustRotationEstimatorOptions.max_num_l1_iterations": {
+  "kind": "property",
+  "writable": true
+ },
+ "sfm.RotationEstimator": {
+  "bases": [],
+  "kind": "class"
+ },
+ "sfm.RotationEstimator.__init__": {
+  "kind": "method"
+ },
+ "sfm.RotationOnlyRefinerOptions": {
+  "bases": [],
+  "kind": "class"
+ },
+ "sfm.RotationOnlyRefinerOptions.__init__": {
+  "kind": "method"
+ },
+ "sfm.RotationOnlyRefinerOptions.loss_scale_px": {
+  "kind": "property",
+  "writable": true
+ },
+ "sfm.RotationOnlyRefinerOptions.max_num_iterations": {
+  "kind": "property",
+  "writable": true
+ },
+ "sfm.RotationOnlyRefinerOptions.max_observations_per_view": {
+  "kind": "property",
+  "writable": true
+ },
+ "sfm.RotationOnlyRefinerOptions.max_reference_candidates": {
+  "kind": "property",
+  "writable": true
+ },
+ "sfm.RotationOnlyRefinerOptions.max_tracks_per_triplet": {
+  "kind": "property",
+  "writable": true
+ },
+ "sfm.RotationOnlyRefinerOptions.num_outer_iterations": {
+  "kind": "property",
+  "writable": true
+ },
+ "sfm.RotationOnlyRefinerOptions.num_threads": {
+  "kind": "property",
+  "writable": true
+ },
+ "sfm.RotationOnlyRefinerOptions.require_view_graph_edges": {
+  "kind": "property",
+  "writable": true
+ },
+ "sfm.RotationOnlyRefinerOptions.tuple_gate_px": {
+  "kind": "property",
+  "writable": true
+ },
+ "sfm.RotationOnlyRefinerOptions.use_two_view_tuples": {
+  "kind": "property",
+  "writable": true
+ },
+ "sfm.RotationOnlyRefinerOptions.verify_observations_px": {
+  "kind": "property",
+  "writable": true
+ },
+ "sfm.RotationWeightingType": {
+  "kind": "enum",
+  "members": {
+   "SCALAR": 0,
+   "TWO_VIEW_INFORMATION": 1
+  }
+ },
+ "sfm.RunProjectiveStages": {
+  "kind": "function"
+ },
+ "sfm.SCHUR_JACOBI": {
+  "enum": "PreconditionerType",
+  "kind": "enum_value",
+  "name": "SCHUR_JACOBI",
+  "value": 2
+ },
+ "sfm.SINGLE_LINKAGE": {
+  "enum": "VisibilityClusteringType",
+  "kind": "enum_value",
+  "name": "SINGLE_LINKAGE",
+  "value": 1
+ },
+ "sfm.SKEW": {
+  "enum": "OptimizeIntrinsicsType",
+  "kind": "enum_value",
+  "name": "SKEW",
+  "value": 4
+ },
+ "sfm.SOFTLONE": {
+  "enum": "LossFunctionType",
+  "kind": "enum_value",
+  "name": "SOFTLONE",
+  "value": 2
+ },
+ "sfm.SPARSE_NORMAL_CHOLESKY": {
+  "enum": "LinearSolverType",
+  "kind": "enum_value",
+  "name": "SPARSE_NORMAL_CHOLESKY",
+  "value": 2
+ },
+ "sfm.SPARSE_SCHUR": {
+  "enum": "LinearSolverType",
+  "kind": "enum_value",
+  "name": "SPARSE_SCHUR",
+  "value": 4
+ },
+ "sfm.SQPnP": {
+  "kind": "function"
+ },
+ "sfm.SUITE_SPARSE": {
+  "enum": "SparseLinearAlgebraLibraryType",
+  "kind": "enum_value",
+  "name": "SUITE_SPARSE",
+  "value": 0
+ },
+ "sfm.SVD": {
+  "enum": "TriangulationMethodType",
+  "kind": "enum_value",
+  "name": "SVD",
+  "value": 1
+ },
+ "sfm.SampleInitialCameras": {
+  "kind": "function"
+ },
+ "sfm.SelectGoodTracksForBundleAdjustment": {
+  "kind": "function"
+ },
+ "sfm.SequentialSim3Edge": {
+  "bases": [],
+  "kind": "class"
+ },
+ "sfm.SequentialSim3Edge.__init__": {
+  "kind": "method"
+ },
+ "sfm.SequentialSim3Edge.measured_S_ji_log": {
+  "kind": "property",
+  "writable": true
+ },
+ "sfm.SequentialSim3Edge.sqrt_information": {
+  "kind": "property",
+  "writable": true
+ },
+ "sfm.SequentialSim3Edge.view_id_i": {
+  "kind": "property",
+  "writable": true
+ },
+ "sfm.SequentialSim3Edge.view_id_j": {
+  "kind": "property",
+  "writable": true
+ },
+ "sfm.SetCameraIntrinsicsFromPriors": {
+  "kind": "function"
+ },
+ "sfm.SetOutlierTracksToUnestimated": {
+  "kind": "function"
+ },
+ "sfm.SetReconstructionFromEstimatedPoses": {
+  "kind": "function"
+ },
+ "sfm.SetUnderconstrainedTracksToUnestimated": {
+  "kind": "function"
+ },
+ "sfm.SetUnderconstrainedViewsToUnestimated": {
+  "kind": "function"
+ },
+ "sfm.SevenPointFundamentalMatrix": {
+  "kind": "function"
+ },
+ "sfm.SharedFocalLengthsFromFundamentalMatrix": {
+  "kind": "function"
+ },
+ "sfm.Sim3AlignmentOptions": {
+  "bases": [],
+  "kind": "class"
+ },
+ "sfm.Sim3AlignmentOptions.__init__": {
+  "kind": "method"
+ },
+ "sfm.Sim3AlignmentOptions.alignment_type": {
+  "kind": "property",
+  "writable": true
+ },
+ "sfm.Sim3AlignmentOptions.clear_initial_sim3_params": {
+  "kind": "method"
+ },
+ "sfm.Sim3AlignmentOptions.clear_point_weights": {
+  "kind": "method"
+ },
+ "sfm.Sim3AlignmentOptions.clear_target_normals": {
+  "kind": "method"
+ },
+ "sfm.Sim3AlignmentOptions.huber_threshold": {
+  "kind": "property",
+  "writable": true
+ },
+ "sfm.Sim3AlignmentOptions.max_iterations": {
+  "kind": "property",
+  "writable": true
+ },
+ "sfm.Sim3AlignmentOptions.outlier_threshold": {
+  "kind": "property",
+  "writable": true
+ },
+ "sfm.Sim3AlignmentOptions.perform_optimization": {
+  "kind": "property",
+  "writable": true
+ },
+ "sfm.Sim3AlignmentOptions.point_weight": {
+  "kind": "property",
+  "writable": true
+ },
+ "sfm.Sim3AlignmentOptions.set_initial_sim3_params": {
+  "kind": "method"
+ },
+ "sfm.Sim3AlignmentOptions.set_point_weights": {
+  "kind": "method"
+ },
+ "sfm.Sim3AlignmentOptions.set_target_normals": {
+  "kind": "method"
+ },
+ "sfm.Sim3AlignmentOptions.verbose": {
+  "kind": "property",
+  "writable": true
+ },
+ "sfm.Sim3AlignmentSummary": {
+  "bases": [],
+  "kind": "class"
+ },
+ "sfm.Sim3AlignmentSummary.__init__": {
+  "kind": "method"
+ },
+ "sfm.Sim3AlignmentSummary.alignment_error": {
+  "kind": "property",
+  "writable": true
+ },
+ "sfm.Sim3AlignmentSummary.final_cost": {
+  "kind": "property",
+  "writable": true
+ },
+ "sfm.Sim3AlignmentSummary.num_iterations": {
+  "kind": "property",
+  "writable": true
+ },
+ "sfm.Sim3AlignmentSummary.sim3_params": {
+  "kind": "property",
+  "writable": true
+ },
+ "sfm.Sim3AlignmentSummary.success": {
+  "kind": "property",
+  "writable": true
+ },
+ "sfm.Sim3AlignmentType": {
+  "kind": "enum",
+  "members": {
+   "POINT_TO_PLANE": 2,
+   "POINT_TO_POINT": 0,
+   "ROBUST_POINT_TO_POINT": 1
+  }
+ },
+ "sfm.Sim3FromRotationTranslationScale": {
+  "kind": "function"
+ },
+ "sfm.Sim3ToHomogeneousMatrix": {
+  "kind": "function"
+ },
+ "sfm.Sim3ToRotationTranslationScale": {
+  "kind": "function"
+ },
+ "sfm.SimTransformPartialRotation": {
+  "kind": "function"
+ },
+ "sfm.SimilarityTransformation": {
+  "bases": [],
+  "kind": "class"
+ },
+ "sfm.SimilarityTransformation.__init__": {
+  "kind": "method"
+ },
+ "sfm.SimilarityTransformation.rotation": {
+  "kind": "property",
+  "writable": true
+ },
+ "sfm.SimilarityTransformation.scale": {
+  "kind": "property",
+  "writable": true
+ },
+ "sfm.SimilarityTransformation.translation": {
+  "kind": "property",
+  "writable": true
+ },
+ "sfm.SolveOse": {
+  "kind": "function"
+ },
+ "sfm.SparseLinearAlgebraLibraryType": {
+  "kind": "enum",
+  "members": {
+   "ACCELERATE_SPARSE": 2,
+   "EIGEN_SPARSE": 1,
+   "SUITE_SPARSE": 0
+  }
+ },
+ "sfm.SufficientTriangulationAngle": {
+  "kind": "function"
+ },
+ "sfm.SwapCameras": {
+  "kind": "function"
+ },
+ "sfm.TANGENTIAL_DISTORTION": {
+  "enum": "OptimizeIntrinsicsType",
+  "kind": "enum_value",
+  "name": "TANGENTIAL_DISTORTION",
+  "value": 32
+ },
+ "sfm.THIN_PRISM_FISHEYE": {
+  "enum": "CameraIntrinsicsModelType",
+  "kind": "enum_value",
+  "name": "THIN_PRISM_FISHEYE",
+  "value": 10
+ },
+ "sfm.TRIVIAL": {
+  "enum": "LossFunctionType",
+  "kind": "enum_value",
+  "name": "TRIVIAL",
+  "value": 0
+ },
+ "sfm.TUKEY": {
+  "enum": "LossFunctionType",
+  "kind": "enum_value",
+  "name": "TUKEY",
+  "value": 5
+ },
+ "sfm.ThinPrismFisheyeCameraModel": {
+  "bases": [
+   "sfm.CameraIntrinsicsModel"
+  ],
+  "kind": "class"
+ },
+ "sfm.ThinPrismFisheyeCameraModel.AspectRatio": {
+  "kind": "method"
+ },
+ "sfm.ThinPrismFisheyeCameraModel.CameraIntrinsicsPriorFromIntrinsics": {
+  "kind": "method"
+ },
+ "sfm.ThinPrismFisheyeCameraModel.GetCalibrationMatrix": {
+  "kind": "method"
+ },
+ "sfm.ThinPrismFisheyeCameraModel.GetSubsetFromOptimizeIntrinsicsType": {
+  "kind": "method"
+ },
+ "sfm.ThinPrismFisheyeCameraModel.NumParameters": {
+  "kind": "method"
+ },
+ "sfm.ThinPrismFisheyeCameraModel.PrintIntrinsics": {
+  "kind": "method"
+ },
+ "sfm.ThinPrismFisheyeCameraModel.RadialDistortion1": {
+  "kind": "method"
+ },
+ "sfm.ThinPrismFisheyeCameraModel.RadialDistortion2": {
+  "kind": "method"
+ },
+ "sfm.ThinPrismFisheyeCameraModel.RadialDistortion3": {
+  "kind": "method"
+ },
+ "sfm.ThinPrismFisheyeCameraModel.RadialDistortion4": {
+  "kind": "method"
+ },
+ "sfm.ThinPrismFisheyeCameraModel.SetAspectRatio": {
+  "kind": "method"
+ },
+ "sfm.ThinPrismFisheyeCameraModel.SetFromCameraIntrinsicsPriors": {
+  "kind": "method"
+ },
+ "sfm.ThinPrismFisheyeCameraModel.SetRadialDistortion": {
+  "kind": "method"
+ },
+ "sfm.ThinPrismFisheyeCameraModel.SetTangentialDistortion": {
+  "kind": "method"
+ },
+ "sfm.ThinPrismFisheyeCameraModel.SetThinPrismDistortion": {
+  "kind": "method"
+ },
+ "sfm.ThinPrismFisheyeCameraModel.TangentialDistortion1": {
+  "kind": "method"
+ },
+ "sfm.ThinPrismFisheyeCameraModel.TangentialDistortion2": {
+  "kind": "method"
+ },
+ "sfm.ThinPrismFisheyeCameraModel.ThinPrismDistortion1": {
+  "kind": "method"
+ },
+ "sfm.ThinPrismFisheyeCameraModel.ThinPrismDistortion2": {
+  "kind": "method"
+ },
+ "sfm.ThinPrismFisheyeCameraModel.Type": {
+  "kind": "method"
+ },
+ "sfm.ThinPrismFisheyeCameraModel.__init__": {
+  "kind": "method"
+ },
+ "sfm.ThinPrismFisheyeCameraModel.kIntrinsicsSize": {
+  "kind": "property",
+  "writable": false
+ },
+ "sfm.ThreePointRelativePosePartialRotation": {
+  "kind": "function"
+ },
+ "sfm.Track": {
+  "bases": [],
+  "kind": "class"
+ },
+ "sfm.Track.AddView": {
+  "kind": "method"
+ },
+ "sfm.Track.Color": {
+  "kind": "method"
+ },
+ "sfm.Track.HasPositionPrior": {
+  "kind": "method"
+ },
+ "sfm.Track.InverseDepth": {
+  "kind": "method"
+ },
+ "sfm.Track.IsEstimated": {
+  "kind": "method"
+ },
+ "sfm.Track.NumViews": {
+  "kind": "method"
+ },
+ "sfm.Track.Point": {
+  "kind": "method"
+ },
+ "sfm.Track.PositionPrior": {
+  "kind": "method"
+ },
+ "sfm.Track.PositionPriorSqrtInformation": {
+  "kind": "method"
+ },
+ "sfm.Track.ReferenceBearingVector": {
+  "kind": "method"
+ },
+ "sfm.Track.ReferenceDescriptor": {
+  "kind": "method"
+ },
+ "sfm.Track.ReferenceViewId": {
+  "kind": "method"
+ },
+ "sfm.Track.RemovePositionPrior": {
+  "kind": "method"
+ },
+ "sfm.Track.RemoveView": {
+  "kind": "method"
+ },
+ "sfm.Track.SetColor": {
+  "kind": "method"
+ },
+ "sfm.Track.SetInverseDepth": {
+  "kind": "method"
+ },
+ "sfm.Track.SetIsEstimated": {
+  "kind": "method"
+ },
+ "sfm.Track.SetPoint": {
+  "kind": "method"
+ },
+ "sfm.Track.SetPositionPrior": {
+  "kind": "method"
+ },
+ "sfm.Track.SetPositionPriorCovariance": {
+  "kind": "method"
+ },
+ "sfm.Track.SetReferenceBearingVector": {
+  "kind": "method"
+ },
+ "sfm.Track.SetReferenceDescriptor": {
+  "kind": "method"
+ },
+ "sfm.Track.SetReferenceViewId": {
+  "kind": "method"
+ },
+ "sfm.Track.ViewIds": {
+  "kind": "method"
+ },
+ "sfm.Track.__init__": {
+  "kind": "method"
+ },
+ "sfm.TrackBuilder": {
+  "bases": [],
+  "kind": "class"
+ },
+ "sfm.TrackBuilder.AddFeatureCorrespondence": {
+  "kind": "method"
+ },
+ "sfm.TrackBuilder.BuildTracks": {
+  "kind": "method"
+ },
+ "sfm.TrackBuilder.BuildTracksIncremental": {
+  "kind": "method"
+ },
+ "sfm.TrackBuilder.__init__": {
+  "kind": "method"
+ },
+ "sfm.TrackEstimator": {
+  "bases": [],
+  "kind": "class"
+ },
+ "sfm.TrackEstimator.EstimateAllTracks": {
+  "kind": "method"
+ },
+ "sfm.TrackEstimator.EstimateTracks": {
+  "kind": "method"
+ },
+ "sfm.TrackEstimator.__init__": {
+  "kind": "method"
+ },
+ "sfm.TrackEstimatorOptions": {
+  "bases": [],
+  "kind": "class"
+ },
+ "sfm.TrackEstimatorOptions.__init__": {
+  "kind": "method"
+ },
+ "sfm.TrackEstimatorOptions.bundle_adjustment": {
+  "kind": "property",
+  "writable": true
+ },
+ "sfm.TrackEstimatorOptions.max_acceptable_reprojection_error_pixels": {
+  "kind": "property",
+  "writable": true
+ },
+ "sfm.TrackEstimatorOptions.min_triangulation_angle_degrees": {
+  "kind": "property",
+  "writable": true
+ },
+ "sfm.TrackEstimatorOptions.multithreaded_step_size": {
+  "kind": "property",
+  "writable": true
+ },
+ "sfm.TrackEstimatorOptions.num_threads": {
+  "kind": "property",
+  "writable": true
+ },
+ "sfm.TrackEstimatorOptions.triangulation_method": {
+  "kind": "property",
+  "writable": true
+ },
+ "sfm.TrackEstimatorSummary": {
+  "bases": [],
+  "kind": "class"
+ },
+ "sfm.TrackEstimatorSummary.__init__": {
+  "kind": "method"
+ },
+ "sfm.TrackEstimatorSummary.estimated_tracks": {
+  "kind": "property",
+  "writable": true
+ },
+ "sfm.TrackEstimatorSummary.input_num_estimated_tracks": {
+  "kind": "property",
+  "writable": true
+ },
+ "sfm.TrackEstimatorSummary.num_triangulation_attempts": {
+  "kind": "property",
+  "writable": true
+ },
+ "sfm.TrackParametrizationType": {
+  "kind": "enum",
+  "members": {
+   "INVERSE_DEPTH": 2,
+   "XYZW": 0,
+   "XYZW_MANIFOLD": 1
+  }
+ },
+ "sfm.TransformReconstruction": {
+  "kind": "function"
+ },
+ "sfm.TransformReconstruction4": {
+  "kind": "function"
+ },
+ "sfm.Triangulate": {
+  "kind": "function"
+ },
+ "sfm.TriangulateDLT": {
+  "kind": "function"
+ },
+ "sfm.TriangulateMidpoint": {
+  "kind": "function"
+ },
+ "sfm.TriangulateNView": {
+  "kind": "function"
+ },
+ "sfm.TriangulateNViewSVD": {
+  "kind": "function"
+ },
+ "sfm.TriangulationMethodType": {
+  "kind": "enum",
+  "members": {
+   "L2_MINIMIZATION": 2,
+   "MIDPOINT": 0,
+   "SVD": 1
+  }
+ },
+ "sfm.TwoPointPosePartialRotation": {
+  "kind": "function"
+ },
+ "sfm.TwoViewBundleAdjustmentOptions": {
+  "bases": [],
+  "kind": "class"
+ },
+ "sfm.TwoViewBundleAdjustmentOptions.__init__": {
+  "kind": "method"
+ },
+ "sfm.TwoViewBundleAdjustmentOptions.ba_options": {
+  "kind": "property",
+  "writable": true
+ },
+ "sfm.TwoViewBundleAdjustmentOptions.constant_camera1_intrinsics": {
+  "kind": "property",
+  "writable": true
+ },
+ "sfm.TwoViewBundleAdjustmentOptions.constant_camera2_intrinsics": {
+  "kind": "property",
+  "writable": true
+ },
+ "sfm.TwoViewInfo": {
+  "bases": [],
+  "kind": "class"
+ },
+ "sfm.TwoViewInfo.__init__": {
+  "kind": "method"
+ },
+ "sfm.TwoViewInfo.focal_length_1": {
+  "kind": "property",
+  "writable": true
+ },
+ "sfm.TwoViewInfo.focal_length_2": {
+  "kind": "property",
+  "writable": true
+ },
+ "sfm.TwoViewInfo.num_homography_inliers": {
+  "kind": "property",
+  "writable": true
+ },
+ "sfm.TwoViewInfo.num_verified_matches": {
+  "kind": "property",
+  "writable": true
+ },
+ "sfm.TwoViewInfo.position_2": {
+  "kind": "property",
+  "writable": true
+ },
+ "sfm.TwoViewInfo.rotation_2": {
+  "kind": "property",
+  "writable": true
+ },
+ "sfm.TwoViewInfo.scale_estimate": {
+  "kind": "property",
+  "writable": true
+ },
+ "sfm.TwoViewInfo.visibility_score": {
+  "kind": "property",
+  "writable": true
+ },
+ "sfm.TwoViewRotationWeight": {
+  "bases": [],
+  "kind": "class"
+ },
+ "sfm.TwoViewRotationWeight.__init__": {
+  "kind": "method"
+ },
+ "sfm.TwoViewRotationWeight.num_points": {
+  "kind": "property",
+  "writable": false
+ },
+ "sfm.TwoViewRotationWeight.rotation_information": {
+  "kind": "property",
+  "writable": false
+ },
+ "sfm.TwoViewRotationWeight.sqrt_weight": {
+  "kind": "property",
+  "writable": false
+ },
+ "sfm.TwoViewRotationWeight.translation": {
+  "kind": "property",
+  "writable": false
+ },
+ "sfm.UPMLPnP": {
+  "kind": "function"
+ },
+ "sfm.UPMLPnPWithCovariance": {
+  "kind": "function"
+ },
+ "sfm.UncalibratedAbsolutePose": {
+  "bases": [],
+  "kind": "class"
+ },
+ "sfm.UncalibratedAbsolutePose.__init__": {
+  "kind": "method"
+ },
+ "sfm.UncalibratedAbsolutePose.focal_length": {
+  "kind": "property",
+  "writable": true
+ },
+ "sfm.UncalibratedAbsolutePose.position": {
+  "kind": "property",
+  "writable": true
+ },
+ "sfm.UncalibratedAbsolutePose.rotation": {
+  "kind": "property",
+  "writable": true
+ },
+ "sfm.UncalibratedRelativePose": {
+  "bases": [],
+  "kind": "class"
+ },
+ "sfm.UncalibratedRelativePose.__init__": {
+  "kind": "method"
+ },
+ "sfm.UncalibratedRelativePose.focal_length1": {
+  "kind": "property",
+  "writable": true
+ },
+ "sfm.UncalibratedRelativePose.focal_length2": {
+  "kind": "property",
+  "writable": true
+ },
+ "sfm.UncalibratedRelativePose.fundamental_matrix": {
+  "kind": "property",
+  "writable": true
+ },
+ "sfm.UncalibratedRelativePose.position": {
+  "kind": "property",
+  "writable": true
+ },
+ "sfm.UncalibratedRelativePose.rotation": {
+  "kind": "property",
+  "writable": true
+ },
+ "sfm.UpdateFeaturesInView": {
+  "kind": "function"
+ },
+ "sfm.UpgradeToMetric": {
+  "kind": "function"
+ },
+ "sfm.UpgradeToMetricCalibrated": {
+  "kind": "function"
+ },
+ "sfm.VECTOR_DIFF": {
+  "enum": "GravityPriorErrorType",
+  "kind": "enum_value",
+  "name": "VECTOR_DIFF",
+  "value": 0
+ },
+ "sfm.VarProOptions": {
+  "bases": [],
+  "kind": "class"
+ },
+ "sfm.VarProOptions.__init__": {
+  "kind": "method"
+ },
+ "sfm.VarProOptions.function_tolerance": {
+  "kind": "property",
+  "writable": true
+ },
+ "sfm.VarProOptions.initial_lambda": {
+  "kind": "property",
+  "writable": true
+ },
+ "sfm.VarProOptions.lambda_decrease_factor": {
+  "kind": "property",
+  "writable": true
+ },
+ "sfm.VarProOptions.lambda_increase_factor": {
+  "kind": "property",
+  "writable": true
+ },
+ "sfm.VarProOptions.linear_solver_type": {
+  "kind": "property",
+  "writable": true
+ },
+ "sfm.VarProOptions.max_lambda": {
+  "kind": "property",
+  "writable": true
+ },
+ "sfm.VarProOptions.max_num_iterations": {
+  "kind": "property",
+  "writable": true
+ },
+ "sfm.VarProOptions.min_lambda": {
+  "kind": "property",
+  "writable": true
+ },
+ "sfm.VarProOptions.num_threads": {
+  "kind": "property",
+  "writable": true
+ },
+ "sfm.VarProOptions.parameter_tolerance": {
+  "kind": "property",
+  "writable": true
+ },
+ "sfm.VarProOptions.point_ridge": {
+  "kind": "property",
+  "writable": true
+ },
+ "sfm.VarProOptions.power_series_max_iterations": {
+  "kind": "property",
+  "writable": true
+ },
+ "sfm.VarProOptions.power_series_tolerance": {
+  "kind": "property",
+  "writable": true
+ },
+ "sfm.VarProOptions.robust_loss_scale": {
+  "kind": "property",
+  "writable": true
+ },
+ "sfm.VarProOptions.robust_loss_type": {
+  "kind": "property",
+  "writable": true
+ },
+ "sfm.VarProOptions.verbose": {
+  "kind": "property",
+  "writable": true
+ },
+ "sfm.VarProRobustLossType": {
+  "kind": "enum",
+  "members": {
+   "CAUCHY": 1,
+   "NONE": 0
+  }
+ },
+ "sfm.View": {
+  "bases": [],
+  "kind": "class"
+ },
+ "sfm.View.AddFeature": {
+  "kind": "method"
+ },
+ "sfm.View.Camera": {
+  "kind": "method"
+ },
+ "sfm.View.CameraIntrinsicsPrior": {
+  "kind": "method"
+ },
+ "sfm.View.GetFeature": {
+  "kind": "method"
+ },
+ "sfm.View.GetGravityPrior": {
+  "kind": "method"
+ },
+ "sfm.View.GetGravityPriorSqrtInformation": {
+  "kind": "method"
+ },
+ "sfm.View.GetOrientationPrior": {
+  "kind": "method"
+ },
+ "sfm.View.GetOrientationPriorSqrtInformation": {
+  "kind": "method"
+ },
+ "sfm.View.GetPositionPrior": {
+  "kind": "method"
+ },
+ "sfm.View.GetPositionPriorSqrtInformation": {
+  "kind": "method"
+ },
+ "sfm.View.GetTimestamp": {
+  "kind": "method"
+ },
+ "sfm.View.GetTrack": {
+  "kind": "method"
+ },
+ "sfm.View.HasGravityPrior": {
+  "kind": "method"
+ },
+ "sfm.View.HasOrientationPrior": {
+  "kind": "method"
+ },
+ "sfm.View.HasPositionPrior": {
+  "kind": "method"
+ },
+ "sfm.View.IsEstimated": {
+  "kind": "method"
+ },
+ "sfm.View.MutableCamera": {
+  "kind": "method"
+ },
+ "sfm.View.MutableCameraIntrinsicsPrior": {
+  "kind": "method"
+ },
+ "sfm.View.Name": {
+  "kind": "method"
+ },
+ "sfm.View.NumFeatures": {
+  "kind": "method"
+ },
+ "sfm.View.RemoveFeature": {
+  "kind": "method"
+ },
+ "sfm.View.SetCameraIntrinsicsPrior": {
+  "kind": "method"
+ },
+ "sfm.View.SetGravityPrior": {
+  "kind": "method"
+ },
+ "sfm.View.SetIsEstimated": {
+  "kind": "method"
+ },
+ "sfm.View.SetOrientationPrior": {
+  "kind": "method"
+ },
+ "sfm.View.SetPositionPrior": {
+  "kind": "method"
+ },
+ "sfm.View.TrackIds": {
+  "kind": "method"
+ },
+ "sfm.View.UpdateFeature": {
+  "kind": "method"
+ },
+ "sfm.View.__init__": {
+  "kind": "method"
+ },
+ "sfm.ViewGraph": {
+  "bases": [],
+  "kind": "class"
+ },
+ "sfm.ViewGraph.AddEdge": {
+  "kind": "method"
+ },
+ "sfm.ViewGraph.GetAllEdges": {
+  "kind": "method"
+ },
+ "sfm.ViewGraph.GetEdge": {
+  "kind": "method"
+ },
+ "sfm.ViewGraph.GetNeighborIdsForView": {
+  "kind": "method"
+ },
+ "sfm.ViewGraph.HasEdge": {
+  "kind": "method"
+ },
+ "sfm.ViewGraph.HasView": {
+  "kind": "method"
+ },
+ "sfm.ViewGraph.NumEdges": {
+  "kind": "method"
+ },
+ "sfm.ViewGraph.NumViews": {
+  "kind": "method"
+ },
+ "sfm.ViewGraph.ReadFromDisk": {
+  "kind": "method"
+ },
+ "sfm.ViewGraph.RemoveEdge": {
+  "kind": "method"
+ },
+ "sfm.ViewGraph.RemoveView": {
+  "kind": "method"
+ },
+ "sfm.ViewGraph.WriteToDisk": {
+  "kind": "method"
+ },
+ "sfm.ViewGraph.__init__": {
+  "kind": "method"
+ },
+ "sfm.ViewRigMembership": {
+  "bases": [],
+  "kind": "class"
+ },
+ "sfm.ViewRigMembership.__init__": {
+  "kind": "method"
+ },
+ "sfm.ViewRigMembership.capture_id": {
+  "kind": "property",
+  "writable": true
+ },
+ "sfm.ViewRigMembership.rig_camera_id": {
+  "kind": "property",
+  "writable": true
+ },
+ "sfm.ViewRigMembership.rig_id": {
+  "kind": "property",
+  "writable": true
+ },
+ "sfm.VisibilityClusteringType": {
+  "kind": "enum",
+  "members": {
+   "CANONICAL_VIEWS": 0,
+   "SINGLE_LINKAGE": 1
+  }
+ },
+ "sfm.VisibilityPyramid": {
+  "bases": [],
+  "kind": "class"
+ },
+ "sfm.VisibilityPyramid.AddPoint": {
+  "kind": "method"
+ },
+ "sfm.VisibilityPyramid.ComputeScore": {
+  "kind": "method"
+ },
+ "sfm.VisibilityPyramid.__init__": {
+  "kind": "method"
+ },
+ "sfm.XYZW": {
+  "enum": "TrackParametrizationType",
+  "kind": "enum_value",
+  "name": "XYZW",
+  "value": 0
+ },
+ "sfm.XYZW_MANIFOLD": {
+  "enum": "TrackParametrizationType",
+  "kind": "enum_value",
+  "name": "XYZW_MANIFOLD",
+  "value": 1
+ },
+ "sfm.kInvalidTrackId": {
+  "kind": "int",
+  "value": 4294967295
+ },
+ "sfm.kInvalidViewId": {
+  "kind": "int",
+  "value": 4294967295
+ },
+ "solvers": {
+  "kind": "module"
+ },
+ "solvers.ClearDefaultRandomSeed": {
+  "kind": "function"
+ },
+ "solvers.HasDefaultRandomSeed": {
+  "kind": "function"
+ },
+ "solvers.RandomNumberGenerator": {
+  "bases": [],
+  "kind": "class"
+ },
+ "solvers.RandomNumberGenerator.RandDouble": {
+  "kind": "method"
+ },
+ "solvers.RandomNumberGenerator.RandFloat": {
+  "kind": "method"
+ },
+ "solvers.RandomNumberGenerator.RandGaussian": {
+  "kind": "method"
+ },
+ "solvers.RandomNumberGenerator.RandInt": {
+  "kind": "method"
+ },
+ "solvers.RandomNumberGenerator.Seed": {
+  "kind": "method"
+ },
+ "solvers.RandomNumberGenerator.__init__": {
+  "kind": "method"
+ },
+ "solvers.RansacParameters": {
+  "bases": [],
+  "kind": "class"
+ },
+ "solvers.RansacParameters.__init__": {
+  "kind": "method"
+ },
+ "solvers.RansacParameters.error_thresh": {
+  "kind": "property",
+  "writable": true
+ },
+ "solvers.RansacParameters.failure_probability": {
+  "kind": "property",
+  "writable": true
+ },
+ "solvers.RansacParameters.lo_max_refinements": {
+  "kind": "property",
+  "writable": true
+ },
+ "solvers.RansacParameters.lo_start_iterations": {
+  "kind": "property",
+  "writable": true
+ },
+ "solvers.RansacParameters.max_iterations": {
+  "kind": "property",
+  "writable": true
+ },
+ "solvers.RansacParameters.min_inlier_ratio": {
+  "kind": "property",
+  "writable": true
+ },
+ "solvers.RansacParameters.min_iterations": {
+  "kind": "property",
+  "writable": true
+ },
+ "solvers.RansacParameters.rng": {
+  "kind": "property",
+  "writable": true
+ },
+ "solvers.RansacParameters.use_Tdd_test": {
+  "kind": "property",
+  "writable": true
+ },
+ "solvers.RansacParameters.use_lo": {
+  "kind": "property",
+  "writable": true
+ },
+ "solvers.RansacParameters.use_mle": {
+  "kind": "property",
+  "writable": true
+ },
+ "solvers.RansacParameters.use_sturm_5pt": {
+  "kind": "property",
+  "writable": true
+ },
+ "solvers.RansacSummary": {
+  "bases": [],
+  "kind": "class"
+ },
+ "solvers.RansacSummary.__init__": {
+  "kind": "method"
+ },
+ "solvers.RansacSummary.confidence": {
+  "kind": "property",
+  "writable": true
+ },
+ "solvers.RansacSummary.inliers": {
+  "kind": "property",
+  "writable": true
+ },
+ "solvers.RansacSummary.num_input_data_points": {
+  "kind": "property",
+  "writable": true
+ },
+ "solvers.RansacSummary.num_iterations": {
+  "kind": "property",
+  "writable": true
+ },
+ "solvers.RansacSummary.num_lo_iterations": {
+  "kind": "property",
+  "writable": true
+ },
+ "solvers.SetDefaultRandomSeed": {
+  "kind": "function"
+ }
+}
