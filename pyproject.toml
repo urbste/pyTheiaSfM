@@ -84,7 +84,7 @@ build = [
 skip = "*-musllinux_*"
 archs = ["x86_64"]
 manylinux-x86_64-image = "manylinux_2_28"
-test-requires = ["pytest", "nanobind==3.1.0", "scipy", "opencv-python-headless", "ipython"]
+test-requires = ["pytest", "nanobind==3.1.0", "scipy", "pillow", "opencv-python-headless", "ipython"]
 # Copied into an empty folder, so the tests import the installed wheel.
 test-sources = [
     "pytests",
@@ -103,7 +103,7 @@ test-command = [
 # install, so the one test module which needs it is left out there.
 [[tool.cibuildwheel.overrides]]
 select = "cp3??t-*"
-test-requires = ["pytest", "nanobind==3.1.0", "scipy", "ipython"]
+test-requires = ["pytest", "nanobind==3.1.0", "scipy", "pillow", "ipython"]
 test-command = [
     "python dev/check_wheel.py",
     "python dev/stubs.py --check",
