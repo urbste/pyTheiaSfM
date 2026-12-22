@@ -93,7 +93,7 @@ The CMake option `THEIA_WITH_CUDA_SOLVERS` is unrelated to bundle adjustment: it
 - **`robust_loss_width`** — default `1.0`, the same as **`bundle_adjustment_robust_loss_width`** in `ReconstructionEstimatorOptions`.
 - **`robust_loss_width_depth_prior`** — default `0.01`; scale for robust treatment of **depth priors** when enabled.
 
-C++ also defines **`LossFunctionType::TRUNCATED`** (`TruncatedLoss`); it is **not** currently exposed in pybind.
+C++ also defines **`LossFunctionType::TRUNCATED`** (`TruncatedLoss`); it is **not** currently exposed in Python.
 
 ### Intrinsics bitmask (`intrinsics_to_optimize`) {#ba-intrinsics}
 

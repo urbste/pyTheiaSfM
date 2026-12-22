@@ -29,7 +29,7 @@ Core SfM data structures are compacted for large reconstructions and memory-cons
 - **`IncrementalReconstructionEstimator`** maintains flat contiguous `VisibilityPyramid`s incrementally ($O(1)$ `ComputeScore()`, $O(1)$ `RemovePoint()`) rather than rescanning all unlocalized views on every localized frame.
 - Measured RSS increase for a `Reconstruction` with 100 views, 100k tracks and 400k observations (gcc 11, x86-64): **39.2 MB** (411 B/track including its observations), compared with 153.9 MB (1,614 B/track) in v1.4.2.
 
-## Python / pybind11 boundary
+## Python / C++ boundary {#python-cpp-boundary}
 
 Most bound functions **hold the Python GIL** for the full C++ call. Long-running work (full reconstruction, bundle adjustment, single-pair two-view estimation) blocks other Python threads.
 

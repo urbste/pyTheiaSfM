@@ -9,9 +9,10 @@ Source and issues: [pyTheiaSfM on GitHub](https://github.com/urbste/pyTheiaSfM).
 | C++17 compiler, **CMake 3.15+** | Toolchain |
 | **[Eigen](https://eigen.tuxfamily.org/) 5.0+** | Linear algebra (header-only; auto-fetched if not installed) |
 | System thread library | Multithreading |
-| Python with development headers | Python bindings |
+| Python 3.10+ with development headers | Python bindings |
+| [nanobind](https://nanobind.readthedocs.io) 3.1.0 | Python bindings (installed by pip as a build requirement) |
 
-Eigen is the only external library (and CMake automatically fetches Eigen 5.0.1 headers when Eigen 5.0+ is not installed locally; pass `-DTHEIA_FETCH_EIGEN=OFF` for offline builds). The nonlinear solver, logging and command line flags are part of pyTheia, and the other third-party code is in `libraries/`. NEON kernels for ARM64 are included.
+Eigen is the only external C++ library to install (and CMake automatically fetches Eigen 5.0.1 headers when Eigen 5.0+ is not installed locally; pass `-DTHEIA_FETCH_EIGEN=OFF` for offline builds). The nonlinear solver, logging and command line flags are part of pyTheia, and the other third-party code is in `libraries/`. NEON kernels for ARM64 are included.
 
 The optional CUDA solvers of the [initialization-free estimator](init_free.md) (`-DTHEIA_WITH_CUDA_SOLVERS=ON`, default `OFF`) also need the CUDA toolkit (host libraries only, no CUDA compiler). Bundle adjustment has no GPU backend.
 
@@ -41,6 +42,8 @@ Then build the **Python** package from the pyTheia repo root (see repository `RE
 
 ```bash
 python3 -m pip install -e .   # or: python3 setup.py bdist_wheel && pip install dist/*.whl
+# Without pip's build isolation (the second form), first:
+# python3 -m pip install nanobind==3.1.0 numpy wheel
 ```
 
 Manylinux wheels can be built with Docker or scripts under `pypackage/` (see README).

@@ -283,4 +283,4 @@ Priors: `radial_distortion_6` holds \(k_0..k_5\), `tangential_distortion` holds 
 2. Add a value to `CameraIntrinsicsModelType` and handle it in `StringToCameraIntrinsicsModelType` / `CameraIntrinsicsModelTypeToString`.
 3. Register the type in `CameraIntrinsicsModel::Create` and the `CAMERA_MODEL_SWITCH_STATEMENT` macro in `camera_intrinsics_model.cc`.
 4. Add bundle-adjustment support in `create_reprojection_error_cost_function.h` (and any other switch sites).
-5. Add unit tests and, if the model should be usable from Python, pybind11 bindings in `src/pytheia/sfm/camera_models.cc` mirroring the existing camera classes.
+5. Add unit tests and, if the model should be usable from Python, Python bindings in `src/pytheia/sfm/camera_models.cc` mirroring the existing camera classes.

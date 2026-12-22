@@ -117,7 +117,7 @@ These files support the estimators above (cost functions, internal IRLS / L1 blo
 
 - **Pairwise residuals:** `pairwise_rotation_error.{h,cc}`, `pairwise_translation_error.{h,cc}`, `pairwise_translation_and_scale_error.{h,cc}`
 - **Rotation building blocks:** `l1_rotation_global_estimator.*`, `irls_rotation_local_refiner.*`, `rotation_estimator_util.h`
-- **C++-only position variant:** [`bata_position_estimator.h`](https://github.com/urbste/pyTheiaSfM/blob/master/src/theia/sfm/global_pose_estimation/bata_position_estimator.h) (revised least-unsquared / BATA-style formulation; not exposed in pybind as of this writing)
+- **C++-only position variant:** [`bata_position_estimator.h`](https://github.com/urbste/pyTheiaSfM/blob/master/src/theia/sfm/global_pose_estimation/bata_position_estimator.h) (revised least-unsquared / BATA-style formulation; not exposed in Python as of this writing)
 
 **Python/C++ bridge** for triplet baselines: [`global_pose_estimation_wrapper.cc`](https://github.com/urbste/pyTheiaSfM/blob/master/src/theia/sfm/global_pose_estimation/global_pose_estimation_wrapper.cc).
 
@@ -126,7 +126,7 @@ These files support the estimators above (cost functions, internal IRLS / L1 blo
 ## pyTheia usage notes {#global-pose-python-notes}
 
 - Configure the global pipeline via `ReconstructionEstimatorOptions.global_rotation_estimator_type` and `global_position_estimator_type` (see [SfM](sfm.md)).
-- To call estimators **directly**, construct the concrete `Options` struct (`RobustRotationEstimatorOptions`, `LinearPositionEstimatorOptions`, …), build the `view_pairs` map and orientation / position maps, then call `EstimateRotationsWrapper` / `EstimatePositionsWrapper` where provided (signatures match the C++ `EstimateRotations` / `EstimatePositions` but return or mutate maps in a pybind-friendly way).
+- To call estimators **directly**, construct the concrete `Options` struct (`RobustRotationEstimatorOptions`, `LinearPositionEstimatorOptions`, …), build the `view_pairs` map and orientation / position maps, then call `EstimateRotationsWrapper` / `EstimatePositionsWrapper` where provided (signatures match the C++ `EstimateRotations` / `EstimatePositions` but return or mutate maps in a binding-friendly way).
 
 ---
 

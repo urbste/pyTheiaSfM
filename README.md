@@ -255,7 +255,7 @@ ln -sf /usr/lib/x86_64-linux-gnu/libstdc++.so.6 ${CONDA_PREFIX}/lib/libstdc++.so
 ```
 
 ### With Docker
-The docker build produces manylinux_2_28 wheels for Linux (Python 3.9–3.13) directly from `quay.io/pypa/manylinux_2_28_x86_64` (no custom base image needed since Eigen 5.0 headers are the only external dependency).
+The docker build produces manylinux_2_28 wheels for Linux (Python 3.10–3.13) directly from `quay.io/pypa/manylinux_2_28_x86_64` (no custom base image needed since Eigen 5.0 headers are the only external dependency).
 There are two ways to do that. One writes the wheel directly to `./wheelhouse/`:
 ```bash
 # e.g. for python 3.12
@@ -277,18 +277,9 @@ docker cp CONTAINER_ID:/home/wheelhouse /path/to/result/folder/pytheia_wheels
 ## Typing and editor stubs
 To get full function/argument lists and IntelliSense in editors for the native extension:
 
-- Stubs ship with the package under `src/pytheia/` (`pytheia.pyi`, `pytheia/*.pyi`, and `py.typed`). After `pip install`, editors such as VS Code/Pylance pick them up from the installed package.
+- Stubs ship with the package under `src/pytheia/pytheia/`, with `py.typed`. After `pip install`, editors such as VS Code/Pylance pick them up from the installed package.
 
-- Regenerate stubs locally (requires a built extension and `pybind11-stubgen`):
-
-   ```bash
-   pip install pybind11-stubgen
-   dev/generate_stubs.sh
-   ```
-
-   This refreshes `.pyi` files under `src/pytheia/` (same layout as the wheel build).
-
-- When building wheels via `setup.py`, stubs are generated automatically by default. To skip:
+- The build generates them from the compiled extension (nanobind's stub generator), so building the package also refreshes them. To skip:
 
    ```bash
    GENERATE_STUBS=0 python setup.py bdist_wheel --plat-name=...
