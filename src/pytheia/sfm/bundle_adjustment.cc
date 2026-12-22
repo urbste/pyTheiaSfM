@@ -264,38 +264,38 @@ void BindBundleAdjustment(nb::module_& m) {
         nb::arg("options"),
         nb::arg("views_to_optimize"),
         nb::arg("tracks_to_optimize"),
-        nb::arg("reconstruction"));
+        nb::arg("reconstruction"), ReleaseGil());
   m.def("BundleAdjustPartialViewsConstant",
         theia::BundleAdjustPartialViewsConstantWrapper,
         nb::arg("options"),
         nb::arg("var_view_ids"),
         nb::arg("const_view_ids"),
-        nb::arg("reconstruction"));
+        nb::arg("reconstruction"), ReleaseGil());
   m.def("BundleAdjustReconstructionWithConstantTracks",
         theia::BundleAdjustReconstructionWithConstantTracksWrapper,
         nb::arg("options"),
         nb::arg("constant_track_ids"),
-        nb::arg("reconstruction"));
+        nb::arg("reconstruction"), ReleaseGil());
   m.def("BundleAdjustReconstructionWithRelativePoseEdges",
         theia::BundleAdjustReconstructionWithRelativePoseEdgesWrapper,
         nb::arg("options"),
         nb::arg("relative_pose_constraints"),
-        nb::arg("reconstruction"));
+        nb::arg("reconstruction"), ReleaseGil());
   m.def("BundleAdjustPartialViewsConstantWithRelativePoseEdges",
         theia::BundleAdjustPartialViewsConstantWithRelativePoseEdgesWrapper,
         nb::arg("options"),
         nb::arg("var_view_ids"),
         nb::arg("const_view_ids"),
         nb::arg("relative_pose_constraints"),
-        nb::arg("reconstruction"));
+        nb::arg("reconstruction"), ReleaseGil());
   m.def("BundleAdjustReconstruction",
         theia::BundleAdjustReconstructionWrapper,
         nb::arg("options"),
-        nb::arg("reconstruction"));
+        nb::arg("reconstruction"), ReleaseGil());
   m.def("BundleAdjustRigReconstruction",
         theia::BundleAdjustRigReconstructionWrapper,
         nb::arg("options"),
-        nb::arg("reconstruction"));
+        nb::arg("reconstruction"), ReleaseGil());
   m.def(
       "BundleAdjustBALFile",
       [](const std::string& bal_file,
@@ -306,65 +306,65 @@ void BindBundleAdjustment(nb::module_& m) {
         return summary;
       },
       nb::arg("bal_file"),
-      nb::arg("options"));
+      nb::arg("options"), ReleaseGil());
   m.def("BundleAdjustView",
         theia::BundleAdjustViewWrapper,
         nb::arg("reconstruction"),
         nb::arg("options"),
-        nb::arg("view_id"));
+        nb::arg("view_id"), ReleaseGil());
   m.def("BundleAdjustViews",
         theia::BundleAdjustViewsWrapper,
         nb::arg("reconstruction"),
         nb::arg("options"),
-        nb::arg("view_ids"));
+        nb::arg("view_ids"), ReleaseGil());
   m.def("BundleAdjustViewWithCov",
         theia::BundleAdjustViewWithCovWrapper,
         nb::arg("reconstruction"),
         nb::arg("options"),
-        nb::arg("view_id"));
+        nb::arg("view_id"), ReleaseGil());
   m.def("BundleAdjustViewsWithCov",
         theia::BundleAdjustViewsWithCovWrapper,
         nb::arg("reconstruction"),
         nb::arg("options"),
-        nb::arg("view_ids"));
+        nb::arg("view_ids"), ReleaseGil());
 
   m.def("BundleAdjustTrack",
         theia::BundleAdjustTrackWrapper,
         nb::arg("reconstruction"),
         nb::arg("options"),
-        nb::arg("track_id"));
+        nb::arg("track_id"), ReleaseGil());
   m.def("BundleAdjustTracks",
         theia::BundleAdjustTracksWrapper,
         nb::arg("reconstruction"),
         nb::arg("options"),
-        nb::arg("track_ids"));
+        nb::arg("track_ids"), ReleaseGil());
   m.def("BundleAdjustTrackWithCov",
         theia::BundleAdjustTrackWithCovWrapper,
         nb::arg("reconstruction"),
         nb::arg("options"),
-        nb::arg("track_id"));
+        nb::arg("track_id"), ReleaseGil());
   m.def("BundleAdjustTracksWithCov",
         theia::BundleAdjustTracksWithCovWrapper,
         nb::arg("reconstruction"),
         nb::arg("options"),
-        nb::arg("track_ids"));
+        nb::arg("track_ids"), ReleaseGil());
   m.def("BundleAdjustTwoViewsAngular",
         theia::BundleAdjustTwoViewsAngularWrapper,
         nb::arg("options"),
         nb::arg("correspondences"),
-        nb::arg("two_view_info_prior"));
+        nb::arg("two_view_info_prior"), ReleaseGil());
   m.def("OptimizeRelativePositionWithKnownRotation",
         theia::OptimizeRelativePositionWithKnownRotationWrapper,
         nb::arg("correspondences"),
         nb::arg("rotation1"),
-        nb::arg("rotation2"));
+        nb::arg("rotation2"), ReleaseGil());
 
   m.def("OptimizeAbsolutePoseOnNormFeatures",
         theia::OptimizeAbsolutePoseOnNormFeatures,
         nb::arg("correspondences_2d_3d"),
         nb::arg("rotation_init"),
         nb::arg("position_init"),
-        nb::arg("ba_options"));
+        nb::arg("ba_options"), ReleaseGil());
 
   // Bundle Adjuster
   nb::class_<theia::BundleAdjuster>(m, "BundleAdjuster")
@@ -387,7 +387,7 @@ void BindBundleAdjustment(nb::module_& m) {
           nb::arg("track_id"),
           nb::arg("views_constant") = false,
           nb::arg("variable_views") = nb::none())
-      .def("Optimize", &theia::BundleAdjuster::Optimize);
+      .def("Optimize", &theia::BundleAdjuster::Optimize, ReleaseGil());
 }
 
 }  // namespace sfm

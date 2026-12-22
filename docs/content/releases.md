@@ -38,6 +38,13 @@ What behaves differently:
 
 Position estimators and `TrackEstimator` now keep the `Reconstruction` they were created with alive.
 
+### Threads and free-threaded Python
+
+- **Long running calls release the GIL**: bundle adjustment, the reconstruction, rotation, position and RANSAC estimators, triangulation, the alignment optimizers, matching and file I/O. Before, they blocked all other Python threads.
+- **Free-threaded CPython** (3.14t) is supported; importing pytheia leaves the GIL off.
+- **You have to lock shared objects.** Different objects may be used from different threads, but no thread may touch a reconstruction while a call modifies it. Reconstructions made by `CreateEstimatedSubreconstruction` share camera intrinsics with their source. See [Threads and the GIL](threading.md).
+- Fixed races between threads in `View.GetTrack` and in reading and writing reconstructions and view graphs (cereal is now built thread safe).
+
 ### Behaviour changes
 
 - **`View.GetFeature(track_id)` returns a copy** (or `None`) in Python, not a reference into the view. Features are now stored in a packed array, so a reference could dangle after a feature is added or removed. Use `View.UpdateFeature` to change a stored feature.

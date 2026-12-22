@@ -76,8 +76,8 @@ void pytheia_io_classes(nb::module_& m) {
       .def("cameras", &theia::BundlerFileReader::cameras)
       .def("points", &theia::BundlerFileReader::points)
       .def("img_entries", &theia::BundlerFileReader::img_entries)
-      .def("ParseBundleFile", &theia::BundlerFileReader::ParseBundleFile)
-      .def("ParseListsFile", &theia::BundlerFileReader::ParseListsFile);
+      .def("ParseBundleFile", &theia::BundlerFileReader::ParseBundleFile, ReleaseGil())
+      .def("ParseListsFile", &theia::BundlerFileReader::ParseListsFile, ReleaseGil());
 
   nb::class_<theia::BundlerCamera>(m, "BundlerCamera")
       .def(nb::init<>())
@@ -94,19 +94,19 @@ void pytheia_io_classes(nb::module_& m) {
       .def_rw("focal_length", &theia::ListImgEntry::focal_length);
 
   m.def("ImportNVMFile", theia::ImportNVMFileWrapper,
-        nb::arg("nvm_filepath"));
+        nb::arg("nvm_filepath"), ReleaseGil());
   m.def("PopulateImageSizesAndPrincipalPoints",
         theia::PopulateImageSizesAndPrincipalPointsWrapper,
-        nb::arg("image_directory"));
-  m.def("Read1DSFM", theia::Read1DSFMWrapper, nb::arg("dataset_directory"));
-  m.def("ReadBALFile", theia::ReadBALFileWrapper, nb::arg("bal_file"));
+        nb::arg("image_directory"), ReleaseGil());
+  m.def("Read1DSFM", theia::Read1DSFMWrapper, nb::arg("dataset_directory"), ReleaseGil());
+  m.def("ReadBALFile", theia::ReadBALFileWrapper, nb::arg("bal_file"), ReleaseGil());
   m.def("ReadBundlerFiles", theia::ReadBundlerFilesWrapper,
-        nb::arg("lists_file"), nb::arg("bundle_file"));
+        nb::arg("lists_file"), nb::arg("bundle_file"), ReleaseGil());
 
   m.def("ReadStrechaDataset", theia::ReadStrechaDatasetWrapper,
-        nb::arg("dataset_directory"));
+        nb::arg("dataset_directory"), ReleaseGil());
   m.def("ReadReconstruction", theia::ReadReconstructionWrapper,
-        nb::arg("input_file"));
+        nb::arg("input_file"), ReleaseGil());
 
   nb::class_<theia::ImportMessages>(m, "ImportMessages")
       .def(nb::init<>())
@@ -121,11 +121,11 @@ void pytheia_io_classes(nb::module_& m) {
         ".bin) from path or a folder below it. Returns (success, "
         "reconstruction, messages). pixel_offset is subtracted from the "
         "observations and the principal point (0.5 gives the OpenCV "
-        "convention). See theia/io/read_colmap_files.h.");
+        "convention). See theia/io/read_colmap_files.h.", ReleaseGil());
   m.def("ReadOpenMVGSfMData", theia::ReadOpenMVGSfMDataWrapper,
         nb::arg("json_path"),
         "Read an OpenMVG sfm_data.json. Returns (success, reconstruction, "
-        "messages). See theia/io/read_openmvg_sfm_data.h.");
+        "messages). See theia/io/read_openmvg_sfm_data.h.", ReleaseGil());
   m.def(
       "WriteReconstruction",
       [](const theia::Reconstruction& reconstruction,
@@ -137,12 +137,12 @@ void pytheia_io_classes(nb::module_& m) {
       nb::arg("write_full_reconstruction") = false,
       "Write reconstruction to binary file. By default writes only estimated "
       "views and multi-view tracks (smaller file). Pass "
-      "write_full_reconstruction=True to save the complete model.");
+      "write_full_reconstruction=True to save the complete model.", ReleaseGil());
   m.def("WriteReconstructionJson", theia::WriteReconstructionJson,
-        nb::arg("reconstruction"), nb::arg("output_json_file"));
+        nb::arg("reconstruction"), nb::arg("output_json_file"), ReleaseGil());
   m.def("WriteBundlerFiles", theia::WriteBundlerFiles,
         nb::arg("reconstruction"), nb::arg("lists_file"),
-        nb::arg("bundle_file"));
+        nb::arg("bundle_file"), ReleaseGil());
   m.def("WriteColmapFiles",
         [](const theia::Reconstruction& reconstruction,
            const std::string& output_directory,
@@ -155,12 +155,12 @@ void pytheia_io_classes(nb::module_& m) {
         "Write COLMAP files for the estimated views and tracks. With "
         "binary=False writes cameras.txt, images.txt, points3D.txt. With "
         "binary=True writes cameras.bin, images.bin, points3D.bin (COLMAP "
-        "little-endian binary format).");
+        "little-endian binary format).", ReleaseGil());
   m.def("WriteNVMFile", theia::WriteNVMFile, nb::arg("nvm_filepath"),
-        nb::arg("reconstruction"));
+        nb::arg("reconstruction"), ReleaseGil());
   m.def("WritePlyFile", theia::WritePlyFile, nb::arg("ply_file"),
         nb::arg("reconstruction"), nb::arg("camera_color"),
-        nb::arg("min_num_observations_per_point"));
+        nb::arg("min_num_observations_per_point"), ReleaseGil());
   m.def(
       "WriteRigPlyFile",
       [](const std::string& ply_file,
@@ -189,19 +189,19 @@ void pytheia_io_classes(nb::module_& m) {
       nb::arg("baseline_color") = Eigen::Vector3i(255, 0, 180),
       nb::arg("edge_samples") = 24,
       "Write a PLY with tracks, capture centers, sensor centers, and sampled "
-      "polylines for the rig trajectory and intra-capture baselines.");
+      "polylines for the rig trajectory and intra-capture baselines.", ReleaseGil());
   m.def("WriteNerfStudio", theia::WriteNerfStudio,
         nb::arg("path_to_images"), nb::arg("reconstruction"),
-        nb::arg("aabb_scale"), nb::arg("out_json_nerfstudio_file"));
+        nb::arg("aabb_scale"), nb::arg("out_json_nerfstudio_file"), ReleaseGil());
   m.def("WriteTransformsJson", theia::WriteTransformsJson,
         nb::arg("path_to_images"), nb::arg("reconstruction"),
         nb::arg("out_json_file"),
         "Write transforms.json (instant-ngp / gsplat / Nerfstudio style) with "
         "camera-to-world matrices in OpenGL camera axes (y and z flipped "
-        "relative to OpenCV). See theia/io/write_transforms_json.h.");
+        "relative to OpenCV). See theia/io/write_transforms_json.h.", ReleaseGil());
   m.def("WriteSdfStudio", theia::WriteSdfStudio,
         nb::arg("path_to_images"), nb::arg("reconstruction"),
-        nb::arg("nearfar"), nb::arg("radius"));
+        nb::arg("nearfar"), nb::arg("radius"), ReleaseGil());
 }
 
 void pytheia_io(nb::module_& m) {

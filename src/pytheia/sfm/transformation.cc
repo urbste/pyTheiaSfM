@@ -58,19 +58,19 @@ void BindTransformation(nb::module_& m) {
         nb::arg("left"), nb::arg("right"), nb::arg("weights"));
   m.def("GdlsSimilarityTransform", theia::GdlsSimilarityTransformWrapper,
         nb::arg("ray_origin"), nb::arg("ray_direction"),
-        nb::arg("world_point"));
+        nb::arg("world_point"), ReleaseGil());
   m.def("AlignRotations", theia::AlignRotationsWrapper,
-        nb::arg("gt_rotation"));
+        nb::arg("gt_rotation"), ReleaseGil());
   m.def("AlignReconstructions", theia::AlignReconstructionsWrapper,
-        nb::arg("fixed_reconstruction"), nb::arg("variable_reconstruction"));
+        nb::arg("fixed_reconstruction"), nb::arg("variable_reconstruction"), ReleaseGil());
   m.def("AlignReconstructionsRobust", theia::AlignReconstructionsRobustWrapper,
         nb::arg("robust_error_threshold"), nb::arg("fixed_reconstruction"),
-        nb::arg("variable_reconstruction"));
+        nb::arg("variable_reconstruction"), ReleaseGil());
   m.def("TransformReconstruction", theia::TransformReconstructionWrapper,
         nb::arg("reconstruction"), nb::arg("rotation"), nb::arg("translation"),
-        nb::arg("scale"));
+        nb::arg("scale"), ReleaseGil());
   m.def("TransformReconstruction4", theia::TransformReconstructionWrapper4,
-        nb::arg("reconstruction"), nb::arg("transformation"));
+        nb::arg("reconstruction"), nb::arg("transformation"), ReleaseGil());
 
   // SIM3 Point Cloud Alignment
   MakeEnum<theia::Sim3AlignmentType>(m, "Sim3AlignmentType")
@@ -116,7 +116,7 @@ void BindTransformation(nb::module_& m) {
       .def_rw("final_cost", &theia::Sim3AlignmentSummary::final_cost);
 
   m.def("OptimizeAlignmentSim3", theia::OptimizeAlignmentSim3Wrapper,
-        nb::arg("source_points"), nb::arg("target_points"), nb::arg("options"));
+        nb::arg("source_points"), nb::arg("target_points"), nb::arg("options"), ReleaseGil());
   m.def("Sim3FromRotationTranslationScale", theia::Sim3FromRotationTranslationScaleWrapper,
         nb::arg("rotation"), nb::arg("translation"), nb::arg("scale"));
   m.def("Sim3ToRotationTranslationScale", theia::Sim3ToRotationTranslationScaleWrapper,
@@ -299,7 +299,7 @@ void BindTransformation(nb::module_& m) {
            nb::arg("constraints"))
       .def("optimize",
            &theia::CrossReconstructionSim3PoseGraphOptimizerOptimizeWrapper,
-           "Run Ceres pose-graph optimization; returns (ok, summary).")
+           "Run Ceres pose-graph optimization; returns (ok, summary).", ReleaseGil())
       .def("apply_to_variable_reconstruction",
            [](theia::CrossReconstructionSim3PoseGraphOptimizer& self,
               theia::Reconstruction* variable_reconstruction,
@@ -308,7 +308,7 @@ void BindTransformation(nb::module_& m) {
                                                 transform_tracks);
            },
            nb::arg("variable_reconstruction"),
-           nb::arg("transform_tracks") = true)
+           nb::arg("transform_tracks") = true, ReleaseGil())
       .def(
           "variable_poses",
           [](nb::handle self) {
@@ -347,7 +347,7 @@ void BindTransformation(nb::module_& m) {
         nb::arg("options") = theia::CrossReconstructionPoseGraphOptions(),
         nb::arg("apply_to_variable_reconstruction") = true,
         "Align variable_reconstruction to fixed via Sim(3) pose graph; "
-        "returns (ok, CrossReconstructionPoseGraphSummary).");
+        "returns (ok, CrossReconstructionPoseGraphSummary).", ReleaseGil());
 
   m.def("GetSim3LieFromView", &theia::GetSim3LieFromViewWrapper, nb::arg("view"),
         "Sim(3) camera pose as 7-vector lie algebra log (Sophus convention).");

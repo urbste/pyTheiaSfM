@@ -217,80 +217,80 @@ void BindRansacEstimators(nb::module_& m) {
   m.def("EstimateAbsolutePoseWithKnownOrientation",
         theia::EstimateAbsolutePoseWithKnownOrientationWrapper,
         nb::arg("ransac_params"), nb::arg("ransac_type"),
-        nb::arg("camera_orientation"), nb::arg("normalized_correspondences"));
+        nb::arg("camera_orientation"), nb::arg("normalized_correspondences"), ReleaseGil());
   m.def("EstimateCalibratedAbsolutePose",
         theia::EstimateCalibratedAbsolutePoseWrapper,
         nb::arg("ransac_params"), nb::arg("ransac_type"), nb::arg("pnp_type"),
-        nb::arg("normalized_correspondences"));
+        nb::arg("normalized_correspondences"), ReleaseGil());
   m.def("EstimateDominantPlaneFromPoints",
         theia::EstimateDominantPlaneFromPointsWrapper,
-        nb::arg("ransac_params"), nb::arg("ransac_type"), nb::arg("points"));
+        nb::arg("ransac_params"), nb::arg("ransac_type"), nb::arg("points"), ReleaseGil());
 
   m.def("EstimateEssentialMatrix", theia::EstimateEssentialMatrixWrapper,
         nb::arg("ransac_params"), nb::arg("ransac_type"),
-        nb::arg("normalized_correspondences"));
+        nb::arg("normalized_correspondences"), ReleaseGil());
   m.def("EstimateFundamentalMatrix", theia::EstimateFundamentalMatrixWrapper,
         nb::arg("ransac_params"), nb::arg("ransac_type"),
-        nb::arg("correspondences"));
+        nb::arg("correspondences"), ReleaseGil());
   m.def("EstimateHomography", theia::EstimateHomographyWrapper,
         nb::arg("ransac_params"), nb::arg("ransac_type"),
-        nb::arg("correspondences"));
+        nb::arg("correspondences"), ReleaseGil());
   m.def("EstimateRadialHomographyMatrix",
         theia::EstimateRadialHomographyMatrixWrapper,
         nb::arg("ransac_params"), nb::arg("ransac_type"),
-        nb::arg("normalized_correspondences"));
+        nb::arg("normalized_correspondences"), ReleaseGil());
   m.def("EstimateRelativePose", theia::EstimateRelativePoseWrapper,
         nb::arg("ransac_params"), nb::arg("ransac_type"),
-        nb::arg("normalized_correspondences"));
+        nb::arg("normalized_correspondences"), ReleaseGil());
   m.def("EstimateRelativeRigInfo", theia::EstimateRelativeRigInfoWrapper,
         nb::arg("ransac_params"), nb::arg("central_matches"),
-        nb::arg("generalized_matches"));
+        nb::arg("generalized_matches"), ReleaseGil());
   m.def("EstimateRelativeRigInfoUpright",
         theia::EstimateRelativeRigInfoUprightWrapper,
-        nb::arg("ransac_params"), nb::arg("gravity_axis"), nb::arg("matches"));
+        nb::arg("ransac_params"), nb::arg("gravity_axis"), nb::arg("matches"), ReleaseGil());
   m.def("EstimateMonoDepthRelativePose",
         theia::EstimateMonoDepthRelativePoseWrapper,
         nb::arg("ransac_params"), nb::arg("ransac_type"),
         nb::arg("normalized_correspondences"),
-        nb::arg("depth_reprojection_weight") = 0.0);
+        nb::arg("depth_reprojection_weight") = 0.0, ReleaseGil());
   m.def("EstimateMonoDepthRelativePoseSharedFocal",
         theia::EstimateMonoDepthRelativePoseSharedFocalWrapper,
         nb::arg("ransac_params"), nb::arg("ransac_type"),
-        nb::arg("centered_correspondences"));
+        nb::arg("centered_correspondences"), ReleaseGil());
   m.def("EstimateMonoDepthRelativePoseVaryingFocal",
         theia::EstimateMonoDepthRelativePoseVaryingFocalWrapper,
         nb::arg("ransac_params"), nb::arg("ransac_type"),
-        nb::arg("centered_correspondences"));
+        nb::arg("centered_correspondences"), ReleaseGil());
   m.def("EstimateRelativePoseWithKnownOrientation",
         theia::EstimateRelativePoseWithKnownOrientationWrapper,
         nb::arg("ransac_params"), nb::arg("ransac_type"),
-        nb::arg("rotated_correspondences"));
+        nb::arg("rotated_correspondences"), ReleaseGil());
   m.def("EstimateRigidTransformation2D3D",
         theia::EstimateRigidTransformation2D3DWrapper,
         nb::arg("ransac_params"), nb::arg("ransac_type"),
-        nb::arg("correspondences"));
+        nb::arg("correspondences"), ReleaseGil());
   m.def("EstimateRigidTransformation2D3DNormalized",
         theia::EstimateRigidTransformation2D3DNormalizedWrapper,
         nb::arg("ransac_params"), nb::arg("ransac_type"),
-        nb::arg("normalized_correspondences"));
+        nb::arg("normalized_correspondences"), ReleaseGil());
   m.def("EstimateSimilarityTransformation2D3D",
         theia::EstimateSimilarityTransformation2D3DWrapper,
         nb::arg("ransac_params"), nb::arg("ransac_type"),
-        nb::arg("correspondences"));
+        nb::arg("correspondences"), ReleaseGil());
   m.def("EstimateTriangulation", theia::EstimateTriangulationWrapper,
-        nb::arg("ransac_params"), nb::arg("cameras"), nb::arg("features"));
+        nb::arg("ransac_params"), nb::arg("cameras"), nb::arg("features"), ReleaseGil());
   m.def("EstimateUncalibratedAbsolutePose",
         theia::EstimateUncalibratedAbsolutePoseWrapper,
         nb::arg("ransac_params"), nb::arg("ransac_type"),
-        nb::arg("normalized_correspondences"));
+        nb::arg("normalized_correspondences"), ReleaseGil());
   m.def("EstimateRadialDistUncalibratedAbsolutePose",
         theia::EstimateRadialDistUncalibratedAbsolutePoseWrapper,
         nb::arg("ransac_params"), nb::arg("ransac_type"),
-        nb::arg("normalized_correspondences"), nb::arg("meta_data"));
+        nb::arg("normalized_correspondences"), nb::arg("meta_data"), ReleaseGil());
   m.def("EstimateUncalibratedRelativePose",
         theia::EstimateUncalibratedRelativePoseWrapper,
         nb::arg("ransac_params"), nb::arg("ransac_type"),
-        nb::arg("centered_correspondences"), nb::arg("min_max_focal_length"));
+        nb::arg("centered_correspondences"), nb::arg("min_max_focal_length"), ReleaseGil());
 }
 
 }  // namespace sfm

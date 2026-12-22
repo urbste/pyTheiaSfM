@@ -100,7 +100,7 @@ void BindRotationEstimation(nb::module_& m) {
         return std::make_tuple(success, success ? refined : orientations);
       },
       nb::arg("options"), nb::arg("reconstruction"), nb::arg("view_pairs"),
-      nb::arg("orientations"));
+      nb::arg("orientations"), ReleaseGil());
 
   // base RotationEstimator class
   nb::class_<theia::RotationEstimator>(m, "RotationEstimator");
@@ -132,7 +132,7 @@ void BindRotationEstimation(nb::module_& m) {
       .def("EstimateRotations",
            &theia::RobustRotationEstimator::EstimateRotationsWrapper,
            nb::arg("view_pairs"),
-           nb::arg("global_orientations"))
+           nb::arg("global_orientations"), ReleaseGil())
       .def("AddRelativeRotationConstraint",
            &theia::RobustRotationEstimator::AddRelativeRotationConstraint,
            nb::arg("view_id_pair"),
@@ -148,7 +148,7 @@ void BindRotationEstimation(nb::module_& m) {
       .def("EstimateRotations",
            &theia::NonlinearRotationEstimator::EstimateRotationsWrapper,
            nb::arg("view_pairs"),
-           nb::arg("global_orientations"));
+           nb::arg("global_orientations"), ReleaseGil());
 
   nb::class_<theia::LinearRotationEstimator, theia::RotationEstimator>(
       m, "LinearRotationEstimator")
@@ -160,7 +160,7 @@ void BindRotationEstimation(nb::module_& m) {
       .def("EstimateRotations",
            &theia::LinearRotationEstimator::EstimateRotationsWrapper,
            nb::arg("view_pairs"),
-           nb::arg("global_orientations"));
+           nb::arg("global_orientations"), ReleaseGil());
 
   nb::class_<theia::LagrangeDualRotationEstimator, theia::RotationEstimator>(
       m, "LagrangeDualRotationEstimator")
@@ -168,7 +168,7 @@ void BindRotationEstimation(nb::module_& m) {
       .def("EstimateRotations",
            &theia::LagrangeDualRotationEstimator::EstimateRotationsWrapper,
            nb::arg("view_pairs"),
-           nb::arg("global_orientations"));
+           nb::arg("global_orientations"), ReleaseGil());
 
   nb::class_<theia::HybridRotationEstimator, theia::RotationEstimator>(
       m, "HybridRotationEstimator")
@@ -176,7 +176,7 @@ void BindRotationEstimation(nb::module_& m) {
       .def("EstimateRotations",
            &theia::HybridRotationEstimator::EstimateRotationsWrapper,
            nb::arg("view_pairs"),
-           nb::arg("global_orientations"));
+           nb::arg("global_orientations"), ReleaseGil());
 }
 
 }  // namespace sfm

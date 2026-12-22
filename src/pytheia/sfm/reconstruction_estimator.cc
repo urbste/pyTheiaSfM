@@ -91,7 +91,7 @@ void BindReconstructionEstimator(nb::module_& m) {
       .def("Estimate",
            &theia::GlobalReconstructionEstimator::Estimate,
            nb::arg("view_graph"),
-           nb::arg("reconstruction"));
+           nb::arg("reconstruction"), ReleaseGil());
 
   nb::class_<theia::IncrementalReconstructionEstimator,
              theia::ReconstructionEstimator>(
@@ -101,7 +101,7 @@ void BindReconstructionEstimator(nb::module_& m) {
       .def("Estimate",
            &theia::IncrementalReconstructionEstimator::Estimate,
            nb::arg("view_graph"),
-           nb::arg("reconstruction"));
+           nb::arg("reconstruction"), ReleaseGil());
 
   nb::class_<theia::IncrementalRigReconstructorOptions>(
       m, "IncrementalRigReconstructorOptions")
@@ -150,7 +150,7 @@ void BindReconstructionEstimator(nb::module_& m) {
       .def("Estimate",
            &theia::IncrementalRigReconstructor::Estimate,
            nb::arg("view_graph"),
-           nb::arg("reconstruction"));
+           nb::arg("reconstruction"), ReleaseGil());
 
   nb::class_<theia::BuildCaptureViewGraphOptions>(
       m, "BuildCaptureViewGraphOptions")
@@ -200,7 +200,7 @@ void BindReconstructionEstimator(nb::module_& m) {
       .def("Estimate",
            &theia::GlobalRigReconstructor::Estimate,
            nb::arg("view_graph"),
-           nb::arg("reconstruction"));
+           nb::arg("reconstruction"), ReleaseGil());
 
   m.def("BuildCaptureViewGraph",
         [](const theia::Reconstruction& reconstruction,
@@ -211,7 +211,7 @@ void BindReconstructionEstimator(nb::module_& m) {
         },
         nb::arg("reconstruction"),
         nb::arg("view_graph"),
-        nb::arg("capture_view_graph"));
+        nb::arg("capture_view_graph"), ReleaseGil());
   m.def("BuildCaptureViewGraph",
         [](const theia::Reconstruction& reconstruction,
            const theia::ViewGraph& view_graph,
@@ -223,7 +223,7 @@ void BindReconstructionEstimator(nb::module_& m) {
         nb::arg("reconstruction"),
         nb::arg("view_graph"),
         nb::arg("capture_view_graph"),
-        nb::arg("options"));
+        nb::arg("options"), ReleaseGil());
 
   nb::class_<theia::HybridReconstructionEstimator,
              theia::ReconstructionEstimator>(
@@ -233,7 +233,7 @@ void BindReconstructionEstimator(nb::module_& m) {
       .def("Estimate",
            &theia::HybridReconstructionEstimator::Estimate,
            nb::arg("view_graph"),
-           nb::arg("reconstruction"));
+           nb::arg("reconstruction"), ReleaseGil());
 }
 
 }  // namespace sfm

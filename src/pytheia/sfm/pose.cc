@@ -47,7 +47,7 @@ void BindPose(nb::module_& m) {
         "Maximum-likelihood PnP. Requires at least six normalized 2D-3D "
         "correspondences (see kMLPnPMinimumPoints).",
         nb::arg("norm_feature_points"), nb::arg("feature_covariances"),
-        nb::arg("world_points"));
+        nb::arg("world_points"), ReleaseGil());
   m.def("UPMLPnP",
         [](const std::vector<Eigen::Vector2d>& norm_feature_points,
            const std::vector<Eigen::Matrix3d>& feature_covariances,
@@ -70,7 +70,7 @@ void BindPose(nb::module_& m) {
         nb::arg("norm_feature_points"), nb::arg("feature_covariances"),
         nb::arg("world_points"), nb::arg("gravity_camera"),
         nb::arg("gravity_world"), nb::arg("gravity_covariance"),
-        nb::arg("run_refinement"));
+        nb::arg("run_refinement"), ReleaseGil());
   m.def("UPMLPnPWithCovariance",
         [](const std::vector<Eigen::Vector2d>& norm_feature_points,
            const std::vector<Eigen::Matrix3d>& feature_covariances,
@@ -91,7 +91,7 @@ void BindPose(nb::module_& m) {
         nb::arg("norm_feature_points"), nb::arg("feature_covariances"),
         nb::arg("world_points"), nb::arg("gravity_camera"),
         nb::arg("gravity_world"), nb::arg("gravity_covariance"),
-        nb::arg("run_refinement"));
+        nb::arg("run_refinement"), ReleaseGil());
   m.def("NormalizedEightPointFundamentalMatrix",
         theia::NormalizedEightPointFundamentalMatrixWrapper,
         nb::arg("image_1_points"), nb::arg("image_2_points"));
@@ -133,9 +133,9 @@ void BindPose(nb::module_& m) {
         nb::arg("axis"), nb::arg("model_point_1"), nb::arg("model_point_2"),
         nb::arg("image_ray_1"), nb::arg("image_ray_2"));
   m.def("DlsPnp", theia::DlsPnpWrapper, nb::arg("feature_positions"),
-        nb::arg("world_point"));
+        nb::arg("world_point"), ReleaseGil());
   m.def("SQPnP", theia::SQPnPWrapper, nb::arg("feature_positions"),
-        nb::arg("world_point"));
+        nb::arg("world_point"), ReleaseGil());
   m.def("PositionFromTwoRays", theia::PositionFromTwoRaysWrapper,
         nb::arg("rotated_feature1"), nb::arg("point1"),
         nb::arg("rotated_feature2"), nb::arg("point2"));

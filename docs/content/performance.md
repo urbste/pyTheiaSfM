@@ -31,9 +31,9 @@ Core SfM data structures are compacted for large reconstructions and memory-cons
 
 ## Python / C++ boundary {#python-cpp-boundary}
 
-Most bound functions **hold the Python GIL** for the full C++ call. Long-running work (full reconstruction, bundle adjustment, single-pair two-view estimation) blocks other Python threads.
+Long running functions (reconstruction, bundle adjustment, RANSAC, triangulation, file I/O, ...) **release the Python GIL**, so calls on different objects run in parallel from Python threads. See [Threads and the GIL](threading.md) for what may be shared between threads.
 
-**Exception:** `BulkEstimateTwoViewInfo` releases the GIL while processing many view pairs in C++. Prefer batch APIs where available when driving pyTheia from multi-threaded Python or async code. From **1.1.0**, pass optional `depth_i` / `depth_j` and read `scales` so monodepth two-view stays on the bulk path ([RANSAC](ransac.md#monocular-depth-assisted-two-view-estimation)).
+For many view pairs, `BulkEstimateTwoViewInfo` is still the faster way: it runs the pairs in C++. From **1.1.0**, pass optional `depth_i` / `depth_j` and read `scales` so monodepth two-view stays on the bulk path ([RANSAC](ransac.md#monocular-depth-assisted-two-view-estimation)).
 
 Passing large correspondences or descriptors through Python lists incurs conversion overhead. For hot loops, keep data in NumPy arrays and batch work on the C++ side when bindings support it.
 

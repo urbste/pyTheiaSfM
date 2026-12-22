@@ -137,7 +137,7 @@ void BindInitFree(nb::module_& m) {
       nb::arg("options"),
       "Builds an OseProblem. view_graph may be None (not for POSE_ROT or "
       "DOSE). DOSE needs a positive depth prior on at least one observation "
-      "(Feature(pixel, depth)). Returns (success, problem, error).");
+      "(Feature(pixel, depth)). Returns (success, problem, error).", ReleaseGil());
 
   using OS = theia::OseSolution;
   nb::class_<OS>(m, "OseSolution")
@@ -221,7 +221,7 @@ void BindInitFree(nb::module_& m) {
       nb::arg("problem"),
       nb::arg("options"),
       nb::arg("cameras"),
-      "Solves the points for fixed cameras. Returns (cost, points).");
+      "Solves the points for fixed cameras. Returns (cost, points).", ReleaseGil());
 
   using RD = theia::InitFreeRestartDiagnostics;
   nb::class_<RD>(m, "InitFreeRestartDiagnostics")
@@ -478,7 +478,7 @@ void BindInitFree(nb::module_& m) {
       nb::arg("options") = theia::MetricUpgradeOptions(),
       "Metric upgrade by self-calibration: K = I for CALIBRATED_RAYS, one "
       "focal length per camera (in observation units) for PIXEL_ISOTROPIC. "
-      "points: 3 x N or 4 x N. Returns (success, result, error).");
+      "points: 3 x N or 4 x N. Returns (success, result, error).", ReleaseGil());
 
   m.def(
       "UpgradeToMetricCalibrated",
@@ -496,7 +496,7 @@ void BindInitFree(nb::module_& m) {
       nb::arg("points"),
       "Linear metric upgrade for normalized (calibrated) observations. "
       "points: 3 x N (Cartesian) or 4 x N (homogeneous). "
-      "Returns (success, result, error).");
+      "Returns (success, result, error).", ReleaseGil());
 
   m.def("CudaReducedCameraSolverAvailable",
         &theia::CudaReducedCameraSolverAvailable,
@@ -511,7 +511,7 @@ void BindInitFree(nb::module_& m) {
       .def("Estimate",
            &theia::InitFreeReconstructionEstimator::Estimate,
            nb::arg("view_graph"),
-           nb::arg("reconstruction"))
+           nb::arg("reconstruction"), ReleaseGil())
       .def("Diagnostics",
            &theia::InitFreeReconstructionEstimator::Diagnostics);
 }

@@ -66,6 +66,11 @@ namespace nb = nanobind;
 
 namespace pytheia {
 
+// Call guard of the long running functions: other Python threads run during the
+// C++ call. Arguments are converted before and results after it. Do not use it
+// for functions which touch Python objects.
+using ReleaseGil = nb::call_guard<nb::gil_scoped_release>;
+
 // An enum which compares and hashes like its integer value, with the repr of
 // Python's enum module ("<Type.NAME: value>").
 template <typename E>

@@ -87,14 +87,14 @@ void BindViewTrack(nb::module_& m) {
         nb::arg("features1"),
         nb::arg("view_id2"),
         nb::arg("features2"),
-        nb::arg("track_builder"));
+        nb::arg("track_builder"), ReleaseGil());
   m.def("AddFullFeatureCorrespondencesToTrackBuilder",
         theia::AddFullFeatureCorrespondencesToTrackBuilderWrapper,
         nb::arg("view_id1"),
         nb::arg("features1"),
         nb::arg("view_id2"),
         nb::arg("features2"),
-        nb::arg("track_builder"));
+        nb::arg("track_builder"), ReleaseGil());
   m.def("BulkAddViewGraphEdgesAndCorrespondences",
         theia::BulkAddViewGraphEdgesAndCorrespondencesWrapper,
         nb::arg("view_graph"),
@@ -103,7 +103,7 @@ void BindViewTrack(nb::module_& m) {
         nb::arg("view_ids2"),
         nb::arg("twoview_infos"),
         nb::arg("features1"),
-        nb::arg("features2"));
+        nb::arg("features2"), ReleaseGil());
 
   // View class
   nb::class_<theia::View>(m, "View")
@@ -251,10 +251,10 @@ void BindViewTrack(nb::module_& m) {
            nb::arg("feature2"))
       .def("BuildTracks",
            &theia::TrackBuilder::BuildTracks,
-           nb::arg("reconstruction"))
+           nb::arg("reconstruction"), ReleaseGil())
       .def("BuildTracksIncremental",
            &theia::TrackBuilder::BuildTracksIncremental,
-           nb::arg("reconstruction"));
+           nb::arg("reconstruction"), ReleaseGil());
 }
 
 }  // namespace sfm

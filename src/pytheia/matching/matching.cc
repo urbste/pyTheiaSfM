@@ -53,7 +53,7 @@ namespace matching {
 void pytheia_matching_classes(nb::module_& m) {
   m.def("GraphMatch", &theia::GraphMatch,
         nb::arg("image_names"), nb::arg("global_descriptors"),
-        nb::arg("num_nearest_neighbors_for_global_descriptor_matching"));
+        nb::arg("num_nearest_neighbors_for_global_descriptor_matching"), ReleaseGil());
 
   nb::class_<theia::ImagePairMatch>(m, "ImagePairMatch")
       .def(nb::init<>())

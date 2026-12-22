@@ -82,7 +82,7 @@ void BindPositionEstimation(nb::module_& m) {
       .def("EstimatePositions",
            &theia::LinearPositionEstimator::EstimatePositionsWrapper,
            nb::arg("view_pairs"),
-           nb::arg("orientation"));
+           nb::arg("orientation"), ReleaseGil());
 
   nb::class_<theia::NonlinearPositionEstimator::Options>(
       m, "NonlinearPositionEstimatorOptions")
@@ -119,13 +119,13 @@ void BindPositionEstimation(nb::module_& m) {
       .def("EstimatePositions",
            &theia::NonlinearPositionEstimator::EstimatePositionsWrapper,
            nb::arg("view_pairs"),
-           nb::arg("orientation"))
+           nb::arg("orientation"), ReleaseGil())
       .def("EstimateRemainingPositionsInRecon",
            &theia::NonlinearPositionEstimator::
                EstimateRemainingPositionsInReconWrapper,
            nb::arg("fixed_views"),
            nb::arg("views_in_subrecon"),
-           nb::arg("view_pairs_sub_recon"));
+           nb::arg("view_pairs_sub_recon"), ReleaseGil());
 
   nb::class_<theia::LeastUnsquaredDeviationPositionEstimator::Options>(
       m, "LeastUnsquaredDeviationPositionEstimatorOptions")
@@ -157,7 +157,7 @@ void BindPositionEstimation(nb::module_& m) {
            &theia::LeastUnsquaredDeviationPositionEstimator::
                EstimatePositionsWrapper,
            nb::arg("view_pairs"),
-           nb::arg("orientation"));
+           nb::arg("orientation"), ReleaseGil());
 
   nb::class_<theia::LiGTPositionEstimator::Options>(
       m, "LiGTPositionEstimatorOptions")
@@ -201,7 +201,7 @@ void BindPositionEstimation(nb::module_& m) {
       .def("EstimatePositions",
            &theia::LiGTPositionEstimator::EstimatePositionsWrapper,
            nb::arg("view_pairs"),
-           nb::arg("orientation"));
+           nb::arg("orientation"), ReleaseGil());
 
   nb::class_<theia::ARTPositionEstimator::Options>(
       m, "ARTPositionEstimatorOptions")
@@ -265,7 +265,7 @@ void BindPositionEstimation(nb::module_& m) {
       .def("EstimatePositions",
            &theia::ARTPositionEstimator::EstimatePositionsWrapper,
            nb::arg("view_pairs"),
-           nb::arg("orientation"));
+           nb::arg("orientation"), ReleaseGil());
 
   nb::class_<theia::GlomapPositionEstimator::Options>(
       m, "GlomapPositionEstimatorOptions")
@@ -305,7 +305,7 @@ void BindPositionEstimation(nb::module_& m) {
       .def("EstimatePositions",
            &theia::GlomapPositionEstimator::EstimatePositionsWrapper,
            nb::arg("view_pairs"),
-           nb::arg("orientations"));
+           nb::arg("orientations"), ReleaseGil());
 }
 
 }  // namespace sfm

@@ -64,38 +64,38 @@ void BindViewGraph(nb::module_& m) {
   m.def("ExtractMaximallyParallelRigidSubgraph",
         theia::ExtractMaximallyParallelRigidSubgraph,
         nb::arg("orientations"),
-        nb::arg("view_graph"));
+        nb::arg("view_graph"), ReleaseGil());
   m.def("FilterViewGraphCyclesByRotation",
         theia::FilterViewGraphCyclesByRotation,
         nb::arg("max_loop_error_degrees"),
-        nb::arg("view_pairs"));
+        nb::arg("view_pairs"), ReleaseGil());
   m.def("FilterViewGraphByRelativeInliers",
         theia::FilterViewGraphByRelativeInliers,
         nb::arg("min_relative_inliers"),
         nb::arg("view_graph"),
         "Remove edges with fewer verified matches than min_relative_inliers "
         "times the strongest edge of either endpoint view. Returns the number "
-        "of removed edges. 0 disables.");
+        "of removed edges. 0 disables.", ReleaseGil());
   m.def("PruneTracksToViewGraph",
         theia::PruneTracksToViewGraph,
         nb::arg("view_graph"),
         nb::arg("reconstruction"),
         "Remove track observations whose view has no remaining view graph "
         "edge to another view of the track; removes tracks with < 2 views. "
-        "Returns the number of removed observations.");
+        "Returns the number of removed observations.", ReleaseGil());
   m.def("FilterViewPairsFromOrientation",
         theia::FilterViewPairsFromOrientation,
         nb::arg("orientations"),
         nb::arg("max_relative_rotation_difference_degrees"),
-        nb::arg("view_pairs"));
+        nb::arg("view_pairs"), ReleaseGil());
   m.def("FilterViewPairsFromRelativeTranslation",
         theia::FilterViewPairsFromRelativeTranslation,
         nb::arg("options"),
         nb::arg("orientations"),
-        nb::arg("view_graph"));
+        nb::arg("view_graph"), ReleaseGil());
   m.def("RemoveDisconnectedViewPairs",
         theia::RemoveDisconnectedViewPairs,
-        nb::arg("view_graph"));
+        nb::arg("view_graph"), ReleaseGil());
 
   // TwoViewInfo
   nb::class_<theia::TwoViewInfo>(m, "TwoViewInfo")
@@ -118,10 +118,10 @@ void BindViewGraph(nb::module_& m) {
       .def(nb::init<>())
       .def("ReadFromDisk",
            &theia::ViewGraph::ReadFromDisk,
-           nb::arg("input_filepath"))
+           nb::arg("input_filepath"), ReleaseGil())
       .def("WriteToDisk",
            &theia::ViewGraph::WriteToDisk,
-           nb::arg("output_filepath"))
+           nb::arg("output_filepath"), ReleaseGil())
       .def("HasView", &theia::ViewGraph::HasView, nb::arg("view_id"))
       .def("RemoveView", &theia::ViewGraph::RemoveView, nb::arg("view_id"))
       .def("HasEdge",

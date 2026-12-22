@@ -110,7 +110,7 @@ void BindReconstruction(nb::module_& m) {
            nb::arg("feature"))
       .def("NumCameraIntrinsicGroups",
            &theia::Reconstruction::NumCameraIntrinsicGroups)
-      .def("Normalize", &theia::Reconstruction::Normalize)
+      .def("Normalize", &theia::Reconstruction::Normalize, ReleaseGil())
       .def("CameraIntrinsicsGroupIdFromViewId",
            &theia::Reconstruction::CameraIntrinsicsGroupIdFromViewId,
            nb::arg("view_id"))
@@ -136,7 +136,7 @@ void BindReconstruction(nb::module_& m) {
            &theia::Reconstruction::GetViewsInCameraIntrinsicGroup,
            nb::arg("group_id"))
       .def("InitializeInverseDepth",
-           &theia::Reconstruction::InitializeInverseDepth)
+           &theia::Reconstruction::InitializeInverseDepth, ReleaseGil())
       .def("InitializeTrackInverseDepth",
            &theia::Reconstruction::InitializeTrackInverseDepth,
            nb::arg("track_id"))
@@ -329,24 +329,24 @@ void BindReconstruction(nb::module_& m) {
         nb::arg("view_to_localize"),
         nb::arg("options"),
         nb::arg("reconstruction"),
-        nb::arg("summary"));
+        nb::arg("summary"), ReleaseGil());
   m.def("SelectGoodTracksForBundleAdjustment",
         theia::SelectGoodTracksForBundleAdjustmentWrapper,
         nb::arg("reconstruction"),
         nb::arg("view_ids"),
         nb::arg("long_track_length_threshold"),
         nb::arg("image_grid_cell_size_pixels"),
-        nb::arg("min_num_optimized_tracks_per_view"));
+        nb::arg("min_num_optimized_tracks_per_view"), ReleaseGil());
   m.def("SetOutlierTracksToUnestimated",
         theia::SetOutlierTracksToUnestimatedWrapper,
         nb::arg("tracks"),
         nb::arg("max_inlier_reprojection_error"),
         nb::arg("min_triangulation_angle_degrees"),
-        nb::arg("reconstruction"));
+        nb::arg("reconstruction"), ReleaseGil());
   m.def("ComputeMeanReprojectionError",
         theia::ComputeMeanReprojectionErrorWrapper,
         nb::arg("reconstruction"),
-        "Mean L2 pixel reprojection error over estimated views and tracks.");
+        "Mean L2 pixel reprojection error over estimated views and tracks.", ReleaseGil());
   m.def("SetCameraIntrinsicsFromPriors",
         theia::SetCameraIntrinsicsFromPriors,
         nb::arg("reconstruction"));
@@ -369,7 +369,7 @@ void BindReconstruction(nb::module_& m) {
         theia::FindCommonTracksByFeatureInReconstructionsWrapper,
         nb::arg("reconstruction_ref"),
         nb::arg("reconstruction_qry"),
-        nb::arg("view_graph_matches_ref_qry"));
+        nb::arg("view_graph_matches_ref_qry"), ReleaseGil());
   m.def("AddObservations",
         theia::AddObservationsWrapper,
         nb::arg("view_id"),
@@ -398,7 +398,7 @@ void BindReconstruction(nb::module_& m) {
         nb::arg("view_graph"),
         nb::arg("min_points") = 10,
         "Sets TwoViewInfo.scale_estimate on same-sensor capture edges from "
-        "rig geometry. Returns the number of edges that received a scale.");
+        "rig geometry. Returns the number of edges that received a scale.", ReleaseGil());
   m.def("PropagateAllEstimatedCapturePoses",
         &theia::PropagateAllEstimatedCapturePoses,
         nb::arg("reconstruction"));
@@ -406,10 +406,10 @@ void BindReconstruction(nb::module_& m) {
   // Reconstruction Estimator Helpers
   m.def("SetUnderconstrainedTracksToUnestimated",
         &theia::SetUnderconstrainedTracksToUnestimated,
-        nb::arg("reconstruction"));
+        nb::arg("reconstruction"), ReleaseGil());
   m.def("SetUnderconstrainedViewsToUnestimated",
         &theia::SetUnderconstrainedViewsToUnestimated,
-        nb::arg("reconstruction"));
+        nb::arg("reconstruction"), ReleaseGil());
   m.def("NumEstimatedViews",
         &theia::NumEstimatedViews,
         nb::arg("reconstruction"));
@@ -424,7 +424,7 @@ void BindReconstruction(nb::module_& m) {
   m.def("CreateEstimatedSubreconstruction",
         &theia::CreateEstimatedSubreconstruction,
         nb::arg("input_reconstruction"),
-        nb::arg("estimated_reconstruction"));
+        nb::arg("estimated_reconstruction"), ReleaseGil());
   m.def("RelativeRotationsFromViewGraph",
         &theia::RelativeRotationsFromViewGraph,
         nb::arg("view_graph"));

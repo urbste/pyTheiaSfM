@@ -125,7 +125,7 @@ void BindTwoView(nb::module_& m) {
 
   m.def("EstimateTwoViewInfo", theia::EstimateTwoViewInfoWrapper,
         nb::arg("options"), nb::arg("intrinsics1"), nb::arg("intrinsics2"),
-        nb::arg("correspondences"));
+        nb::arg("correspondences"), ReleaseGil());
   m.def(
       "BulkEstimateTwoViewInfo",
       [](nb::object pair_offsets_in,

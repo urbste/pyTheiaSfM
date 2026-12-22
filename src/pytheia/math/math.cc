@@ -67,13 +67,13 @@ void pytheia_math_classes(nb::module_& m) {
         &theia::AlignRotations,
         nb::arg("gt_rotations"), nb::arg("rotation"),
         "Solves a nonlinear least squares problem so that: rotations * R = "
-        "gt_rotations.");
+        "gt_rotations.", ReleaseGil());
   m.def("AlignOrientations",
         &theia::AlignOrientationsWrapper,
         nb::arg("gt_rotations"), nb::arg("rotations"),
         "This functions takes as input a dictionary of view_ids to global "
         "orientations that should be aligned. Then it calls AlignRotations "
-        "internally.");
+        "internally.", ReleaseGil());
   m.def("MultiplyRotations", &theia::MultiplyRotations,
         nb::arg("rotation1"), nb::arg("rotation2"),
         "return R = R1 * R2");

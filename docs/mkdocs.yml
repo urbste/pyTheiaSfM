@@ -53,6 +53,7 @@ nav:
       - "vismatch + SfM": examples_vismatch_sfm.md
   - Building: building.md
   - Python API overview: python_wrapper.md
+  - Threads and the GIL: threading.md
   - Browser viewer: viewer.md
   - Agent usage guide: agent_usage.md
   - Command line interface: cli.md

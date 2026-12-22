@@ -39,7 +39,7 @@ namespace mvs {
 void pytheia_mvs_classes(nb::module_& m) {
   m.def("ViewSelectionMVSNet", &theia::ViewSelectionMVSNet,
         nb::arg("reconstruction"), nb::arg("num_neighbors"),
-        nb::arg("theta0"), nb::arg("sigma1"), nb::arg("sigma2"));
+        nb::arg("theta0"), nb::arg("sigma1"), nb::arg("sigma2"), ReleaseGil());
 }
 
 void pytheia_mvs(nb::module_& m) {

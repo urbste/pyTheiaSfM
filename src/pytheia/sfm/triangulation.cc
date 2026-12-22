@@ -107,10 +107,10 @@ void BindTriangulation(nb::module_& m) {
            nb::keep_alive<1, 3>(),
            nb::arg("options"),
            nb::arg("reconstruction"))
-      .def("EstimateAllTracks", &theia::TrackEstimator::EstimateAllTracks)
+      .def("EstimateAllTracks", &theia::TrackEstimator::EstimateAllTracks, ReleaseGil())
       .def("EstimateTracks",
            &theia::TrackEstimator::EstimateTracks,
-           nb::arg("track_ids"));
+           nb::arg("track_ids"), ReleaseGil());
 }
 
 }  // namespace sfm
