@@ -33,7 +33,8 @@ function repair_wheel {
 ensure_build_deps
 
 cd /home
-mkdir -p wheelhouse
+rm -rf /home/cmake_build /home/build /home/dist /home/src/pytheia/pytheia*.so
+mkdir -p wheelhouse dist
 
 export PIP_ROOT_USER_ACTION=ignore
 
@@ -48,7 +49,8 @@ for PYBIN in /opt/python/cp3{9,10,11,12,13}-cp3{9,10,11,12,13}/bin; do
     ( cd / && "${PYBIN}/python" -m pip install --upgrade --no-cache-dir pip wheel setuptools )
     cd /home
 
-    "${PYBIN}/python" setup.py bdist_wheel
+    mkdir -p /home/dist
+    "${PYBIN}/python" -m pip wheel . --no-build-isolation --no-deps -w /home/dist/
     rm -rf /home/cmake_build/lib/*.so
     rm -rf /home/build/lib/pytheia/*.so
     rm -rf /home/src/pytheia/*.so

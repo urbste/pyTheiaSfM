@@ -6,7 +6,8 @@ pyTheia provides extensive Python wrappers for Theia and actually extends the or
 
 -   Dependencies adjusted: RapidJSON is vendored via cereal headers; raster image I/O and OpenImageIO were removed from the C++ tree (use Python/OpenCV for images)
 -   Image processing and feature detection is supposed to be done in Python
--   Ceres Solver, SuiteSparse, glog and gflags were removed: the nonlinear solver and logging are native, and Eigen is the only external library to install
+-   Ceres Solver, SuiteSparse, glog and gflags were removed: the nonlinear solver (`FastBundleAdjuster` with AVX2/AVX-512/NEON Schur-complement & block-sparse Cholesky), logging, and CLI flags are native; header-only **Eigen 5.0+** is the only external dependency (auto-fetched by CMake if absent)
+-   Runtime-dispatched SIMD RANSAC scoring (AVX2+FMA / AVX-512F / ARM64 NEON), fast zero-allocation minimal pose solvers, and compact SfM data structures (~3.9× lower `Reconstruction` memory footprint in **2.0.0**)
 -   Added GlobalSfM methods
 -   Added some pose algorithms
 -   Added camera models (DoubleSphere, EUCM, Orthographic)

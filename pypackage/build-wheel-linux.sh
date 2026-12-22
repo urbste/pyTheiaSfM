@@ -33,7 +33,8 @@ set -e -u -x
 ensure_build_deps
 
 cd /home
-mkdir -p wheelhouse
+rm -rf /home/cmake_build /home/build /home/dist /home/src/pytheia/pytheia*.so
+mkdir -p wheelhouse dist
 
 # we cannot simply use `pip` or `python`, since points to old system python
 PYBIN="/opt/python/$PYTHON_VERSION/bin"
@@ -50,7 +51,8 @@ export PIP_ROOT_USER_ACTION=ignore
 ( cd / && "${PYBIN}/python" -m pip install --upgrade --no-cache-dir pip wheel setuptools auditwheel )
 cd /home
 
-"${PYBIN}/python" setup.py bdist_wheel
+mkdir -p /home/dist
+"${PYBIN}/python" -m pip wheel . --no-build-isolation --no-deps -w /home/dist/
 
 # Repair built wheels and move only manylinux wheels to wheelhouse
 for whl in /home/dist/*.whl; do

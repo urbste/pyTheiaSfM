@@ -21,7 +21,8 @@ For example SOTA feature detection & matching, place recognition algorithms are 
 
 ## Dependency changes
 Compared to the original TheiaSfM:
-* Ceres Solver, SuiteSparse, glog and gflags: removed. The nonlinear solver (`src/theia/opt/`, `FastBundleAdjuster`), logging and command line flags are native, so Eigen is the only external library to install.
+* Ceres Solver, SuiteSparse, glog and gflags: removed. The nonlinear solver (`src/theia/opt/`, `FastBundleAdjuster` with AVX2/AVX-512/NEON kernels), logging and command line flags are native, so header-only **Eigen 5.0+** is the only external dependency (auto-fetched by CMake if not installed locally).
+* Performance & memory (**2.0.0**): runtime-dispatched SIMD RANSAC scoring (AVX2+FMA / AVX-512F / NEON), stack-only 5-pt/P3P/7-pt/4-pt minimal solvers, panel-blocked pre-transposed block-sparse Cholesky, and compact `Track`/`View`/`Reconstruction` storage (~3.9× lower RAM).
 * RapidJSON: No separate dependency; RapidJSON is vendored via cereal headers.
 * OpenImageIO / `theia/image`: Not used. Raster images and EXIF are handled in Python (OpenCV, Pillow, etc.); C++ focuses on geometry, matching structures, and SfM pipelines once correspondences exist.
 
