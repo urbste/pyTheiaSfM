@@ -5,31 +5,78 @@ on:
     branches:
       - master
   pull_request:
-    types: [assigned, opened, synchronize, reopened]
   release:
-    types: [published, edited]
+    types: [published]
+  # Builds and tests only; nothing is uploaded.
   workflow_dispatch:
-  create:
+
+permissions:
+  contents: read
 
 jobs:
-  linux-build:
-    name: Wrapper Linux Build
+  wheels:
+    name: Linux wheels
     runs-on: ubuntu-latest
-    strategy:
-      matrix:
-        pyversion: ["cp310-cp310", "cp311-cp311", "cp312-cp312", "cp313-cp313"]
-
     steps:
-    - name: Checkout
-      uses: actions/checkout@v4
-    - name: Build the Linux wheels
-      run: |
-        sudo docker run --rm -e PYTHON_VERSION=${{ matrix.pyversion }} -v `pwd`:/home quay.io/pypa/manylinux_2_28_x86_64 /home/pypackage/build-wheel-linux.sh
-        # cleanup for custom runner
-        sudo chown -R $(whoami):$(whoami) .
-    - name: Publish distribution to PyPI
-      if: github.event_name == 'release' || github.event_name == 'workflow_dispatch'
-      uses: pypa/gh-action-pypi-publish@release/v1
-      with:
-        password: ${{ secrets.PYPI_API_TOKEN }}
-        packages_dir: wheelhouse/
+      - uses: actions/checkout@v4
+      # Settings are in [tool.cibuildwheel] of pyproject.toml. One job for all
+      # Python versions, so that ccache compiles libTHEIA only once.
+      - uses: pypa/cibuildwheel@v4.4.0
+        env:
+          CIBW_ENVIRONMENT_PASS_LINUX: CMAKE_BUILD_PARALLEL_LEVEL
+          CMAKE_BUILD_PARALLEL_LEVEL: "4"
+      - name: Check the metadata
+        run: pipx run twine check --strict wheelhouse/*.whl
+      - uses: actions/upload-artifact@v4
+        with:
+          name: dist-wheels
+          path: wheelhouse/*.whl
+          if-no-files-found: error
+
+  sdist:
+    name: Source distribution
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Build the sdist
+        run: pipx run build --sdist
+      - name: Check the metadata
+        run: pipx run twine check --strict dist/*.tar.gz
+      - name: Build and import it in a clean environment
+        run: |
+          python3 -m venv "$RUNNER_TEMP/venv"
+          CMAKE_BUILD_PARALLEL_LEVEL=4 "$RUNNER_TEMP/venv/bin/pip" install dist/*.tar.gz
+          cd "$RUNNER_TEMP"
+          venv/bin/python "$GITHUB_WORKSPACE/dev/check_wheel.py"
+          venv/bin/pytheia --help
+      - uses: actions/upload-artifact@v4
+        with:
+          name: dist-sdist
+          path: dist/*.tar.gz
+          if-no-files-found: error
+
+  publish:
+    name: Publish to PyPI
+    needs: [wheels, sdist]
+    if: github.event_name == 'release' && github.event.action == 'published'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Check that the release tag matches VERSION
+        env:
+          TAG: ${{ github.event.release.tag_name }}
+        run: |
+          if [ "${TAG#v}" != "$(cat VERSION)" ]; then
+            echo "Release tag $TAG does not match VERSION $(cat VERSION)" >&2
+            exit 1
+          fi
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: dist-*
+          path: dist
+          merge-multiple: true
+      - name: Publish distribution to PyPI
+        uses: pypa/gh-action-pypi-publish@release/v1
+        with:
+          password: ${{ secrets.PYPI_API_TOKEN }}
+          packages-dir: dist/
