@@ -8,11 +8,13 @@ from glob import glob
 from pathlib import Path
 from wheel.bdist_wheel import bdist_wheel
 
-import distutils.sysconfig as sysconfig
-import os
-from distutils.sysconfig import get_python_inc
-python_lib_location = os.path.join(sysconfig.get_config_var('LIBDIR'), sysconfig.get_config_var('LDLIBRARY'))
-python_include_dir = get_python_inc()
+import sysconfig
+_libdir = sysconfig.get_config_var('LIBDIR')
+_ldlibrary = sysconfig.get_config_var('LDLIBRARY')
+python_lib_location = (
+    os.path.join(_libdir, _ldlibrary) if (_libdir and _ldlibrary) else ''
+)
+python_include_dir = sysconfig.get_path('include') or ''
 
 _REPO_ROOT = Path(__file__).resolve().parent
 
@@ -44,10 +46,11 @@ def configure_c_extension():
         '-DCMAKE_BUILD_TYPE=Release',
         '-DPYTHON_EXECUTABLE=' + sys.executable,
         '-DPython_EXECUTABLE=' + sys.executable,
-	    '-DPYTHON_LIBRARY=' + python_lib_location,
-	    '-DPYTHON_INCLUDE_DIR=' +  python_include_dir,
+        '-DPYTHON_INCLUDE_DIR=' + python_include_dir,
         '-DBUILD_WITH_MARCH_NATIVE={}'.format("ON" if build_march_native else "OFF"),
     ]
+    if python_lib_location and os.path.exists(python_lib_location):
+        cmake_command.append('-DPYTHON_LIBRARY=' + python_lib_location)
 
     # Allow passing custom CMake arguments via CMAKE_ARGS environment variable
     cmake_args_env = os.environ.get("CMAKE_ARGS", "")

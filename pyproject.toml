@@ -7,7 +7,7 @@ name = "pytheia"
 dynamic = ["version"]
 description = "A performant Structure from Motion library for Python"
 readme = "README.md"
-requires-python = ">=3.8"
+requires-python = ">=3.9"
 license = { text = "BSD" }
 authors = [
     { name = "Steffen Urban", email = "urbste@googlemail.com" },
