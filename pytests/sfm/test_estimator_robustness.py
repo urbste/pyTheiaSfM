@@ -106,6 +106,28 @@ def test_weak_view_pairs_do_not_contribute_to_tracks(engine):
     assert recon.NumTracks() == 200
 
 
+def test_incremental_ends_with_full_bundle_adjustment():
+    graph, recon, _ = _scene(num_views=8, noise=1.0)
+    options = pt.sfm.ReconstructionEstimatorOptions()
+    options.intrinsics_to_optimize = pt.sfm.OptimizeIntrinsicsType.NONE
+    # Never run a full bundle adjustment while views are added.
+    options.full_bundle_adjustment_growth_percent = 1e9
+    options.partial_bundle_adjustment_num_views = 0
+    summary = pt.sfm.IncrementalReconstructionEstimator(options).Estimate(graph, recon)
+    assert len(summary.estimated_views) == 8
+    assert len(summary.estimated_tracks) == 200
+    errors = []
+    for track_id in summary.estimated_tracks:
+        track = recon.Track(track_id)
+        for view_id in track.ViewIds():
+            view = recon.View(view_id)
+            _, pixel = view.Camera().ProjectPoint(track.Point())
+            errors.append(np.sum((pixel - view.GetFeature(track_id).point) ** 2))
+    # Noise of 1 pixel per coordinate: the RMS error of a converged adjustment
+    # is below sqrt(2).
+    assert np.sqrt(np.mean(errors)) < 1.45
+
+
 def test_relative_position_with_outliers():
     rng = np.random.default_rng(1)
     center = np.array([1.0, 0.2, 0.1])

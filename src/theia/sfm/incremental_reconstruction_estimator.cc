@@ -49,7 +49,6 @@
 #include "theia/math/util.h"
 #include "theia/sfm/bundle_adjustment/bundle_adjustment.h"
 #include "theia/sfm/create_and_initialize_ransac_variant.h"
-#include "theia/sfm/filter_view_graph_by_relative_inliers.h"
 #include "theia/sfm/find_common_tracks_in_views.h"
 #include "theia/sfm/localize_view_to_reconstruction.h"
 #include "theia/sfm/reconstruction.h"
@@ -220,8 +219,24 @@ ReconstructionEstimatorSummary IncrementalReconstructionEstimator::Estimate(
 
   // Try to add as many views as possible to the reconstruction until no more
   // views can be localized.
+  //
+  // Tracks are only triangulated when a view that observes them is added, so a
+  // track that failed then (or was later removed as an outlier) is not tried
+  // again while the model grows by less than
+  // full_bundle_adjustment_growth_percent. Those tracks can be what the
+  // remaining views need. So when no more views can be localized, triangulate
+  // all tracks, run a full bundle adjustment and try again. This also gives the
+  // final model a full bundle adjustment.
   std::vector<ViewId> views_to_localize;
   int failed_localization_attempts = -1;
+  int num_views_at_last_refinement = -1;
+  // Views can be removed again after bundle adjustment, so bound the number of
+  // refinements.
+  int num_refinements = 0;
+  const int max_num_refinements = view_ids.size();
+  while (true) {
+  failed_localization_attempts = -1;
+  views_to_localize.clear();
   while (!unlocalized_views_.empty() &&
          failed_localization_attempts != views_to_localize.size()) {
     failed_localization_attempts = 0;
@@ -309,6 +324,34 @@ ReconstructionEstimatorSummary IncrementalReconstructionEstimator::Estimate(
       // Force exiting the loop so that the next best view scores are
       // recomputed.
       break;
+    }
+  }
+
+    if (static_cast<int>(reconstructed_views_.size()) ==
+            num_views_at_last_refinement ||
+        num_refinements >= max_num_refinements) {
+      break;
+    }
+    ++num_refinements;
+
+    timer.Reset();
+    TrackEstimator track_estimator(triangulation_options_, reconstruction_);
+    const TrackEstimator::Summary triangulation_summary =
+        track_estimator.EstimateAllTracks();
+    if (visibility_pyramids_initialized_) {
+      AddTracksToVisibilityPyramids(triangulation_summary.estimated_tracks);
+    }
+    summary_.triangulation_time += timer.ElapsedTimeInSeconds();
+
+    timer.Reset();
+    const bool ba_success = FullBundleAdjustment();
+    summary_.bundle_adjustment_time += timer.ElapsedTimeInSeconds();
+    SetUnderconstrainedAsUnestimated();
+    num_views_at_last_refinement = reconstructed_views_.size();
+    if (!ba_success) {
+      LOG(WARNING) << "Bundle adjustment failed!";
+      summary_.success = false;
+      return summary_;
     }
   }
 
@@ -402,6 +445,12 @@ bool IncrementalReconstructionEstimator::ChooseInitialViewPair() {
       unlocalized_views_.erase(view_id_pair.first);
       unlocalized_views_.erase(view_id_pair.second);
 
+      const TwoViewInfo* info =
+          view_graph_->GetEdge(view_id_pair.first, view_id_pair.second);
+      LOG(INFO) << "Initial view pair: " << view_id_pair.first << " and "
+                << view_id_pair.second << " with "
+                << info->num_verified_matches << " verified matches and "
+                << estimated_tracks.size() << " tracks.";
       return true;
     }
   }
