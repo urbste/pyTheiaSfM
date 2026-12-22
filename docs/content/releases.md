@@ -56,6 +56,7 @@ Native optimization backend (Ceres Solver removed), SIMD fast bundle adjustment,
 - **Global estimator, relative translations**: refining the pairwise translations with the known rotations (`OptimizeRelativePositionWithKnownRotation`) could turn a good two-view estimate into one more than 90 degrees off, when a few of the correspondences collected from the tracks were wrong. It now works on unit bearing vectors, ignores gross outliers and also starts from the two-view estimate. On a scene with repeated structure this took pose AUC@5 from 66-98, depending on the random seed, to 98.
 - **Estimating a reconstruction again**: the global and hybrid estimators aborted the process (failed CHECK) on a reconstruction that already had estimated views; they now reconstruct it from scratch. The incremental estimator registered only two views when it was given estimated views without enough estimated points, and did not take already estimated views into account in bundle adjustment.
 - **`TwoViewInfo.visibility_score`** was computed from an empty inlier set by `EstimateTwoViewInfo` (so it was 0 whenever the image size was known), and was not initialized by the constructor.
+- **Incremental estimator**: `min_num_absolute_pose_inliers` below 30 had little effect, because a view was only tried once it observed 30 points. The option now sets that limit too.
 
 ---
 

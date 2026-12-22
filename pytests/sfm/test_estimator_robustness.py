@@ -34,7 +34,7 @@ def _angle_axis(R):
     return angle * axis / (2.0 * np.sin(angle))
 
 
-def _scene(num_views=6, num_points=200, noise=0.0, weak_match=False):
+def _scene(num_views=6, num_points=200, noise=0.0, weak_match=False, last_view_points=None):
     """Cameras on a line, all looking at the same points.
 
     With weak_match, the first and last view are only connected by a view pair
@@ -80,7 +80,8 @@ def _scene(num_views=6, num_points=200, noise=0.0, weak_match=False):
                     first, second = (pt.sfm.Feature(p) for p in rng.uniform(0, SIZE, (2, 2)))
                     builder.AddFeatureCorrespondence(ids[i], first, ids[j], second)
                 continue
-            for k in range(num_points):
+            last = j == num_views - 1 and last_view_points is not None
+            for k in range(last_view_points if last else num_points):
                 builder.AddFeatureCorrespondence(ids[i], features[i][k], ids[j], features[j][k])
     builder.BuildTracks(recon)
     return graph, recon, ids
@@ -186,3 +187,12 @@ def test_two_view_visibility_score():
     )
     assert success and len(inliers) > 90
     assert info.visibility_score > 0
+
+
+def test_incremental_localizes_views_with_few_points():
+    # The last view sees 20 points, fewer than the default of 30 inliers.
+    graph, recon, _ = _scene(last_view_points=20)
+    options = pt.sfm.ReconstructionEstimatorOptions()
+    options.min_num_absolute_pose_inliers = 15
+    summary = pt.sfm.IncrementalReconstructionEstimator(options).Estimate(graph, recon)
+    assert len(summary.estimated_views) == 6

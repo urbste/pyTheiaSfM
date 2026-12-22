@@ -71,7 +71,6 @@
 namespace theia {
 namespace {
 
-constexpr int kMinNumObserved3dPoints = 30;
 constexpr int kNumPyramidLevels = 6;
 
 }  // namespace
@@ -652,9 +651,9 @@ void IncrementalReconstructionEstimator::FindViewsToLocalize(
   std::vector<std::pair<int, ViewId> > next_best_view_scores;
   next_best_view_scores.reserve(unlocalized_view_pyramids_.size());
   for (const auto& [view_id, pyramid] : unlocalized_view_pyramids_) {
-    // If enough 3d points are observed then add the visibility score to the
+    // If enough 3d points are observed to localize the view then add the visibility score to the
     // candidate views to localize.
-    if (pyramid.NumPoints() >= kMinNumObserved3dPoints) {
+    if (pyramid.NumPoints() >= options_.min_num_absolute_pose_inliers) {
       next_best_view_scores.emplace_back(pyramid.ComputeScore(), view_id);
     }
   }
