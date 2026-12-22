@@ -45,6 +45,7 @@ Native optimization backend (Ceres Solver removed), SIMD fast bundle adjustment,
 ### Fixes
 
 - **`SevenPointFundamentalMatrix`**: fixed ascending vs. descending polynomial coefficient ordering in the cubic determinant constraint `det(x * F1 + F2) = 0`.
+- **`LocalizeViewToReconstruction`** (and therefore the incremental and hybrid estimators) refines the pose from the RANSAC inliers only. Before, the refinement used every 2D-3D correspondence of the view. A few wrong ones, e.g. with a point next to the camera plane, could move a correct pose by tens of degrees even with the robust loss, after which the incremental reconstruction drifted and could not add further views.
 - **`LocalizeViewToReconstruction`**: fixed variable shadowing in `DoesViewHaveKnownIntrinsics` that checked `view_id` instead of `shared_intrinsics_view_id`, allowing shared-intrinsics views without EXIF priors to be recognized as calibrated once another view in the group is estimated.
 - **`SelectGoodTracksForBundleAdjustment`**: removed `static const` caching on `inv_grid_cell_size`, which previously locked the cell size to the first call's value.
 - **`RansacParameters.use_Tdd_test`**: the option raised the number of iterations without applying the test, so it made RANSAC slower. The $T_{1,1}$ pre-test (Chum & Matas, 2002) is now implemented.
