@@ -1,4 +1,4 @@
-"""Checks the stubs which the build generates for the extension.
+"""Checks the stubs of the extension (dev/stubs.py generates them).
 
 A signature which stubgen cannot infer belongs in src/pytheia/stubs.pat, or in
 an nb::sig next to the binding.
@@ -14,7 +14,7 @@ import pytheia as pt
 _STUBS = Path(pt.pytheia.__file__).parent / "pytheia"
 
 pytestmark = pytest.mark.skipif(
-    not _STUBS.is_dir(), reason="built without stubs (GENERATE_STUBS=0)"
+    not _STUBS.is_dir(), reason="no stubs next to the extension"
 )
 
 

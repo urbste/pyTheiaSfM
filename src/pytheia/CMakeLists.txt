@@ -41,7 +41,14 @@ set(PY_ALL_HEADER_FILES
 
 
 # nanobind is a pip build requirement: ask the interpreter for its CMake files.
-find_package(Python 3.10 REQUIRED COMPONENTS Interpreter Development.Module)
+# SKBUILD_SABI_COMPONENT is set by scikit-build-core when it wants a stable ABI
+# (abi3) extension, which is the case from CPython 3.12 on (see pyproject.toml).
+find_package(Python 3.10 REQUIRED
+  COMPONENTS Interpreter Development.Module ${SKBUILD_SABI_COMPONENT})
+set(_abi_option "")
+if(SKBUILD_SABI_COMPONENT)
+  set(_abi_option STABLE_ABI)
+endif()
 execute_process(
   COMMAND "${Python_EXECUTABLE}" -m nanobind --cmake_dir
   OUTPUT_VARIABLE nanobind_ROOT
@@ -56,7 +63,7 @@ find_package(nanobind 3.1.0 EXACT CONFIG REQUIRED)
 # FREE_THREADED is ignored by interpreters with a GIL. NOMINSIZE keeps -O3: the
 # Eigen templates instantiated here may also be the ones libTHEIA ends up with.
 nanobind_add_module(${PACKAGE_NAME}
-    NB_STATIC NB_DOMAIN pytheia FREE_THREADED NOMINSIZE
+    NB_STATIC NB_DOMAIN pytheia FREE_THREADED NOMINSIZE ${_abi_option}
     ${PY_ALL_HEADER_FILES} ${PY_ALL_SOURCE_FILES})
 
 # Same build-tree paths as libTHEIA (PRIVATE there, so they do not propagate).
@@ -76,6 +83,18 @@ target_link_libraries(${PACKAGE_NAME} PRIVATE ${CMAKE_PROJECT_NAME})
 if (WIN32)
     target_link_options(${PACKAGE_NAME} PUBLIC "/force:multiple")
 endif()
+
+# For running from the source tree with PYTHONPATH=src, without installing.
+option(PYTHEIA_BUILD_INPLACE "Put the extension into src/pytheia" OFF)
+if(PYTHEIA_BUILD_INPLACE)
+  set_target_properties(${PACKAGE_NAME} PROPERTIES
+    LIBRARY_OUTPUT_DIRECTORY "$<1:${CMAKE_CURRENT_SOURCE_DIR}>")
+endif()
+
+# What the wheel takes from this build (install.components in pyproject.toml).
+install(TARGETS ${PACKAGE_NAME}
+  LIBRARY DESTINATION pytheia COMPONENT python
+  RUNTIME DESTINATION pytheia COMPONENT python)
 
 # Type stubs. nanobind's stubgen imports the built extension, so this needs an
 # interpreter which can run it (switch off when cross compiling). The stubs end
@@ -106,11 +125,3 @@ if(PYTHEIA_GENERATE_STUBS)
     PYTHON_PATH "${_stage}"
     DEPENDS ${PACKAGE_NAME})
 endif()
-
-# Use `make pip-package` to create the pip package in the build directory
-# add_custom_target(pip-package
-#     COMMAND ${PYTHON_EXECUTABLE} setup.py bdist_wheel --dist-dir pip_package
-#     COMMAND echo "pip wheel created at ${PYTHON_PACKAGE_DST_DIR}/pip_package"
-#     WORKING_DIRECTORY ${PYTHON_PACKAGE_DST_DIR}
-#     DEPENDS python-package
-# )
