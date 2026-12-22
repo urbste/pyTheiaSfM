@@ -49,6 +49,7 @@
 #include "theia/math/util.h"
 #include "theia/sfm/bundle_adjustment/bundle_adjustment.h"
 #include "theia/sfm/create_and_initialize_ransac_variant.h"
+#include "theia/sfm/filter_view_graph_by_relative_inliers.h"
 #include "theia/sfm/find_common_tracks_in_views.h"
 #include "theia/sfm/localize_view_to_reconstruction.h"
 #include "theia/sfm/reconstruction.h"
@@ -169,6 +170,8 @@ ReconstructionEstimatorSummary IncrementalReconstructionEstimator::Estimate(
       options_.view_graph_min_relative_inliers,
       options_.view_graph_max_cycle_rotation_error_degrees, view_graph_,
       reconstruction_);
+  FilterViewGraphByNumInliers(
+      options_.min_num_two_view_inliers, view_graph_, reconstruction_);
 
   // Initialize the unlocalized_views_ variable.
   unlocalized_views_.clear();

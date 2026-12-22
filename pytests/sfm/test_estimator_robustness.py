@@ -93,6 +93,19 @@ ESTIMATORS = {
 }
 
 
+@pytest.mark.parametrize("engine", ["global", "incremental"])
+def test_weak_view_pairs_do_not_contribute_to_tracks(engine):
+    graph, recon, ids = _scene(weak_match=True)
+    num_edges = graph.NumEdges()
+    assert recon.NumTracks() == 210
+    options = pt.sfm.ReconstructionEstimatorOptions()
+    summary = ESTIMATORS[engine](options).Estimate(graph, recon)
+    assert summary.success
+    assert len(summary.estimated_views) == 6
+    assert graph.NumEdges() == num_edges - 1
+    assert recon.NumTracks() == 200
+
+
 def test_relative_position_with_outliers():
     rng = np.random.default_rng(1)
     center = np.array([1.0, 0.2, 0.1])

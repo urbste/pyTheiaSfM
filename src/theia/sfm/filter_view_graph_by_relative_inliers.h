@@ -31,6 +31,15 @@ int PruneTracksToViewGraph(const ViewGraph& view_graph,
 // reconstruction is given and any edge was removed, the tracks are pruned to the
 // remaining edges (see PruneTracksToViewGraph). Both
 // filters are disabled when their parameter is <= 0.
+// Removes the view pairs with fewer than min_num_inliers verified matches. If a
+// reconstruction is given, the track observations that only those view pairs
+// supported are removed too (see PruneTracksToViewGraph): weak pairs are often
+// wrong, and their matches would corrupt the tracks. Returns the number of
+// removed view pairs.
+int FilterViewGraphByNumInliers(const int min_num_inliers,
+                                ViewGraph* view_graph,
+                                Reconstruction* reconstruction = nullptr);
+
 void FilterViewGraphForEstimation(const double min_relative_inliers,
                                   const double max_cycle_rotation_error_degrees,
                                   ViewGraph* view_graph,

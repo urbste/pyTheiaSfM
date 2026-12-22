@@ -18,6 +18,7 @@ Native optimization backend (Ceres Solver removed), SIMD fast bundle adjustment,
 
 - **`View.GetFeature(track_id)` returns a copy** (or `None`) in Python, not a reference into the view. Features are now stored in a packed array, so a reference could dangle after a feature is added or removed. Use `View.UpdateFeature` to change a stored feature.
 - **C++: feature pointers are no longer stable.** A pointer from `View::GetFeature` is invalid after `AddFeature` or `RemoveFeature` on the same view.
+- **`min_num_two_view_inliers` (default 30) applies to the incremental estimator** as well, and both the incremental and the global estimator now remove the track observations that only the dropped view pairs supported. Before, the incremental estimator used every view pair, and the matches of weak (often wrong) pairs stayed in the tracks.
 
 ### Performance & Memory
 

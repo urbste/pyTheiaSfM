@@ -350,18 +350,10 @@ bool GlobalReconstructionEstimator::FilterInitialViewGraph() {
       options_.view_graph_min_relative_inliers,
       options_.view_graph_max_cycle_rotation_error_degrees, view_graph_,
       reconstruction_);
-  // Remove any view pairs that do not have a sufficient number of inliers.
-  std::unordered_set<ViewIdPair> view_pairs_to_remove;
-  const auto& view_pairs = view_graph_->GetAllEdges();
-  for (const auto& view_pair : view_pairs) {
-    if (view_pair.second.num_verified_matches <
-        options_.min_num_two_view_inliers) {
-      view_pairs_to_remove.insert(view_pair.first);
-    }
-  }
-  for (const ViewIdPair view_id_pair : view_pairs_to_remove) {
-    view_graph_->RemoveEdge(view_id_pair.first, view_id_pair.second);
-  }
+  // Remove any view pairs that do not have a sufficient number of inliers, and
+  // the track observations that only they supported.
+  FilterViewGraphByNumInliers(
+      options_.min_num_two_view_inliers, view_graph_, reconstruction_);
 
   // Only reconstruct the largest connected component.
   RemoveDisconnectedViewPairs(view_graph_);
