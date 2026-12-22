@@ -83,7 +83,7 @@ build = [
 skip = "*-musllinux_*"
 archs = ["x86_64"]
 manylinux-x86_64-image = "manylinux_2_28"
-test-requires = ["pytest", "nanobind==3.1.0"]
+test-requires = ["pytest", "nanobind==3.1.0", "scipy", "opencv-python-headless", "ipython"]
 # Copied into an empty folder, so the tests import the installed wheel.
 test-sources = [
     "pytests",
@@ -96,6 +96,17 @@ test-command = [
     "python dev/check_wheel.py",
     "python dev/stubs.py --check",
     "python -m pytest -q -p no:cacheprovider pytests",
+]
+
+# opencv-python only has stable ABI wheels, which free-threaded CPython cannot
+# install, so the one test module which needs it is left out there.
+[[tool.cibuildwheel.overrides]]
+select = "cp3??t-*"
+test-requires = ["pytest", "nanobind==3.1.0", "scipy", "ipython"]
+test-command = [
+    "python dev/check_wheel.py",
+    "python dev/stubs.py --check",
+    "python -m pytest -q -p no:cacheprovider pytests --ignore=pytests/sfm/absolute_pose_estimator_test.py",
 ]
 
 [tool.cibuildwheel.linux]
