@@ -28,6 +28,44 @@ nanobind 3.1.0 is a pip build requirement, not vendored. Wheels build on the sto
 The stubs are empty because `disable_function_signatures()` in `pytheia_pybind.cc`
 removes the signatures that pybind11-stubgen reads.
 
+## Phase 1 and 2 results (2026-12-22)
+
+pybind11 3.1.0, GCC 11, `-DCMAKE_BUILD_TYPE=Release`, Python 3.12, 16 cores, 13 GB RAM,
+on a machine which was also running other builds.
+
+| Item | Before the split | After |
+|---|---|---|
+| Extension size | 16,488,376 bytes | 16,872,856 bytes |
+| Largest translation unit | `sfm.cc` 146 s, 4.6 GB | `camera_models.cc` 22 s, 1.2 GB (peak 1.3 GB in `bundle_adjustment.cc`) |
+| All binding units, one after the other | 237 s | 258 s |
+| Tests | 489 passed, 8 skipped | 647 passed, 8 skipped (158 new) |
+
+Call overhead of the pybind11 build (`dev/benchmarks/binding_call_overhead.py`, best of 7):
+
+| Call | ns |
+|---|---|
+| Camera.FocalLength | 127 |
+| Reconstruction.View | 199 |
+| Camera.GetPosition | 466 |
+| Camera.GetOrientationAsRotationMatrix | 517 |
+| Camera.SetPosition(array) | 625 |
+| Camera.SetPosition(list) | 874 |
+| Camera.ProjectPoint | 1,041 |
+| View.MutableCamera + SetPosition | 1,152 |
+| math.SE3d construct | 1,823 |
+| math.SE3d * point | 3,012 |
+| mvs.ViewSelectionMVSNet | 41,429 |
+
+The reference build is kept in `worktrees/reference_pybind11/` (not in git).
+
+What pybind11 does today, pinned in `pytests/binding/` and relevant for the gates of
+phases 3 and 4:
+
+- Eigen fields are **read-only** views: `feature.point[0] = x` raises `ValueError`.
+- `Prior.value` returns a writable copy: `prior.focal_length.value[0] = x` is silently lost.
+- Integer arguments reject `float` and `np.float64` but accept and truncate `np.float32`.
+- All free functions with arguments already have `py::arg` names.
+
 ## Phase 0: fixes on the native-BA branch
 
 - [ ] **Blocker: `ParallelFor` hangs after `fork()`.** `ParallelForPool` keeps its workers;
@@ -45,12 +83,12 @@ removes the signatures that pybind11-stubgen reads.
 
 ## Phase 1: safety net (still pybind11)
 
-- [ ] Snapshot the public API to JSON: modules, classes, methods, argument names, defaults,
+- [x] Snapshot the public API to JSON: modules, classes, methods, argument names, defaults,
       enum members. Tool: `dev/api_snapshot.py`. Every later phase diffs against it.
-- [ ] Take over from the July branch: `pytests/binding/` (reference lifetime, camera
+- [x] Take over from the July branch: `pytests/binding/` (reference lifetime, camera
       polymorphism), the import smoke test, `dev/benchmarks/binding_call_overhead.py`.
       Do not take over its ported `.cc` files; they miss 73+ commits of bindings.
-- [ ] Record compile time, binary size and call overhead of 2.0.0.
+- [x] Record compile time, binary size and call overhead of 2.0.0.
 
 Gate: snapshot reproducible, all tests green.
 
@@ -67,10 +105,10 @@ Splitting first lets the port run in parallel per file.
            transformation.cc view_graph.cc init_free.cc
       io/ math/ matching/ mvs/ solvers/
 
-- [ ] One `void Bind…(module&)` per file; base classes registered before derived ones.
-- [ ] One helper for the 12 near-identical camera model blocks.
-- [ ] Delete about 33 lines of commented-out bindings.
-- [ ] Name the arguments of the remaining 7 of 139 free functions.
+- [x] One `void Bind…(module&)` per file; base classes registered before derived ones.
+- [x] One helper for the 12 near-identical camera model blocks.
+- [x] Delete about 33 lines of commented-out bindings.
+- [x] Name the arguments of the remaining 7 of 139 free functions.
 - [ ] `*_wrapper.h` in the core (126 mentions) exists for Python. Move wrappers next to
       their bindings only where nothing in C++ uses them.
 
