@@ -189,8 +189,15 @@ def test_two_view_visibility_score():
     assert info.visibility_score > 0
 
 
+def test_incremental_default_localizes_views_with_few_points():
+    graph, recon, _ = _scene(last_view_points=20)
+    options = pt.sfm.ReconstructionEstimatorOptions()
+    summary = pt.sfm.IncrementalReconstructionEstimator(options).Estimate(graph, recon)
+    assert len(summary.estimated_views) == 6
+
+
 def test_incremental_localizes_views_with_few_points():
-    # The last view sees 20 points, fewer than the default of 30 inliers.
+    # The last view sees 20 points, fewer than 30.
     graph, recon, _ = _scene(last_view_points=20)
     options = pt.sfm.ReconstructionEstimatorOptions()
     options.min_num_absolute_pose_inliers = 15

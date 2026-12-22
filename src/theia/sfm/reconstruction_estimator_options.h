@@ -247,7 +247,7 @@ struct ReconstructionEstimatorOptions {
 
   // Minimum number of inliers for absolute pose estimation to be considered
   // successful.
-  int min_num_absolute_pose_inliers = 30;
+  int min_num_absolute_pose_inliers = 15;
 
   // Bundle adjustment of the entire reconstruction is triggered when the
   // reconstruction has grown by more than this percent. That is, if we last ran
