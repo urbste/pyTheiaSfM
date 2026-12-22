@@ -120,60 +120,6 @@ void pytheia_solvers_classes(py::module& m) {
                      &theia::RansacParameters::lo_max_refinements)
       .def_readwrite("use_Tdd_test", &theia::RansacParameters::use_Tdd_test)
       .def_readwrite("use_sturm_5pt", &theia::RansacParameters::use_sturm_5pt);
-  /*
-  py::class_<theia::Sampler> sampler(m, "Sampler");
-
-
-  py::class_<theia::ProsacSampler>(m, "ProsacSampler", sampler)
-    .def(py::init<std::shared_ptr<theia::RandomNumberGenerator>, int>())
-    .def("SetSampleNumber", &theia::ProsacSampler::SetSampleNumber)
-    .def("Sample", &theia::ProsacSampler::Sample)
-    .def("Initialize", &theia::ProsacSampler::Initialize)
-
-  ;
-
-  py::class_<theia::ExhaustiveSampler>(m, "ExhaustiveSampler", sampler)
-    .def(py::init<std::shared_ptr<theia::RandomNumberGenerator>, int>())
-    .def("Sample", &theia::ExhaustiveSampler::Sample)
-    .def("Initialize", &theia::ExhaustiveSampler::Initialize)
-
-  ;
-
-  py::class_<theia::RandomSampler>(m, "RandomSampler", sampler)
-    .def(py::init<std::shared_ptr<theia::RandomNumberGenerator>, int>())
-    .def("Sample", &theia::RandomSampler::Sample)
-    .def("Initialize", &theia::RandomSampler::Initialize)
-
-  ;
-
-  py::class_<theia::QualityMeasurement>(m, "QualityMeasurement")
-
-    .def("Initialize", &theia::QualityMeasurement::Initialize)
-  ;
-
-  py::class_<theia::LmedQualityMeasurement, theia::QualityMeasurement>(m,
-  "LmedQualityMeasurement") .def(py::init<int>()) .def("ComputeCost",
-  &theia::LmedQualityMeasurement::ComputeCost)
-  ;
-
-
-  py::class_<theia::MLEQualityMeasurement, theia::QualityMeasurement>(m,
-  "MLEQualityMeasurement") .def(py::init<double>()) .def("ComputeCost",
-  &theia::MLEQualityMeasurement::ComputeCost)
-  ;
-
-  py::class_<theia::InlierSupport, theia::QualityMeasurement>(m,
-  "InlierSupport") .def(py::init<double>()) .def("ComputeCost",
-  &theia::InlierSupport::ComputeCost)
-  ;
-  */
-  /*
-  py::class_<theia::SampleConsensusEstimator>(m, "SampleConsensusEstimator")
-
-    .def("Initialize", &theia::SampleConsensusEstimator::Initialize)
-    .def("Estimate", &theia::SampleConsensusEstimator::Estimate)
-  ;
-  */
 }
 
 void pytheia_solvers(py::module& m) {
