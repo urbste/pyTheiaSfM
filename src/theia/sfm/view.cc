@@ -34,6 +34,7 @@
 
 #include "theia/sfm/view.h"
 
+#include <mutex>
 #include <string>
 #include <unordered_map>
 #include <unordered_set>
@@ -125,17 +126,20 @@ const Feature* View::GetFeature(const TrackId track_id) const {
 }
 
 const TrackId View::GetTrack(const Feature& feature) const {
-  if (features_to_tracks_dirty_) {
-    features_to_tracks_.clear();
+  // One lock for all views: this is not called in any hot loop.
+  static std::mutex index_mutex;
+  std::lock_guard<std::mutex> lock(index_mutex);
+  if (features_to_tracks_.dirty) {
+    features_to_tracks_.map.clear();
     if (!features_.empty()) {
-      features_to_tracks_.reserve(features_.size());
+      features_to_tracks_.map.reserve(features_.size());
       for (const auto& [track_id, feat] : features_) {
-        features_to_tracks_[feat] = track_id;
+        features_to_tracks_.map[feat] = track_id;
       }
     }
-    features_to_tracks_dirty_ = false;
+    features_to_tracks_.dirty = false;
   }
-  const TrackId* t_id = FindOrNull(features_to_tracks_, feature);
+  const TrackId* t_id = FindOrNull(features_to_tracks_.map, feature);
   if (t_id) {
     return *t_id;
   }
@@ -144,9 +148,8 @@ const TrackId View::GetTrack(const Feature& feature) const {
 
 void View::AddFeature(const TrackId track_id, const Feature& feature) {
   features_.InsertOrAssign(track_id, feature);
-  if (!features_to_tracks_dirty_) {
-    features_to_tracks_.clear();
-    features_to_tracks_dirty_ = true;
+  if (!features_to_tracks_.dirty) {
+    features_to_tracks_.Clear();
   }
 }
 
@@ -158,17 +161,15 @@ void View::UpdateFeature(const TrackId track_id, const Feature& feature) {
   // operator== compares the point only, which is what keys features_to_tracks_.
   const bool point_changed = *existing != feature;
   *existing = feature;
-  if (point_changed && !features_to_tracks_dirty_) {
-    features_to_tracks_.clear();
-    features_to_tracks_dirty_ = true;
+  if (point_changed && !features_to_tracks_.dirty) {
+    features_to_tracks_.Clear();
   }
 }
 
 bool View::RemoveFeature(const TrackId track_id) {
   const bool removed = features_.Erase(track_id);
-  if (removed && !features_to_tracks_dirty_) {
-    features_to_tracks_.clear();
-    features_to_tracks_dirty_ = true;
+  if (removed && !features_to_tracks_.dirty) {
+    features_to_tracks_.Clear();
   }
   return removed;
 }

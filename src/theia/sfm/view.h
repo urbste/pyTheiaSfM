@@ -510,7 +510,7 @@ class View {
          camera_,
          camera_intrinsics_prior_,
          features_,
-         features_to_tracks_,
+         features_to_tracks_.map,
          position_prior_,
          position_prior_sqrt_information_,
          has_position_prior_,
@@ -521,8 +521,7 @@ class View {
          orientation_prior_sqrt_information_,
          has_orientation_prior_);
       if constexpr (Archive::is_loading::value) {
-        std::unordered_map<Feature, TrackId>().swap(features_to_tracks_);
-        features_to_tracks_dirty_ = true;
+        features_to_tracks_.Clear();
       }
       return;
     }
@@ -544,8 +543,7 @@ class View {
        orientation_prior_sqrt_information_,
        has_orientation_prior_);
     if constexpr (Archive::is_loading::value) {
-      std::unordered_map<Feature, TrackId>().swap(features_to_tracks_);
-      features_to_tracks_dirty_ = true;
+      features_to_tracks_.Clear();
     }
   }
 
@@ -555,8 +553,25 @@ class View {
   class Camera camera_;
   struct CameraIntrinsicsPrior camera_intrinsics_prior_;
   FlatTrackFeatureMap features_;
-  mutable std::unordered_map<Feature, TrackId> features_to_tracks_;
-  mutable bool features_to_tracks_dirty_{true};
+  // The inverse of features_, built by GetTrack() when needed. GetTrack() is
+  // const, so it may run in several threads and has to lock while building. A
+  // copy of a view starts with an empty cache, which means that copying never
+  // reads a cache another thread is building.
+  struct TrackIndex {
+    TrackIndex() = default;
+    TrackIndex(const TrackIndex&) {}
+    TrackIndex& operator=(const TrackIndex&) {
+      Clear();
+      return *this;
+    }
+    void Clear() {
+      std::unordered_map<Feature, TrackId>().swap(map);
+      dirty = true;
+    }
+    std::unordered_map<Feature, TrackId> map;
+    bool dirty = true;
+  };
+  mutable TrackIndex features_to_tracks_;
 
   // A prior on an absolute position (e.g. GPS)
   Eigen::Vector3d position_prior_{Eigen::Vector3d::Zero()};

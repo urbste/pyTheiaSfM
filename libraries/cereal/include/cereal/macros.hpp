@@ -53,7 +53,10 @@
     archives are accessed by only one thread at a time; it is safe
     to use multiple archives in parallel, but not to access one archive
     from many places simultaneously. */
-#define CEREAL_THREAD_SAFE 0
+// Changed for pyTheiaSfM (was 0): reconstructions and view graphs are read and
+// written from several Python threads at once, and types without
+// CEREAL_CLASS_VERSION insert their version into a global map on first use.
+#define CEREAL_THREAD_SAFE 1
 #endif // CEREAL_THREAD_SAFE
 
 #ifndef CEREAL_SIZE_TYPE
