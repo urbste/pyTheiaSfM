@@ -171,6 +171,10 @@ ReconstructionEstimatorSummary GlobalReconstructionEstimator::Estimate(
   global_estimator_timings.initial_view_graph_filtering_time =
       timer.ElapsedTimeInSeconds();
 
+  // The global estimator always starts from scratch. Poses and points of an
+  // earlier estimate would otherwise abort it or be kept.
+  SetReconstructionAsUnestimated(reconstruction_);
+
   // Step 2. Calibrate any uncalibrated cameras.
   LOG(INFO) << "Calibrating any uncalibrated cameras.";
   timer.Reset();

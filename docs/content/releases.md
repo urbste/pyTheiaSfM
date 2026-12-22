@@ -54,6 +54,7 @@ Native optimization backend (Ceres Solver removed), SIMD fast bundle adjustment,
 - **`View.UpdateFeature`** ignored changes that left the point unchanged (covariance, depth prior and its variance). The feature is now always written.
 - **`ParallelFor` after `fork()`**: a forked process (`os.fork`, or `multiprocessing` with the `fork` start method) hung in the first multi-threaded call, or crashed on exit, if the parent had already started the worker pool. The child now starts its own pool.
 - **Global estimator, relative translations**: refining the pairwise translations with the known rotations (`OptimizeRelativePositionWithKnownRotation`) could turn a good two-view estimate into one more than 90 degrees off, when a few of the correspondences collected from the tracks were wrong. It now works on unit bearing vectors, ignores gross outliers and also starts from the two-view estimate. On a scene with repeated structure this took pose AUC@5 from 66-98, depending on the random seed, to 98.
+- **Estimating a reconstruction again**: the global and hybrid estimators aborted the process (failed CHECK) on a reconstruction that already had estimated views; they now reconstruct it from scratch. The incremental estimator registered only two views when it was given estimated views without enough estimated points, and did not take already estimated views into account in bundle adjustment.
 
 ---
 

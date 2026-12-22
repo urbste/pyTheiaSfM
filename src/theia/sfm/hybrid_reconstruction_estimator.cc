@@ -77,30 +77,6 @@
 #include "theia/util/util.h"
 
 namespace theia {
-namespace {
-
-void SetReconstructionAsUnestimated(Reconstruction* reconstruction) {
-  // Set tracks as unestimated.
-  const auto& track_ids = reconstruction->TrackIds();
-  for (const TrackId track_id : track_ids) {
-    Track* track = reconstruction->MutableTrack(track_id);
-    if (track->IsEstimated()) {
-      track->SetEstimated(false);
-    }
-  }
-
-  // Set views as unestimated.
-  const auto& view_ids = reconstruction->ViewIds();
-  for (const ViewId view_id : view_ids) {
-    View* view = reconstruction->MutableView(view_id);
-    if (view->IsEstimated()) {
-      view->SetEstimated(false);
-    }
-  }
-}
-
-}  // namespace
-
 HybridReconstructionEstimator::HybridReconstructionEstimator(
     const ReconstructionEstimatorOptions& options) {
   CHECK_LE(options.multiple_view_localization_ratio, 1.0)
@@ -154,6 +130,12 @@ ReconstructionEstimatorSummary HybridReconstructionEstimator::Estimate(
   // component and aborts on views of other components (as in the global
   // estimator).
   RemoveDisconnectedViewPairs(view_graph_);
+
+  // The hybrid estimator always starts from scratch.
+  SetReconstructionAsUnestimated(reconstruction_);
+  reconstructed_views_.clear();
+  num_optimized_views_ = 0;
+  unlocalized_views_.clear();
 
   // Initialize the unlocalized_views_ variable.
   const auto& view_ids = reconstruction_->ViewIds();

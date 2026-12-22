@@ -93,6 +93,27 @@ ESTIMATORS = {
 }
 
 
+@pytest.mark.parametrize("first", ["global", "incremental", "hybrid"])
+@pytest.mark.parametrize("second", ["global", "incremental", "hybrid"])
+def test_estimate_on_estimated_reconstruction(first, second):
+    # Run in a subprocess: a failed CHECK aborts the whole process.
+    code = textwrap.dedent(
+        f"""
+        import runpy, sys
+        ns = runpy.run_path({__file__!r})
+        graph, recon, _ = ns["_scene"]()
+        options = ns["pt"].sfm.ReconstructionEstimatorOptions()
+        ns["ESTIMATORS"]["{first}"](options).Estimate(graph, recon)
+        summary = ns["ESTIMATORS"]["{second}"](options).Estimate(graph, recon)
+        assert summary.success
+        assert len(summary.estimated_views) == 6, len(summary.estimated_views)
+        assert len(summary.estimated_tracks) == 200, len(summary.estimated_tracks)
+        """
+    )
+    result = subprocess.run([sys.executable, "-c", code], capture_output=True, text=True)
+    assert result.returncode == 0, result.stderr[-2000:]
+
+
 @pytest.mark.parametrize("engine", ["global", "incremental"])
 def test_weak_view_pairs_do_not_contribute_to_tracks(engine):
     graph, recon, ids = _scene(weak_match=True)

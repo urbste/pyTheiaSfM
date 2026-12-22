@@ -179,6 +179,15 @@ std::unordered_map<ViewIdPair, Eigen::Vector3d> RelativeRotationsFromViewGraph(
 }
 
 // Each view that has a rotation and position estimated has the Camera pose set.
+void SetReconstructionAsUnestimated(Reconstruction* reconstruction) {
+  for (const TrackId track_id : reconstruction->TrackIds()) {
+    reconstruction->MutableTrack(track_id)->SetEstimated(false);
+  }
+  for (const ViewId view_id : reconstruction->ViewIds()) {
+    reconstruction->MutableView(view_id)->SetEstimated(false);
+  }
+}
+
 void SetReconstructionFromEstimatedPoses(
     const std::unordered_map<ViewId, Eigen::Vector3d>& orientations,
     const std::unordered_map<ViewId, Eigen::Vector3d>& positions,

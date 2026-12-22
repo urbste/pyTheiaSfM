@@ -74,26 +74,6 @@ namespace {
 constexpr int kMinNumObserved3dPoints = 30;
 constexpr int kNumPyramidLevels = 6;
 
-void SetReconstructionAsUnestimated(Reconstruction* reconstruction) {
-  // Set tracks as unestimated.
-  const auto& track_ids = reconstruction->TrackIds();
-  for (const TrackId track_id : track_ids) {
-    Track* track = reconstruction->MutableTrack(track_id);
-    if (track->IsEstimated()) {
-      track->SetEstimated(false);
-    }
-  }
-
-  // Set views as unestimated.
-  const auto& view_ids = reconstruction->ViewIds();
-  for (const ViewId view_id : view_ids) {
-    View* view = reconstruction->MutableView(view_id);
-    if (view->IsEstimated()) {
-      view->SetEstimated(false);
-    }
-  }
-}
-
 }  // namespace
 
 IncrementalReconstructionEstimator::IncrementalReconstructionEstimator(
@@ -172,7 +152,20 @@ ReconstructionEstimatorSummary IncrementalReconstructionEstimator::Estimate(
   FilterViewGraphByNumInliers(
       options_.min_num_two_view_inliers, view_graph_, reconstruction_);
 
-  // Initialize the unlocalized_views_ variable.
+  // Continue from the given reconstruction if it has at least two estimated
+  // views and enough points. Otherwise start from scratch.
+  const bool needs_initialization =
+      NumEstimatedViews(*reconstruction_) < 2 ||
+      NumEstimatedTracks(*reconstruction_) <
+          std::max(options_.min_num_absolute_pose_inliers, 2);
+  if (needs_initialization) {
+    SetReconstructionAsUnestimated(reconstruction_);
+  }
+
+  // Initialize the views that are already part of the reconstruction and the
+  // views that are not.
+  reconstructed_views_.clear();
+  num_optimized_views_ = 0;
   unlocalized_views_.clear();
   unlocalized_view_pyramids_.clear();
   pyramid_estimated_tracks_.clear();
@@ -181,7 +174,12 @@ ReconstructionEstimatorSummary IncrementalReconstructionEstimator::Estimate(
   unlocalized_views_.reserve(view_ids.size());
   for (const ViewId view_id : view_ids) {
     const View* view = reconstruction_->View(view_id);
-    if (view != nullptr && !view->IsEstimated()) {
+    if (view == nullptr) {
+      continue;
+    }
+    if (view->IsEstimated()) {
+      reconstructed_views_.push_back(view_id);
+    } else {
       unlocalized_views_.insert(view_id);
     }
   }
@@ -197,10 +195,7 @@ ReconstructionEstimatorSummary IncrementalReconstructionEstimator::Estimate(
 
   // Steps 1 - 3: Choose an initial camera pair to reconstruct if the
   // reconstruction is not already initialized.
-  const int num_estimated_tracks = NumEstimatedTracks(*reconstruction_);
-  const int num_estimated_views = NumEstimatedViews(*reconstruction_);
-  if (num_estimated_tracks < options_.min_num_absolute_pose_inliers ||
-      num_estimated_tracks < 2) {
+  if (needs_initialization) {
     timer.Reset();
     if (!ChooseInitialViewPair()) {
       LOG(ERROR) << "Could not find a suitable initial pair for starting "
