@@ -31,7 +31,7 @@
 
 #pragma once
 
-#include "../pytheia_pybind.h"
+#include "../bindings.h"
 
 namespace py = pybind11;
 

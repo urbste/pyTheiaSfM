@@ -28,7 +28,7 @@ Vertices are implied by any **`ViewId`** that appears in an edge or that you tre
 
 !!! note "Python bindings"
 
-    `ExtractSubgraph` and `GetLargestConnectedComponentIds` are **not** currently exposed in pybind (see `sfm.cc`). You can still prune the graph by removing views/edges from Python or by operating on edge lists you build yourself.
+    `ExtractSubgraph` and `GetLargestConnectedComponentIds` are **not** currently exposed in pybind (see `src/pytheia/sfm/view_graph.cc`). You can still prune the graph by removing views/edges from Python or by operating on edge lists you build yourself.
 
 ## `TwoViewInfo` {#twoview-info}
 

@@ -2,23 +2,38 @@
 set(PACKAGE_NAME pytheia)
 
 set(PY_ALL_SOURCE_FILES
-    pytheia_pybind.cc
+    module.cc
     matching/matching.cc
     math/math.cc
     mvs/mvs.cc
     solvers/solvers.cc
     sfm/sfm.cc
+    sfm/camera_models.cc
+    sfm/camera.cc
+    sfm/pose.cc
+    sfm/transformation.cc
+    sfm/ransac_estimators.cc
+    sfm/triangulation.cc
+    sfm/two_view.cc
+    sfm/view_graph.cc
+    sfm/view_track.cc
+    sfm/reconstruction.cc
+    sfm/bundle_adjustment.cc
+    sfm/position_estimation.cc
+    sfm/rotation_estimation.cc
+    sfm/reconstruction_estimator_options.cc
+    sfm/reconstruction_estimator.cc
+    sfm/init_free_options.cc
     sfm/init_free.cc
     io/io.cc)
 
 set(PY_ALL_HEADER_FILES
-    pytheia_pybind.h
+    bindings.h
     matching/matching.h
     math/math.h
     mvs/mvs.h
     solvers/solvers.h
     sfm/sfm.h
-    sfm/init_free.h
     io/io.h)
 
 
