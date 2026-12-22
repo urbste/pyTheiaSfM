@@ -284,7 +284,8 @@ def main():
                 record.update(status="failed", log_tail=f"evaluation: {error!r}")
         result["runs"].append(record)
         out_path.parent.mkdir(exist_ok=True)
-        out_path.write_text(json.dumps(result, indent=1))
+        # Result files are meant to be published: no home directory in them.
+        out_path.write_text(json.dumps(result, indent=1).replace(str(Path.home()), "~"))
         for copy in ("database.db", "matches.omvg"):  # large intermediate copies
             path = out / copy
             if path.is_dir():
@@ -296,6 +297,7 @@ def main():
               f"{record['wall_s']:.1f}s {record['peak_rss_mb']:.0f}MB "
               + (f"reg {m['registered']}/{m['total']} AUC@5 {m['auc_5']:.1f}" if m else ""),
               flush=True)
+    shutil.rmtree(run_dir / "frontends", ignore_errors=True)  # large databases
     print(out_path)
 
 
