@@ -24,9 +24,8 @@ from random_recon_gen import RandomReconGenerator
 
 
 def _detect_backend() -> str:
-    """pybind11 and nanobind give their classes different metaclasses."""
-    name = type(pt.sfm.Camera).__name__
-    return "pybind11" if name.startswith("pybind11") else f"nanobind ({name})"
+    """The metaclass of the bound classes names the binding library."""
+    return type(pt.sfm.Camera).__name__
 
 
 def _timeit(name: str, fn, iterations: int, repeats: int) -> dict:

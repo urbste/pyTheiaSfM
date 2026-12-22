@@ -7,8 +7,8 @@ The snapshot has two parts, both flat ``{key: entry}`` JSON objects:
     What can be seen by importing the extension: submodules, classes and their
     bases, methods, static methods, properties (and whether they are writable),
     free functions, module attributes and enums with their integer values.
-    Binding library noise (pybind11 / nanobind internals, enum helpers) is left
-    out, so snapshots of a pybind11 and a nanobind build can be compared.
+    Binding library noise (its internal attributes, enum helpers) is left out, so
+    that snapshots of builds with different binding libraries can be compared.
 
 ``source.json``
     What the import cannot tell, because signatures are switched off: the
@@ -60,14 +60,14 @@ def _is_enum(obj) -> bool:
 
 
 def _enum_int(member) -> int:
-    # pybind11 members and Python enum members both have ``.value``.
+    # Enum members of the binding libraries and of Python have ``.value``.
     return int(getattr(member, "value", member))
 
 
 def _is_public_member(name: str) -> bool:
     if name.startswith("__") and name.endswith("__"):
         return name in _PUBLIC_DUNDERS
-    return not name.startswith(("_pybind11", "__", "_nb", "@"))
+    return not name.startswith(("_py", "__", "_nb", "@"))
 
 
 def _member_entry(raw) -> dict:
@@ -164,7 +164,7 @@ _TOKEN = re.compile(
 
 _OPEN = {"(": ")", "[": "]", "{": "}"}
 _CLOSE = set(_OPEN.values())
-_NAMESPACES = ("py", "nb", "pybind11", "nanobind")
+_NAMESPACES = ("nb", "nanobind")
 
 
 def _tokenize(text: str) -> list:
@@ -258,8 +258,8 @@ def _find_functions(tokens: list, module: str, functions: list) -> None:
             if j < len(tokens) and tokens[j] == "{":
                 body_end = _matching(tokens, j)
                 params = []
-                # PYBIND11_MODULE(name, m) / NB_MODULE(name, m) declare the
-                # module, they are not parameter lists.
+                # NB_MODULE(name, m) and friends declare the module, they are
+                # not parameter lists.
                 if not name.endswith("_MODULE"):
                     for part in _split_args(tokens[i + 1 : end]):
                         if "=" in part:
