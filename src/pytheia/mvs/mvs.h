@@ -33,12 +33,10 @@
 
 #include "../bindings.h"
 
-namespace py = pybind11;
-
 namespace pytheia {
 namespace mvs {
 
-void pytheia_mvs(py::module& m);
+void pytheia_mvs(nb::module_& m);
 
 }  // namespace mvs
 }  // namespace pytheia

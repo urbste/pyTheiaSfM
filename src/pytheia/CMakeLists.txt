@@ -29,6 +29,9 @@ set(PY_ALL_SOURCE_FILES
 
 set(PY_ALL_HEADER_FILES
     bindings.h
+    casters.h
+    eigen_caster.h
+    enum_casters.h
     matching/matching.h
     math/math.h
     mvs/mvs.h
@@ -37,7 +40,23 @@ set(PY_ALL_HEADER_FILES
     io/io.h)
 
 
-pybind11_add_module(${PACKAGE_NAME}
+# nanobind is a pip build requirement: ask the interpreter for its CMake files.
+find_package(Python 3.10 REQUIRED COMPONENTS Interpreter Development.Module)
+execute_process(
+  COMMAND "${Python_EXECUTABLE}" -m nanobind --cmake_dir
+  OUTPUT_VARIABLE nanobind_ROOT
+  OUTPUT_STRIP_TRAILING_WHITESPACE
+  RESULT_VARIABLE _nanobind_result)
+if (NOT _nanobind_result EQUAL 0)
+  message(FATAL_ERROR "nanobind is not installed for ${Python_EXECUTABLE} "
+    "(pip install nanobind==3.1.0).")
+endif()
+find_package(nanobind 3.1.0 EXACT CONFIG REQUIRED)
+
+# FREE_THREADED is ignored by interpreters with a GIL. NOMINSIZE keeps -O3: the
+# Eigen templates instantiated here may also be the ones libTHEIA ends up with.
+nanobind_add_module(${PACKAGE_NAME}
+    NB_STATIC NB_DOMAIN pytheia FREE_THREADED NOMINSIZE
     ${PY_ALL_HEADER_FILES} ${PY_ALL_SOURCE_FILES})
 
 # Same build-tree paths as libTHEIA (PRIVATE there, so they do not propagate).

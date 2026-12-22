@@ -1,7 +1,7 @@
 """Pins which Python objects the bindings accept as arguments.
 
-These are the compatibility targets of the nanobind port: they describe what
-pybind11 does today, not what would be nicest.
+Changes to what is accepted are user visible and belong in
+docs/content/releases.md.
 """
 
 import operator
@@ -28,7 +28,6 @@ VECTOR_FORMS = {
     "tuple": lambda v: tuple(v),
     "noncontiguous": _as_noncontiguous,
     "column": lambda v: np.array(v, dtype=np.float64).reshape(-1, 1),
-    "big_endian": lambda v: np.array(v, dtype=">f8"),
 }
 
 MATRIX = np.array([[0.0, -1.0, 0.0], [1.0, 0.0, 0.0], [0.0, 0.0, 1.0]])
@@ -93,6 +92,20 @@ def test_vector_argument_rejected(value):
         pt.sfm.Camera().SetPosition(value)
 
 
+def test_big_endian_rejected():
+    value = np.array([1, 2, 3], dtype=">f8")
+    feature = pt.sfm.Feature()
+    prior = pt.sfm.CameraIntrinsicsPrior()
+    with pytest.raises(TypeError):
+        pt.sfm.Camera().SetPosition(value)
+    with pytest.raises(TypeError):
+        pt.sfm.Camera().ProjectPoint(value)
+    with pytest.raises(TypeError):
+        feature.point = value[:2]
+    with pytest.raises(TypeError):
+        prior.principal_point.value = value[:2]
+
+
 @pytest.mark.parametrize("form", MATRIX_FORMS)
 def test_matrix_argument(form):
     camera = pt.sfm.Camera()
@@ -124,9 +137,9 @@ def test_returned_matrix_layout():
     """Returned Eigen matrices keep their column major storage."""
     matrix = pt.sfm.Camera().GetOrientationAsRotationMatrix()
     assert matrix.flags.f_contiguous and matrix.flags.writeable
-    # Fields are read-only views into the object.
+    # Fields are writeable views into the object.
     field = pt.sfm.Feature().covariance
-    assert field.flags.f_contiguous and not field.flags.writeable
+    assert field.flags.f_contiguous and field.flags.writeable
     assert not field.flags.owndata
 
 
@@ -219,11 +232,9 @@ def test_int_argument_rejected(value):
         pt.sfm.Camera().SetImageSize(value, value)
 
 
-def test_int_argument_truncates_float32():
-    """np.float32 is not a Python float, so it goes through ``__int__``."""
-    camera = pt.sfm.Camera()
-    camera.SetImageSize(np.float32(640.7), np.float32(480.2))
-    assert (camera.ImageWidth(), camera.ImageHeight()) == (640, 480)
+def test_int_argument_rejects_float32():
+    with pytest.raises(TypeError):
+        pt.sfm.Camera().SetImageSize(np.float32(640.7), np.float32(480.2))
 
 
 @pytest.mark.parametrize("value", [-1, 2**32], ids=["negative", "too_large"])
@@ -234,8 +245,8 @@ def test_view_id_out_of_range_rejected(value):
 
 @pytest.mark.parametrize(
     "value, expected",
-    [(True, True), (False, False), (np.bool_(True), True), (None, False)],
-    ids=["true", "false", "numpy", "none"],
+    [(True, True), (False, False), (np.bool_(True), True)],
+    ids=["true", "false", "numpy"],
 )
 def test_bool_argument(value, expected):
     track = pt.sfm.Track()
@@ -247,6 +258,37 @@ def test_bool_argument_accepts_int():
     track = pt.sfm.Track()
     track.SetIsEstimated(1)
     assert track.IsEstimated() is True
+
+
+@pytest.mark.parametrize("value", [True, 1, np.bool_(True)], ids=["bool", "int", "numpy"])
+def test_bool_field_accepts_truth_values(value):
+    """Bool fields convert like bool arguments."""
+    options = pt.sfm.BundleAdjustmentOptions()
+    options.verbose = False
+    options.verbose = value
+    assert options.verbose is True
+
+
+def test_bool_argument_and_field_reject_none():
+    with pytest.raises(TypeError):
+        pt.sfm.Track().SetIsEstimated(None)
+    with pytest.raises(TypeError):
+        pt.sfm.BundleAdjustmentOptions().verbose = None
+
+
+@pytest.mark.parametrize(
+    "value",
+    [set, lambda v: (x for x in v), lambda v: dict.fromkeys(v).keys()],
+    ids=["set", "generator", "dict_keys"],
+)
+def test_vector_argument_accepts_iterables(value):
+    """std::vector arguments take any iterable, not only sequences."""
+    recon = pt.sfm.Reconstruction()
+    view_id = recon.AddView("v0", 0.0)
+    recon.MutableView(view_id).SetIsEstimated(True)
+    optimizer = pt.sfm.CrossReconstructionSim3PoseGraphOptimizer()
+    optimizer.set_variable_reconstruction(recon, value([view_id]))
+    assert list(optimizer.variable_poses()) == [view_id]
 
 
 # ---------------------------------------------------------------------------
@@ -288,17 +330,15 @@ def test_enum_comparison():
     assert MODEL.PINHOLE != MODEL.FISHEYE
     assert pt.sfm.PINHOLE == MODEL.PINHOLE
     assert pt.sfm.Camera().GetCameraIntrinsicsModelType() == MODEL.PINHOLE
-    assert (MODEL.PINHOLE == int(MODEL.PINHOLE)) is False
-    assert MODEL.PINHOLE != int(MODEL.PINHOLE)
+    assert MODEL.PINHOLE == int(MODEL.PINHOLE)
     assert MODEL.PINHOLE != "PINHOLE"
     assert MODEL.PINHOLE is not None and MODEL.PINHOLE != None  # noqa: E711
-    # Same value, different enum types.
-    assert pt.sfm.RansacType.RANSAC != pt.sfm.PnPType.KNEIP
+    # The enums are IntEnums: same value, different enum types.
+    assert pt.sfm.RansacType.RANSAC == pt.sfm.PnPType.KNEIP
 
 
-def test_enum_ordering_rejected():
-    with pytest.raises(TypeError):
-        MODEL.PINHOLE < MODEL.FISHEYE  # noqa: B015
+def test_enum_ordering():
+    assert MODEL.PINHOLE < MODEL.FISHEYE
 
 
 def test_enum_int_hash_and_construction():
@@ -318,8 +358,9 @@ def test_enum_str_and_repr():
     assert repr(MODEL.PINHOLE) == "<CameraIntrinsicsModelType.PINHOLE: 0>"
 
 
-def test_enum_unknown_value_is_allowed():
-    assert int(MODEL(1000)) == 1000
+def test_enum_unknown_value_rejected():
+    with pytest.raises(ValueError):
+        MODEL(1000)
 
 
 def test_enum_argument():

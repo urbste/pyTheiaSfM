@@ -40,27 +40,27 @@ namespace pytheia {
 namespace sfm {
 
 // Registers the sfm submodule by calling the functions below.
-void pytheia_sfm(py::module& m);
+void pytheia_sfm(nb::module_& m);
 
 // One function per file in this folder, named after it. They take the sfm
 // submodule.
-void BindCameraModels(py::module& m);
-void BindCamera(py::module& m);
-void BindPose(py::module& m);
-void BindTransformation(py::module& m);
-void BindRansacEstimators(py::module& m);
-void BindTriangulation(py::module& m);
-void BindTwoView(py::module& m);
-void BindViewGraph(py::module& m);
-void BindViewTrack(py::module& m);
-void BindReconstruction(py::module& m);
-void BindBundleAdjustment(py::module& m);
-void BindPositionEstimation(py::module& m);
-void BindRotationEstimation(py::module& m);
-void BindReconstructionEstimatorOptions(py::module& m);
-void BindReconstructionEstimator(py::module& m);
-void BindInitFreeOptions(py::module& m);
-void BindInitFree(py::module& m);
+void BindCameraModels(nb::module_& m);
+void BindCamera(nb::module_& m);
+void BindPose(nb::module_& m);
+void BindTransformation(nb::module_& m);
+void BindRansacEstimators(nb::module_& m);
+void BindTriangulation(nb::module_& m);
+void BindTwoView(nb::module_& m);
+void BindViewGraph(nb::module_& m);
+void BindViewTrack(nb::module_& m);
+void BindReconstruction(nb::module_& m);
+void BindBundleAdjustment(nb::module_& m);
+void BindPositionEstimation(nb::module_& m);
+void BindRotationEstimation(nb::module_& m);
+void BindReconstructionEstimatorOptions(nb::module_& m);
+void BindReconstructionEstimator(nb::module_& m);
+void BindInitFreeOptions(nb::module_& m);
+void BindInitFree(nb::module_& m);
 
 }  // namespace sfm
 }  // namespace pytheia

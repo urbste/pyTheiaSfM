@@ -49,83 +49,83 @@
 namespace pytheia {
 namespace sfm {
 
-void BindRansacEstimators(py::module& m) {
-  py::class_<theia::CameraAndFeatureCorrespondence2D3D>(
+void BindRansacEstimators(nb::module_& m) {
+  nb::class_<theia::CameraAndFeatureCorrespondence2D3D>(
       m, "CameraAndFeatureCorrespondence2D3D")
-      .def(py::init<>())
-      .def_readwrite("camera",
+      .def(nb::init<>())
+      .def_rw("camera",
                      &theia::CameraAndFeatureCorrespondence2D3D::camera)
-      .def_readwrite("observation",
+      .def_rw("observation",
                      &theia::CameraAndFeatureCorrespondence2D3D::observation)
-      .def_readwrite("point3d",
+      .def_rw("point3d",
                      &theia::CameraAndFeatureCorrespondence2D3D::point3d);
 
-  py::class_<theia::FeatureCorrespondence2D3D>(m, "FeatureCorrespondence2D3D")
-      .def(py::init<>())
-      .def(py::init<Eigen::Vector2d, Eigen::Vector3d>(), py::arg("feature"),
-           py::arg("world_point"))
-      .def_readwrite("feature", &theia::FeatureCorrespondence2D3D::feature)
-      .def_readwrite("world_point",
+  nb::class_<theia::FeatureCorrespondence2D3D>(m, "FeatureCorrespondence2D3D")
+      .def(nb::init<>())
+      .def(nb::init<Eigen::Vector2d, Eigen::Vector3d>(), nb::arg("feature"),
+           nb::arg("world_point"))
+      .def_rw("feature", &theia::FeatureCorrespondence2D3D::feature)
+      .def_rw("world_point",
                      &theia::FeatureCorrespondence2D3D::world_point);
 
-  py::class_<theia::CalibratedAbsolutePose>(m, "CalibratedAbsolutePose")
-      .def(py::init<>())
-      .def_readwrite("rotation", &theia::CalibratedAbsolutePose::rotation)
-      .def_readwrite("position", &theia::CalibratedAbsolutePose::position);
+  nb::class_<theia::CalibratedAbsolutePose>(m, "CalibratedAbsolutePose")
+      .def(nb::init<>())
+      .def_rw("rotation", &theia::CalibratedAbsolutePose::rotation)
+      .def_rw("position", &theia::CalibratedAbsolutePose::position);
 
-  py::class_<theia::UncalibratedAbsolutePose>(m, "UncalibratedAbsolutePose")
-      .def(py::init<>())
-      .def_readwrite("rotation", &theia::UncalibratedAbsolutePose::rotation)
-      .def_readwrite("position", &theia::UncalibratedAbsolutePose::position)
-      .def_readwrite("focal_length",
+  nb::class_<theia::UncalibratedAbsolutePose>(m, "UncalibratedAbsolutePose")
+      .def(nb::init<>())
+      .def_rw("rotation", &theia::UncalibratedAbsolutePose::rotation)
+      .def_rw("position", &theia::UncalibratedAbsolutePose::position)
+      .def_rw("focal_length",
                      &theia::UncalibratedAbsolutePose::focal_length);
 
-  py::class_<theia::RadialDistUncalibratedAbsolutePose>(
+  nb::class_<theia::RadialDistUncalibratedAbsolutePose>(
       m, "RadialDistUncalibratedAbsolutePose")
-      .def(py::init<>())
-      .def_readwrite("rotation",
+      .def(nb::init<>())
+      .def_rw("rotation",
                      &theia::RadialDistUncalibratedAbsolutePose::rotation)
-      .def_readwrite("translation",
+      .def_rw("translation",
                      &theia::RadialDistUncalibratedAbsolutePose::translation)
-      .def_readwrite(
+      .def_rw(
           "focal_length",
           &theia::RadialDistUncalibratedAbsolutePose::focal_length)
-      .def_readwrite("radial_distortion",
+      .def_rw("radial_distortion",
                      &theia::RadialDistUncalibratedAbsolutePose::
                          radial_distortion);
 
-  py::class_<theia::UncalibratedRelativePose>(m, "UncalibratedRelativePose")
-      .def(py::init<>())
-      .def_readwrite("fundamental_matrix",
+  nb::class_<theia::UncalibratedRelativePose>(m, "UncalibratedRelativePose")
+      .def(nb::init<>())
+      .def_rw("fundamental_matrix",
                      &theia::UncalibratedRelativePose::fundamental_matrix)
-      .def_readwrite("focal_length1",
+      .def_rw("focal_length1",
                      &theia::UncalibratedRelativePose::focal_length1)
-      .def_readwrite("focal_length2",
+      .def_rw("focal_length2",
                      &theia::UncalibratedRelativePose::focal_length2)
-      .def_readwrite("rotation", &theia::UncalibratedRelativePose::rotation)
-      .def_readwrite("position", &theia::UncalibratedRelativePose::position);
+      .def_rw("rotation", &theia::UncalibratedRelativePose::rotation)
+      .def_rw("position", &theia::UncalibratedRelativePose::position);
 
-  py::class_<theia::RelativePose>(m, "RelativePose")
-      .def(py::init<>())
-      .def_readwrite("essential_matrix", &theia::RelativePose::essential_matrix)
-      .def_readwrite("rotation", &theia::RelativePose::rotation)
-      .def_readwrite("position", &theia::RelativePose::position);
+  nb::class_<theia::RelativePose>(m, "RelativePose")
+      .def(nb::init<>())
+      .def_rw("essential_matrix", &theia::RelativePose::essential_matrix)
+      .def_rw("rotation", &theia::RelativePose::rotation)
+      .def_rw("position", &theia::RelativePose::position);
 
-  py::class_<theia::GeneralizedRayCorrespondence>(
+  nb::class_<theia::GeneralizedRayCorrespondence>(
       m, "GeneralizedRayCorrespondence")
-      .def(py::init<>())
-      .def_readwrite("origin1", &theia::GeneralizedRayCorrespondence::origin1)
-      .def_readwrite("direction1",
+      .def(nb::init<>())
+      .def_rw("origin1", &theia::GeneralizedRayCorrespondence::origin1)
+      .def_rw("direction1",
                      &theia::GeneralizedRayCorrespondence::direction1)
-      .def_readwrite("origin2", &theia::GeneralizedRayCorrespondence::origin2)
-      .def_readwrite("direction2",
+      .def_rw("origin2", &theia::GeneralizedRayCorrespondence::origin2)
+      .def_rw("direction2",
                      &theia::GeneralizedRayCorrespondence::direction2);
 
-  py::class_<theia::RelativeRigInfo>(m, "RelativeRigInfo")
-      .def(py::init<>())
-      .def_readwrite("rotation", &theia::RelativeRigInfo::rotation)
-      .def_readwrite("translation", &theia::RelativeRigInfo::translation)
-      .def_readwrite("position", &theia::RelativeRigInfo::position)
+  nb::class_<theia::RelativeRigInfo>(m, "RelativeRigInfo")
+      .def(nb::init<>())
+      .def_rw("rotation", &theia::RelativeRigInfo::rotation)
+      .def_rw("translation", &theia::RelativeRigInfo::translation)
+      .def_rw("position", &theia::RelativeRigInfo::position)
       .def("ToTwoViewInfo",
            [](const theia::RelativeRigInfo& self) {
              theia::TwoViewInfo info;
@@ -133,77 +133,77 @@ void BindRansacEstimators(py::module& m) {
              return info;
            });
 
-  py::class_<theia::MonoDepthRelativePoseResult>(
+  nb::class_<theia::MonoDepthRelativePoseResult>(
       m, "MonoDepthRelativePoseResult")
-      .def(py::init<>())
-      .def_readwrite("rotation", &theia::MonoDepthRelativePoseResult::rotation)
-      .def_readwrite("position", &theia::MonoDepthRelativePoseResult::position)
-      .def_readwrite("scale", &theia::MonoDepthRelativePoseResult::scale)
-      .def_readwrite("shift1", &theia::MonoDepthRelativePoseResult::shift1)
-      .def_readwrite("shift2", &theia::MonoDepthRelativePoseResult::shift2)
-      .def_readwrite("focal_length1",
+      .def(nb::init<>())
+      .def_rw("rotation", &theia::MonoDepthRelativePoseResult::rotation)
+      .def_rw("position", &theia::MonoDepthRelativePoseResult::position)
+      .def_rw("scale", &theia::MonoDepthRelativePoseResult::scale)
+      .def_rw("shift1", &theia::MonoDepthRelativePoseResult::shift1)
+      .def_rw("shift2", &theia::MonoDepthRelativePoseResult::shift2)
+      .def_rw("focal_length1",
                      &theia::MonoDepthRelativePoseResult::focal_length1)
-      .def_readwrite("focal_length2",
+      .def_rw("focal_length2",
                      &theia::MonoDepthRelativePoseResult::focal_length2);
 
-  py::class_<theia::Plane>(m, "Plane")
-      .def(py::init<>())
-      .def_readwrite("point", &theia::Plane::point)
-      .def_readwrite("unit_normal", &theia::Plane::unit_normal);
+  nb::class_<theia::Plane>(m, "Plane")
+      .def(nb::init<>())
+      .def_rw("point", &theia::Plane::point)
+      .def_rw("unit_normal", &theia::Plane::unit_normal);
 
-  py::class_<theia::RadialDistortionFeatureCorrespondence>(
+  nb::class_<theia::RadialDistortionFeatureCorrespondence>(
       m, "RadialDistortionFeatureCorrespondence")
-      .def(py::init<>())
-      .def_readwrite(
+      .def(nb::init<>())
+      .def_rw(
           "feature_left",
           &theia::RadialDistortionFeatureCorrespondence::feature_left)
-      .def_readwrite(
+      .def_rw(
           "feature_right",
           &theia::RadialDistortionFeatureCorrespondence::feature_right)
-      .def_readwrite("normalized_feature_left",
+      .def_rw("normalized_feature_left",
                      &theia::RadialDistortionFeatureCorrespondence::
                          normalized_feature_left)
-      .def_readwrite("normalized_feature_right",
+      .def_rw("normalized_feature_right",
                      &theia::RadialDistortionFeatureCorrespondence::
                          normalized_feature_right)
-      .def_readwrite("focal_length_estimate_left",
+      .def_rw("focal_length_estimate_left",
                      &theia::RadialDistortionFeatureCorrespondence::
                          focal_length_estimate_left)
-      .def_readwrite("focal_length_estimate_right",
+      .def_rw("focal_length_estimate_right",
                      &theia::RadialDistortionFeatureCorrespondence::
                          focal_length_estimate_right)
-      .def_readwrite(
+      .def_rw(
           "min_radial_distortion",
           &theia::RadialDistortionFeatureCorrespondence::min_radial_distortion)
-      .def_readwrite(
+      .def_rw(
           "max_radial_distortion",
           &theia::RadialDistortionFeatureCorrespondence::max_radial_distortion);
 
-  py::class_<theia::RadialDistUncalibratedAbsolutePoseMetaData>(
+  nb::class_<theia::RadialDistUncalibratedAbsolutePoseMetaData>(
       m, "RadialDistUncalibratedAbsolutePoseMetaData")
-      .def(py::init<>())
-      .def_readwrite(
+      .def(nb::init<>())
+      .def_rw(
           "min_focal_length",
           &theia::RadialDistUncalibratedAbsolutePoseMetaData::min_focal_length)
-      .def_readwrite(
+      .def_rw(
           "max_focal_length",
           &theia::RadialDistUncalibratedAbsolutePoseMetaData::max_focal_length)
-      .def_readwrite("min_radial_distortion",
+      .def_rw("min_radial_distortion",
                      &theia::RadialDistUncalibratedAbsolutePoseMetaData::
                          min_radial_distortion)
-      .def_readwrite("max_radial_distortion",
+      .def_rw("max_radial_distortion",
                      &theia::RadialDistUncalibratedAbsolutePoseMetaData::
                          max_radial_distortion);
 
   // estimator ransac
-  py::enum_<theia::RansacType>(m, "RansacType")
+  MakeEnum<theia::RansacType>(m, "RansacType")
       .value("RANSAC", theia::RansacType::RANSAC)
       .value("PROSAC", theia::RansacType::PROSAC)
       .value("LMED", theia::RansacType::LMED)
       .value("EXHAUSTIVE", theia::RansacType::EXHAUSTIVE)
       .export_values();
 
-  py::enum_<theia::PnPType>(m, "PnPType")
+  MakeEnum<theia::PnPType>(m, "PnPType")
       .value("KNEIP", theia::PnPType::KNEIP)
       .value("DLS", theia::PnPType::DLS)
       .value("SQPnP", theia::PnPType::SQPnP)
@@ -216,81 +216,81 @@ void BindRansacEstimators(py::module& m) {
 
   m.def("EstimateAbsolutePoseWithKnownOrientation",
         theia::EstimateAbsolutePoseWithKnownOrientationWrapper,
-        py::arg("ransac_params"), py::arg("ransac_type"),
-        py::arg("camera_orientation"), py::arg("normalized_correspondences"));
+        nb::arg("ransac_params"), nb::arg("ransac_type"),
+        nb::arg("camera_orientation"), nb::arg("normalized_correspondences"));
   m.def("EstimateCalibratedAbsolutePose",
         theia::EstimateCalibratedAbsolutePoseWrapper,
-        py::arg("ransac_params"), py::arg("ransac_type"), py::arg("pnp_type"),
-        py::arg("normalized_correspondences"));
+        nb::arg("ransac_params"), nb::arg("ransac_type"), nb::arg("pnp_type"),
+        nb::arg("normalized_correspondences"));
   m.def("EstimateDominantPlaneFromPoints",
         theia::EstimateDominantPlaneFromPointsWrapper,
-        py::arg("ransac_params"), py::arg("ransac_type"), py::arg("points"));
+        nb::arg("ransac_params"), nb::arg("ransac_type"), nb::arg("points"));
 
   m.def("EstimateEssentialMatrix", theia::EstimateEssentialMatrixWrapper,
-        py::arg("ransac_params"), py::arg("ransac_type"),
-        py::arg("normalized_correspondences"));
+        nb::arg("ransac_params"), nb::arg("ransac_type"),
+        nb::arg("normalized_correspondences"));
   m.def("EstimateFundamentalMatrix", theia::EstimateFundamentalMatrixWrapper,
-        py::arg("ransac_params"), py::arg("ransac_type"),
-        py::arg("correspondences"));
+        nb::arg("ransac_params"), nb::arg("ransac_type"),
+        nb::arg("correspondences"));
   m.def("EstimateHomography", theia::EstimateHomographyWrapper,
-        py::arg("ransac_params"), py::arg("ransac_type"),
-        py::arg("correspondences"));
+        nb::arg("ransac_params"), nb::arg("ransac_type"),
+        nb::arg("correspondences"));
   m.def("EstimateRadialHomographyMatrix",
         theia::EstimateRadialHomographyMatrixWrapper,
-        py::arg("ransac_params"), py::arg("ransac_type"),
-        py::arg("normalized_correspondences"));
+        nb::arg("ransac_params"), nb::arg("ransac_type"),
+        nb::arg("normalized_correspondences"));
   m.def("EstimateRelativePose", theia::EstimateRelativePoseWrapper,
-        py::arg("ransac_params"), py::arg("ransac_type"),
-        py::arg("normalized_correspondences"));
+        nb::arg("ransac_params"), nb::arg("ransac_type"),
+        nb::arg("normalized_correspondences"));
   m.def("EstimateRelativeRigInfo", theia::EstimateRelativeRigInfoWrapper,
-        py::arg("ransac_params"), py::arg("central_matches"),
-        py::arg("generalized_matches"));
+        nb::arg("ransac_params"), nb::arg("central_matches"),
+        nb::arg("generalized_matches"));
   m.def("EstimateRelativeRigInfoUpright",
         theia::EstimateRelativeRigInfoUprightWrapper,
-        py::arg("ransac_params"), py::arg("gravity_axis"), py::arg("matches"));
+        nb::arg("ransac_params"), nb::arg("gravity_axis"), nb::arg("matches"));
   m.def("EstimateMonoDepthRelativePose",
         theia::EstimateMonoDepthRelativePoseWrapper,
-        py::arg("ransac_params"), py::arg("ransac_type"),
-        py::arg("normalized_correspondences"),
-        py::arg("depth_reprojection_weight") = 0.0);
+        nb::arg("ransac_params"), nb::arg("ransac_type"),
+        nb::arg("normalized_correspondences"),
+        nb::arg("depth_reprojection_weight") = 0.0);
   m.def("EstimateMonoDepthRelativePoseSharedFocal",
         theia::EstimateMonoDepthRelativePoseSharedFocalWrapper,
-        py::arg("ransac_params"), py::arg("ransac_type"),
-        py::arg("centered_correspondences"));
+        nb::arg("ransac_params"), nb::arg("ransac_type"),
+        nb::arg("centered_correspondences"));
   m.def("EstimateMonoDepthRelativePoseVaryingFocal",
         theia::EstimateMonoDepthRelativePoseVaryingFocalWrapper,
-        py::arg("ransac_params"), py::arg("ransac_type"),
-        py::arg("centered_correspondences"));
+        nb::arg("ransac_params"), nb::arg("ransac_type"),
+        nb::arg("centered_correspondences"));
   m.def("EstimateRelativePoseWithKnownOrientation",
         theia::EstimateRelativePoseWithKnownOrientationWrapper,
-        py::arg("ransac_params"), py::arg("ransac_type"),
-        py::arg("rotated_correspondences"));
+        nb::arg("ransac_params"), nb::arg("ransac_type"),
+        nb::arg("rotated_correspondences"));
   m.def("EstimateRigidTransformation2D3D",
         theia::EstimateRigidTransformation2D3DWrapper,
-        py::arg("ransac_params"), py::arg("ransac_type"),
-        py::arg("correspondences"));
+        nb::arg("ransac_params"), nb::arg("ransac_type"),
+        nb::arg("correspondences"));
   m.def("EstimateRigidTransformation2D3DNormalized",
         theia::EstimateRigidTransformation2D3DNormalizedWrapper,
-        py::arg("ransac_params"), py::arg("ransac_type"),
-        py::arg("normalized_correspondences"));
+        nb::arg("ransac_params"), nb::arg("ransac_type"),
+        nb::arg("normalized_correspondences"));
   m.def("EstimateSimilarityTransformation2D3D",
         theia::EstimateSimilarityTransformation2D3DWrapper,
-        py::arg("ransac_params"), py::arg("ransac_type"),
-        py::arg("correspondences"));
+        nb::arg("ransac_params"), nb::arg("ransac_type"),
+        nb::arg("correspondences"));
   m.def("EstimateTriangulation", theia::EstimateTriangulationWrapper,
-        py::arg("ransac_params"), py::arg("cameras"), py::arg("features"));
+        nb::arg("ransac_params"), nb::arg("cameras"), nb::arg("features"));
   m.def("EstimateUncalibratedAbsolutePose",
         theia::EstimateUncalibratedAbsolutePoseWrapper,
-        py::arg("ransac_params"), py::arg("ransac_type"),
-        py::arg("normalized_correspondences"));
+        nb::arg("ransac_params"), nb::arg("ransac_type"),
+        nb::arg("normalized_correspondences"));
   m.def("EstimateRadialDistUncalibratedAbsolutePose",
         theia::EstimateRadialDistUncalibratedAbsolutePoseWrapper,
-        py::arg("ransac_params"), py::arg("ransac_type"),
-        py::arg("normalized_correspondences"), py::arg("meta_data"));
+        nb::arg("ransac_params"), nb::arg("ransac_type"),
+        nb::arg("normalized_correspondences"), nb::arg("meta_data"));
   m.def("EstimateUncalibratedRelativePose",
         theia::EstimateUncalibratedRelativePoseWrapper,
-        py::arg("ransac_params"), py::arg("ransac_type"),
-        py::arg("centered_correspondences"), py::arg("min_max_focal_length"));
+        nb::arg("ransac_params"), nb::arg("ransac_type"),
+        nb::arg("centered_correspondences"), nb::arg("min_max_focal_length"));
 }
 
 }  // namespace sfm

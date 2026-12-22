@@ -43,80 +43,80 @@
 namespace pytheia {
 namespace sfm {
 
-void BindCamera(py::module& m) {
+void BindCamera(nb::module_& m) {
   m.def("ComposeProjectionMatrix", theia::ComposeProjectionMatrixWrapper,
-        py::arg("calibration_matrix"), py::arg("rotation"),
-        py::arg("position"));
+        nb::arg("calibration_matrix"), nb::arg("rotation"),
+        nb::arg("position"));
   m.def("DecomposeProjectionMatrix", theia::DecomposeProjectionMatrixWrapper,
-        py::arg("pmatrix"));
+        nb::arg("pmatrix"));
   m.def("CalibrationMatrixToIntrinsics",
         theia::CalibrationMatrixToIntrinsicsWrapper,
-        py::arg("calibration_matrix"));
+        nb::arg("calibration_matrix"));
   m.def("IntrinsicsToCalibrationMatrix",
         theia::IntrinsicsToCalibrationMatrixWrapper,
-        py::arg("focal_length"), py::arg("skew"), py::arg("aspect_ratio"),
-        py::arg("principal_point_x"), py::arg("principal_point_y"));
+        nb::arg("focal_length"), nb::arg("skew"), nb::arg("aspect_ratio"),
+        nb::arg("principal_point_x"), nb::arg("principal_point_y"));
 
-  py::class_<theia::Camera, std::shared_ptr<theia::Camera>>(m, "Camera")
-      .def(py::init())
-      .def(py::init<theia::Camera>(), py::arg("camera"))
-      .def(py::init<theia::CameraIntrinsicsModelType>(),
-           py::arg("camera_type"))
-      .def("DeepCopy", &theia::Camera::DeepCopy, py::arg("camera"))
+  nb::class_<theia::Camera>(m, "Camera")
+      .def(nb::init<>())
+      .def(nb::init<theia::Camera>(), nb::arg("camera"))
+      .def(nb::init<theia::CameraIntrinsicsModelType>(),
+           nb::arg("camera_type"))
+      .def("DeepCopy", &theia::Camera::DeepCopy, nb::arg("camera"))
       .def("CameraIntrinsics",
            &theia::Camera::CameraIntrinsics,
-           py::return_value_policy::reference_internal)
+           nb::rv_policy::reference_internal)
       .def("SetFromCameraIntrinsicsPriors",
            &theia::Camera::SetFromCameraIntrinsicsPriors,
-           py::arg("prior"))
+           nb::arg("prior"))
       .def("CameraIntrinsicsPriorFromIntrinsics",
            &theia::Camera::CameraIntrinsicsPriorFromIntrinsics)
       .def("GetCameraIntrinsicsModelType",
            &theia::Camera::GetCameraIntrinsicsModelType)
       .def("SetCameraIntrinsicsModelType",
            &theia::Camera::SetCameraIntrinsicsModelType,
-           py::arg("camera_model_type"))
+           nb::arg("camera_model_type"))
       .def("InitializeFromProjectionMatrix",
            &theia::Camera::InitializeFromProjectionMatrix,
-           py::arg("image_width"), py::arg("image_height"),
-           py::arg("projection_matrix"))
+           nb::arg("image_width"), nb::arg("image_height"),
+           nb::arg("projection_matrix"))
       .def("GetCalibrationMatrix", &theia::Camera::GetCalibrationMatrixWrapper)
       .def("GetProjectionMatrix", &theia::Camera::GetProjectionMatrixWrapper)
       .def("FocalLength", &theia::Camera::FocalLength)
       .def("SetFocalLength", &theia::Camera::SetFocalLength,
-           py::arg("focal_length"))
+           nb::arg("focal_length"))
       .def("ImageHeight", &theia::Camera::ImageHeight)
       .def("ImageWidth", &theia::Camera::ImageWidth)
       .def("SetImageSize", &theia::Camera::SetImageSize,
-           py::arg("image_width"), py::arg("image_height"))
+           nb::arg("image_width"), nb::arg("image_height"))
       .def("PrincipalPointX", &theia::Camera::PrincipalPointX)
       .def("PrincipalPointY", &theia::Camera::PrincipalPointY)
       .def("SetPrincipalPoint", &theia::Camera::SetPrincipalPoint,
-           py::arg("principal_point_x"), py::arg("principal_point_y"))
+           nb::arg("principal_point_x"), nb::arg("principal_point_y"))
       .def("GetOrientationAsAngleAxis",
            &theia::Camera::GetOrientationAsAngleAxis)
       .def("GetOrientationAsRotationMatrix",
            &theia::Camera::GetOrientationAsRotationMatrix)
       .def("SetOrientationFromAngleAxis",
            &theia::Camera::SetOrientationFromAngleAxis,
-           py::arg("angle_axis"))
+           nb::arg("angle_axis"))
       .def("SetOrientationFromRotationMatrix",
            &theia::Camera::SetOrientationFromRotationMatrix,
-           py::arg("rotation"))
+           nb::arg("rotation"))
       .def("GetPosition", &theia::Camera::GetPosition)
-      .def("SetPosition", &theia::Camera::SetPosition, py::arg("position"))
+      .def("SetPosition", &theia::Camera::SetPosition, nb::arg("position"))
       .def("PrintCameraIntrinsics", &theia::Camera::PrintCameraIntrinsics)
       .def("PixelToNormalizedCoordinates",
-           &theia::Camera::PixelToNormalizedCoordinates, py::arg("pixel"))
+           &theia::Camera::PixelToNormalizedCoordinates, nb::arg("pixel"))
       .def("PixelToUnitDepthRay", &theia::Camera::PixelToUnitDepthRay,
-           py::arg("pixel"))
+           nb::arg("pixel"))
       .def("ProjectPoint", (std::tuple<double, Eigen::Vector2d> (theia::Camera::*)(const Eigen::Vector4d&)) &theia::Camera::ProjectPointWrapper,
-           py::arg("point"))
+           nb::arg("point"))
       .def("ProjectPoint", (std::tuple<double, Eigen::Vector2d> (theia::Camera::*)(const Eigen::Vector3d&)) &theia::Camera::ProjectPointWrapper,
-           py::arg("point"))
+           nb::arg("point"))
       ;
 
-  py::enum_<theia::CameraIntrinsicsModelType>(m, "CameraIntrinsicsModelType")
+  MakeEnum<theia::CameraIntrinsicsModelType>(m, "CameraIntrinsicsModelType")
       .value("INVALID", theia::CameraIntrinsicsModelType::INVALID)
       .value("PINHOLE", theia::CameraIntrinsicsModelType::PINHOLE)
       .value("PINHOLE_RADIAL_TANGENTIAL",
@@ -137,34 +137,34 @@ void BindCamera(py::module& m) {
              theia::CameraIntrinsicsModelType::RAD_TAN_THIN_PRISM_FISHEYE)
       .export_values();
 
-  py::class_<theia::CameraIntrinsicsPrior>(m, "CameraIntrinsicsPrior")
-      .def(py::init())
-      .def_readwrite("image_width", &theia::CameraIntrinsicsPrior::image_width)
-      .def_readwrite("image_height",
+  nb::class_<theia::CameraIntrinsicsPrior>(m, "CameraIntrinsicsPrior")
+      .def(nb::init<>())
+      .def_rw("image_width", &theia::CameraIntrinsicsPrior::image_width)
+      .def_rw("image_height",
                      &theia::CameraIntrinsicsPrior::image_height)
-      .def_readwrite(
+      .def_rw(
           "camera_intrinsics_model_type",
           &theia::CameraIntrinsicsPrior::camera_intrinsics_model_type)
-      .def_readwrite("focal_length",
+      .def_rw("focal_length",
                      &theia::CameraIntrinsicsPrior::focal_length)
-      .def_readwrite("principal_point",
+      .def_rw("principal_point",
                      &theia::CameraIntrinsicsPrior::principal_point)
-      .def_readwrite("aspect_ratio",
+      .def_rw("aspect_ratio",
                      &theia::CameraIntrinsicsPrior::aspect_ratio)
-      .def_readwrite("skew", &theia::CameraIntrinsicsPrior::skew)
-      .def_readwrite("radial_distortion",
+      .def_rw("skew", &theia::CameraIntrinsicsPrior::skew)
+      .def_rw("radial_distortion",
                      &theia::CameraIntrinsicsPrior::radial_distortion)
-      .def_readwrite("tangential_distortion",
+      .def_rw("tangential_distortion",
                      &theia::CameraIntrinsicsPrior::tangential_distortion)
-      .def_readwrite("radial_distortion_6",
+      .def_rw("radial_distortion_6",
                      &theia::CameraIntrinsicsPrior::radial_distortion_6)
-      .def_readwrite("thin_prism_distortion",
+      .def_rw("thin_prism_distortion",
                      &theia::CameraIntrinsicsPrior::thin_prism_distortion)
-      .def_readwrite("position", &theia::CameraIntrinsicsPrior::position)
-      .def_readwrite("orientation", &theia::CameraIntrinsicsPrior::orientation)
-      .def_readwrite("latitude", &theia::CameraIntrinsicsPrior::latitude)
-      .def_readwrite("longitude", &theia::CameraIntrinsicsPrior::longitude)
-      .def_readwrite("altitude", &theia::CameraIntrinsicsPrior::altitude)
+      .def_rw("position", &theia::CameraIntrinsicsPrior::position)
+      .def_rw("orientation", &theia::CameraIntrinsicsPrior::orientation)
+      .def_rw("latitude", &theia::CameraIntrinsicsPrior::latitude)
+      .def_rw("longitude", &theia::CameraIntrinsicsPrior::longitude)
+      .def_rw("altitude", &theia::CameraIntrinsicsPrior::altitude)
 
       ;
 }

@@ -40,115 +40,145 @@
 namespace pytheia {
 namespace sfm {
 
-void BindPose(py::module& m) {
+void BindPose(nb::module_& m) {
   m.def("PoseFromThreePoints", theia::PoseFromThreePointsWrapper,
-        py::arg("feature_points_in"), py::arg("points_3d_in"));
+        nb::arg("feature_points_in"), nb::arg("points_3d_in"));
   m.def("MLPnP", theia::MLPnPWrapper,
         "Maximum-likelihood PnP. Requires at least six normalized 2D-3D "
         "correspondences (see kMLPnPMinimumPoints).",
-        py::arg("norm_feature_points"), py::arg("feature_covariances"),
-        py::arg("world_points"));
-  m.def("UPMLPnP", theia::UPMLPnPWrapper,
+        nb::arg("norm_feature_points"), nb::arg("feature_covariances"),
+        nb::arg("world_points"));
+  m.def("UPMLPnP",
+        [](const std::vector<Eigen::Vector2d>& norm_feature_points,
+           const std::vector<Eigen::Matrix3d>& feature_covariances,
+           const std::vector<Eigen::Vector3d>& world_points,
+           const Eigen::Vector3d& gravity_camera,
+           const Eigen::Vector3d& gravity_world,
+           const Eigen::Matrix2d& gravity_covariance,
+           Bool run_refinement) {
+          return theia::UPMLPnPWrapper(norm_feature_points,
+                    feature_covariances,
+                    world_points,
+                    gravity_camera,
+                    gravity_world,
+                    gravity_covariance,
+                    run_refinement);
+        },
         "Upright maximum-likelihood PnP with gravity and per-feature "
         "uncertainty. Requires at least three normalized 2D-3D correspondences "
         "(see kUPMLPnPMinimumPoints).",
-        py::arg("norm_feature_points"), py::arg("feature_covariances"),
-        py::arg("world_points"), py::arg("gravity_camera"),
-        py::arg("gravity_world"), py::arg("gravity_covariance"),
-        py::arg("run_refinement"));
-  m.def("UPMLPnPWithCovariance", theia::UPMLPnPWithCovarianceWrapper,
+        nb::arg("norm_feature_points"), nb::arg("feature_covariances"),
+        nb::arg("world_points"), nb::arg("gravity_camera"),
+        nb::arg("gravity_world"), nb::arg("gravity_covariance"),
+        nb::arg("run_refinement"));
+  m.def("UPMLPnPWithCovariance",
+        [](const std::vector<Eigen::Vector2d>& norm_feature_points,
+           const std::vector<Eigen::Matrix3d>& feature_covariances,
+           const std::vector<Eigen::Vector3d>& world_points,
+           const Eigen::Vector3d& gravity_camera,
+           const Eigen::Vector3d& gravity_world,
+           const Eigen::Matrix2d& gravity_covariance,
+           Bool run_refinement) {
+          return theia::UPMLPnPWithCovarianceWrapper(norm_feature_points,
+                    feature_covariances,
+                    world_points,
+                    gravity_camera,
+                    gravity_world,
+                    gravity_covariance,
+                    run_refinement);
+        },
         "UPMLPnP with a 6x6 posterior pose covariance (Laplace approximation).",
-        py::arg("norm_feature_points"), py::arg("feature_covariances"),
-        py::arg("world_points"), py::arg("gravity_camera"),
-        py::arg("gravity_world"), py::arg("gravity_covariance"),
-        py::arg("run_refinement"));
+        nb::arg("norm_feature_points"), nb::arg("feature_covariances"),
+        nb::arg("world_points"), nb::arg("gravity_camera"),
+        nb::arg("gravity_world"), nb::arg("gravity_covariance"),
+        nb::arg("run_refinement"));
   m.def("NormalizedEightPointFundamentalMatrix",
         theia::NormalizedEightPointFundamentalMatrixWrapper,
-        py::arg("image_1_points"), py::arg("image_2_points"));
+        nb::arg("image_1_points"), nb::arg("image_2_points"));
   m.def("FivePointRelativePose", theia::FivePointRelativePoseWrapper,
-        py::arg("image1_points"), py::arg("image2_points"));
+        nb::arg("image1_points"), nb::arg("image2_points"));
   m.def("FivePointOnePointGeneralizedRelativePose",
         theia::FivePointOnePointGeneralizedRelativePoseWrapper,
-        py::arg("origins1"), py::arg("directions1"), py::arg("origins2"),
-        py::arg("directions2"));
+        nb::arg("origins1"), nb::arg("directions1"), nb::arg("origins2"),
+        nb::arg("directions2"));
   m.def("FourPointUprightGeneralizedRelativePose",
         theia::FourPointUprightGeneralizedRelativePoseWrapper,
-        py::arg("gravity_axis"), py::arg("origins1"), py::arg("directions1"),
-        py::arg("origins2"), py::arg("directions2"));
+        nb::arg("gravity_axis"), nb::arg("origins1"), nb::arg("directions1"),
+        nb::arg("origins2"), nb::arg("directions2"));
   m.def("FourPointPoseAndFocalLength",
         theia::FourPointPoseAndFocalLengthWrapper,
-        py::arg("feature_vectors"), py::arg("world_points"));
+        nb::arg("feature_vectors"), nb::arg("world_points"));
   m.def("FourPointHomography", theia::FourPointHomographyWrapper,
-        py::arg("image_1_points"), py::arg("image_2_points"));
+        nb::arg("image_1_points"), nb::arg("image_2_points"));
   m.def("FourPointsPoseFocalLengthRadialDistortion",
         theia::FourPointsPoseFocalLengthRadialDistortionWrapper,
-        py::arg("feature_vectors"), py::arg("world_points"),
-        py::arg("settings"));
+        nb::arg("feature_vectors"), nb::arg("world_points"),
+        nb::arg("settings"));
   m.def("FourPointRelativePosePartialRotation",
         theia::FourPointRelativePosePartialRotationWrapper,
-        py::arg("rotation_axis"), py::arg("image_one_ray_directions_in"),
-        py::arg("image_one_ray_origins_in"),
-        py::arg("image_two_ray_directions_in"),
-        py::arg("image_two_ray_origins_in"));
+        nb::arg("rotation_axis"), nb::arg("image_one_ray_directions_in"),
+        nb::arg("image_one_ray_origins_in"),
+        nb::arg("image_two_ray_directions_in"),
+        nb::arg("image_two_ray_origins_in"));
   m.def("FivePointFocalLengthRadialDistortion",
         theia::FivePointFocalLengthRadialDistortionWrapper,
-        py::arg("feature_positions"), py::arg("world_points"),
-        py::arg("num_radial_distortion_params"));
+        nb::arg("feature_positions"), nb::arg("world_points"),
+        nb::arg("num_radial_distortion_params"));
   m.def("ThreePointRelativePosePartialRotation",
         theia::ThreePointRelativePosePartialRotationWrapper,
-        py::arg("rotation_axis"), py::arg("image_1_rays_in"),
-        py::arg("image_2_rays_in"));
+        nb::arg("rotation_axis"), nb::arg("image_1_rays_in"),
+        nb::arg("image_2_rays_in"));
   m.def("TwoPointPosePartialRotation",
         theia::TwoPointPosePartialRotationWrapper,
-        py::arg("axis"), py::arg("model_point_1"), py::arg("model_point_2"),
-        py::arg("image_ray_1"), py::arg("image_ray_2"));
-  m.def("DlsPnp", theia::DlsPnpWrapper, py::arg("feature_positions"),
-        py::arg("world_point"));
-  m.def("SQPnP", theia::SQPnPWrapper, py::arg("feature_positions"),
-        py::arg("world_point"));
+        nb::arg("axis"), nb::arg("model_point_1"), nb::arg("model_point_2"),
+        nb::arg("image_ray_1"), nb::arg("image_ray_2"));
+  m.def("DlsPnp", theia::DlsPnpWrapper, nb::arg("feature_positions"),
+        nb::arg("world_point"));
+  m.def("SQPnP", theia::SQPnPWrapper, nb::arg("feature_positions"),
+        nb::arg("world_point"));
   m.def("PositionFromTwoRays", theia::PositionFromTwoRaysWrapper,
-        py::arg("rotated_feature1"), py::arg("point1"),
-        py::arg("rotated_feature2"), py::arg("point2"));
+        nb::arg("rotated_feature1"), nb::arg("point1"),
+        nb::arg("rotated_feature2"), nb::arg("point2"));
   m.def("RelativePoseFromTwoPointsWithKnownRotation",
         theia::RelativePoseFromTwoPointsWithKnownRotationWrapper,
-        py::arg("rotated_features1_in"), py::arg("rotated_features2_in"));
+        nb::arg("rotated_features1_in"), nb::arg("rotated_features2_in"));
   m.def("SevenPointFundamentalMatrix",
         theia::SevenPointFundamentalMatrixWrapper,
-        py::arg("image1_points"), py::arg("image2_points"));
+        nb::arg("image1_points"), nb::arg("image2_points"));
   m.def("SimTransformPartialRotation",
         theia::SimTransformPartialRotationWrapper,
-        py::arg("rotation_axis"), py::arg("image_one_ray_directions_in"),
-        py::arg("image_one_ray_origins_in"),
-        py::arg("image_two_ray_directions_in"),
-        py::arg("image_two_ray_origins_in"));
+        nb::arg("rotation_axis"), nb::arg("image_one_ray_directions_in"),
+        nb::arg("image_one_ray_origins_in"),
+        nb::arg("image_two_ray_directions_in"),
+        nb::arg("image_two_ray_origins_in"));
   m.def("DecomposeEssentialMatrix", theia::DecomposeEssentialMatrixWrapper,
-        py::arg("essential_matrix"));
+        nb::arg("essential_matrix"));
   m.def("EssentialMatrixFromTwoProjectionMatrices",
         theia::EssentialMatrixFromTwoProjectionMatricesWrapper,
-        py::arg("pose1"), py::arg("pose2"));
+        nb::arg("pose1"), nb::arg("pose2"));
   m.def("GetBestPoseFromEssentialMatrix",
         theia::GetBestPoseFromEssentialMatrixWrapper,
-        py::arg("essential_matrix"), py::arg("normalized_correspondences"));
+        nb::arg("essential_matrix"), nb::arg("normalized_correspondences"));
   m.def("FocalLengthsFromFundamentalMatrix",
-        theia::FocalLengthsFromFundamentalMatrixWrapper, py::arg("fmatrix"));
+        theia::FocalLengthsFromFundamentalMatrixWrapper, nb::arg("fmatrix"));
   m.def("SharedFocalLengthsFromFundamentalMatrix",
         theia::SharedFocalLengthsFromFundamentalMatrixWrapper,
-        py::arg("fmatrix"));
+        nb::arg("fmatrix"));
   m.def("ProjectionMatricesFromFundamentalMatrix",
         theia::ProjectionMatricesFromFundamentalMatrixWrapper,
-        py::arg("fmatrix"));
+        nb::arg("fmatrix"));
   m.def("FundamentalMatrixFromProjectionMatrices",
         theia::FundamentalMatrixFromProjectionMatricesWrapper,
-        py::arg("pmatrix1"), py::arg("pmatrix2"));
+        nb::arg("pmatrix1"), nb::arg("pmatrix2"));
   m.def("EssentialMatrixFromFundamentalMatrix",
         theia::EssentialMatrixFromFundamentalMatrixWrapper,
-        py::arg("fmatrix"), py::arg("focal_length1"), py::arg("focal_length2"));
+        nb::arg("fmatrix"), nb::arg("focal_length1"), nb::arg("focal_length2"));
   m.def("ComposeFundamentalMatrix", theia::ComposeFundamentalMatrixWrapper,
-        py::arg("focal_length1"), py::arg("focal_length2"),
-        py::arg("rotation"), py::arg("translation"));
+        nb::arg("focal_length1"), nb::arg("focal_length2"),
+        nb::arg("rotation"), nb::arg("translation"));
   m.def("PlanarUncalibratedOrthographicPose",
         theia::PlanarUncalibratedOrthographicPoseWrapper,
-        py::arg("correspondences"), py::arg("principal_point"));
+        nb::arg("correspondences"), nb::arg("principal_point"));
 }
 
 }  // namespace sfm

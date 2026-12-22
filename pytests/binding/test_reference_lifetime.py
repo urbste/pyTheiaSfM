@@ -8,6 +8,7 @@ the nanobind port.
 """
 
 import gc
+import sys
 
 import numpy as np
 import pytest
@@ -333,6 +334,40 @@ def test_eigen_field_view_outlives_parent():
 
 
 # ---------------------------------------------------------------------------
+# Objects which keep a pointer or reference to a constructor argument.
+# ---------------------------------------------------------------------------
+
+
+@pytest.mark.parametrize(
+    "cls, options",
+    [
+        ("LinearPositionEstimator", "LinearPositionEstimatorOptions"),
+        ("NonlinearPositionEstimator", "NonlinearPositionEstimatorOptions"),
+        ("LiGTPositionEstimator", "LiGTPositionEstimatorOptions"),
+        ("ARTPositionEstimator", "ARTPositionEstimatorOptions"),
+        ("GlomapPositionEstimator", "GlomapPositionEstimatorOptions"),
+        ("TrackEstimator", "TrackEstimatorOptions"),
+    ],
+)
+def test_constructor_argument_is_kept_alive(cls, options):
+    recon, _, _ = _recon_with_view_and_track()
+    before = sys.getrefcount(recon)
+    owner = getattr(pt.sfm, cls)(getattr(pt.sfm, options)(), recon)
+    assert sys.getrefcount(recon) == before + 1
+    del owner
+    gc.collect()
+    assert sys.getrefcount(recon) == before
+
+
+def test_track_estimator_outlives_reconstruction():
+    recon, _, _ = _recon_with_view_and_track()
+    estimator = pt.sfm.TrackEstimator(pt.sfm.TrackEstimatorOptions(), recon)
+    del recon
+    _collect()
+    estimator.EstimateAllTracks()
+
+
+# ---------------------------------------------------------------------------
 # Writes through returned references and Eigen fields.
 # ---------------------------------------------------------------------------
 
@@ -396,13 +431,14 @@ def test_writes_through_edge_fields():
         (pt.sfm.CameraAndFeatureCorrespondence2D3D, "point3d", 0),
     ],
 )
-def test_eigen_fields_are_read_only_views(make, field, index):
-    """Item assignment raises; the field has to be assigned as a whole."""
+def test_eigen_fields_are_writeable_views(make, field, index):
+    """Item assignment writes into the C++ object, and so does assignment of
+    the whole field."""
     obj = make()
     view = getattr(obj, field)
-    assert not view.flags.writeable and not view.flags.owndata
-    with pytest.raises(ValueError):
-        view[index] = 1.0
+    assert view.flags.writeable and not view.flags.owndata
+    view[index] = 1.5
+    assert getattr(obj, field)[index] == 1.5
     replacement = np.full(view.shape, 3.0)
     setattr(obj, field, replacement)
     # The view taken before shows the new C++ value: it is not a copy.

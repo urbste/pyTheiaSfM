@@ -49,147 +49,158 @@
 namespace pytheia {
 namespace sfm {
 
-void BindReconstructionEstimator(py::module& m) {
+void BindReconstructionEstimator(nb::module_& m) {
   // ReconstructionEstimatorSummary
-  py::class_<theia::ReconstructionEstimatorSummary>(
+  nb::class_<theia::ReconstructionEstimatorSummary>(
       m, "ReconstructionEstimatorSummary")
-      .def_readwrite("success", &theia::ReconstructionEstimatorSummary::success)
-      .def_readwrite("estimated_tracks",
+      .def_prop_rw("success",
+                   BoolGetter(&theia::ReconstructionEstimatorSummary::success),
+                   BoolSetter(&theia::ReconstructionEstimatorSummary::success))
+      .def_rw("estimated_tracks",
                      &theia::ReconstructionEstimatorSummary::estimated_tracks)
-      .def_readwrite("estimated_views",
+      .def_rw("estimated_views",
                      &theia::ReconstructionEstimatorSummary::estimated_views)
-      .def_readwrite("camera_intrinsics_calibration_time",
+      .def_rw("camera_intrinsics_calibration_time",
                      &theia::ReconstructionEstimatorSummary::
                          camera_intrinsics_calibration_time)
-      .def_readwrite(
+      .def_rw(
           "pose_estimation_time",
           &theia::ReconstructionEstimatorSummary::pose_estimation_time)
-      .def_readwrite("triangulation_time",
+      .def_rw("triangulation_time",
                      &theia::ReconstructionEstimatorSummary::triangulation_time)
-      .def_readwrite(
+      .def_rw(
           "bundle_adjustment_time",
           &theia::ReconstructionEstimatorSummary::bundle_adjustment_time)
-      .def_readwrite("total_time",
+      .def_rw("total_time",
                      &theia::ReconstructionEstimatorSummary::total_time)
-      .def_readwrite("message",
+      .def_rw("message",
                      &theia::ReconstructionEstimatorSummary::message);
 
   // Reconstruction Estimator class (unique_ptr holder: Create transfers ownership)
-  py::class_<theia::ReconstructionEstimator,
-             std::unique_ptr<theia::ReconstructionEstimator>>(
+  nb::class_<theia::ReconstructionEstimator>(
       m, "ReconstructionEstimator")
       .def_static("Create",
                   &theia::ReconstructionEstimator::Create,
-                  py::arg("options"));
+                  nb::arg("options"));
 
-  py::class_<theia::GlobalReconstructionEstimator,
-             theia::ReconstructionEstimator,
-             std::unique_ptr<theia::GlobalReconstructionEstimator>>(
+  nb::class_<theia::GlobalReconstructionEstimator,
+             theia::ReconstructionEstimator>(
       m, "GlobalReconstructionEstimator")
-      .def(py::init<theia::ReconstructionEstimatorOptions>(),
-           py::arg("options"))
+      .def(nb::init<theia::ReconstructionEstimatorOptions>(),
+           nb::arg("options"))
       .def("Estimate",
            &theia::GlobalReconstructionEstimator::Estimate,
-           py::arg("view_graph"),
-           py::arg("reconstruction"));
+           nb::arg("view_graph"),
+           nb::arg("reconstruction"));
 
-  py::class_<theia::IncrementalReconstructionEstimator,
-             theia::ReconstructionEstimator,
-             std::unique_ptr<theia::IncrementalReconstructionEstimator>>(
+  nb::class_<theia::IncrementalReconstructionEstimator,
+             theia::ReconstructionEstimator>(
       m, "IncrementalReconstructionEstimator")
-      .def(py::init<theia::ReconstructionEstimatorOptions>(),
-           py::arg("options"))
+      .def(nb::init<theia::ReconstructionEstimatorOptions>(),
+           nb::arg("options"))
       .def("Estimate",
            &theia::IncrementalReconstructionEstimator::Estimate,
-           py::arg("view_graph"),
-           py::arg("reconstruction"));
+           nb::arg("view_graph"),
+           nb::arg("reconstruction"));
 
-  py::class_<theia::IncrementalRigReconstructorOptions>(
+  nb::class_<theia::IncrementalRigReconstructorOptions>(
       m, "IncrementalRigReconstructorOptions")
-      .def(py::init<>())
-      .def_readwrite("min_num_abs_pose_features",
+      .def(nb::init<>())
+      .def_rw("min_num_abs_pose_features",
                      &theia::IncrementalRigReconstructorOptions::
                          min_num_abs_pose_features)
-      .def_readwrite("min_num_inliers_for_localization",
+      .def_rw("min_num_inliers_for_localization",
                      &theia::IncrementalRigReconstructorOptions::
                          min_num_inliers_for_localization)
-      .def_readwrite("max_reprojection_error_in_pixels",
+      .def_rw("max_reprojection_error_in_pixels",
                      &theia::IncrementalRigReconstructorOptions::
                          max_reprojection_error_in_pixels)
-      .def_readwrite("min_triangulation_angle_degrees",
+      .def_rw("min_triangulation_angle_degrees",
                      &theia::IncrementalRigReconstructorOptions::
                          min_triangulation_angle_degrees)
-      .def_readwrite("bundle_adjust_after_localize",
-                     &theia::IncrementalRigReconstructorOptions::
-                         bundle_adjust_after_localize)
-      .def_readwrite("bundle_adjust_every_n_captures",
+      .def_prop_rw("bundle_adjust_after_localize",
+                   BoolGetter(&theia::IncrementalRigReconstructorOptions::
+                                  bundle_adjust_after_localize),
+                   BoolSetter(&theia::IncrementalRigReconstructorOptions::
+                                  bundle_adjust_after_localize))
+      .def_rw("bundle_adjust_every_n_captures",
                      &theia::IncrementalRigReconstructorOptions::
                          bundle_adjust_every_n_captures)
-      .def_readwrite("num_seed_candidates",
+      .def_rw("num_seed_candidates",
                      &theia::IncrementalRigReconstructorOptions::
                          num_seed_candidates)
-      .def_readwrite("use_generalized_localization",
-                     &theia::IncrementalRigReconstructorOptions::
-                         use_generalized_localization)
-      .def_readwrite("use_rig_constrained_ba",
-                     &theia::IncrementalRigReconstructorOptions::
-                         use_rig_constrained_ba)
-      .def_readwrite(
+      .def_prop_rw("use_generalized_localization",
+                   BoolGetter(&theia::IncrementalRigReconstructorOptions::
+                                  use_generalized_localization),
+                   BoolSetter(&theia::IncrementalRigReconstructorOptions::
+                                  use_generalized_localization))
+      .def_prop_rw("use_rig_constrained_ba",
+                   BoolGetter(&theia::IncrementalRigReconstructorOptions::
+                                  use_rig_constrained_ba),
+                   BoolSetter(&theia::IncrementalRigReconstructorOptions::
+                                  use_rig_constrained_ba))
+      .def_rw(
           "ba_options",
           &theia::IncrementalRigReconstructorOptions::ba_options);
 
-  py::class_<theia::IncrementalRigReconstructor>(
+  nb::class_<theia::IncrementalRigReconstructor>(
       m, "IncrementalRigReconstructor")
-      .def(py::init<theia::IncrementalRigReconstructorOptions>(),
-           py::arg("options"))
+      .def(nb::init<theia::IncrementalRigReconstructorOptions>(),
+           nb::arg("options"))
       .def("Estimate",
            &theia::IncrementalRigReconstructor::Estimate,
-           py::arg("view_graph"),
-           py::arg("reconstruction"));
+           nb::arg("view_graph"),
+           nb::arg("reconstruction"));
 
-  py::class_<theia::BuildCaptureViewGraphOptions>(
+  nb::class_<theia::BuildCaptureViewGraphOptions>(
       m, "BuildCaptureViewGraphOptions")
-      .def(py::init<>())
-      .def_readwrite(
-          "use_metric_relative_rig_pose",
-          &theia::BuildCaptureViewGraphOptions::use_metric_relative_rig_pose)
-      .def_readwrite(
-          "fallback_to_twoview_strip",
-          &theia::BuildCaptureViewGraphOptions::fallback_to_twoview_strip)
-      .def_readwrite(
+      .def(nb::init<>())
+      .def_prop_rw("use_metric_relative_rig_pose",
+                   BoolGetter(&theia::BuildCaptureViewGraphOptions::use_metric_relative_rig_pose),
+                   BoolSetter(&theia::BuildCaptureViewGraphOptions::use_metric_relative_rig_pose))
+      .def_prop_rw("fallback_to_twoview_strip",
+                   BoolGetter(&theia::BuildCaptureViewGraphOptions::fallback_to_twoview_strip),
+                   BoolSetter(&theia::BuildCaptureViewGraphOptions::fallback_to_twoview_strip))
+      .def_rw(
           "relative_rig_ransac",
           &theia::BuildCaptureViewGraphOptions::relative_rig_ransac);
 
-  py::class_<theia::GlobalRigReconstructorOptions>(
+  nb::class_<theia::GlobalRigReconstructorOptions>(
       m, "GlobalRigReconstructorOptions")
-      .def(py::init<>())
-      .def_readwrite("sfm_options",
+      .def(nb::init<>())
+      .def_rw("sfm_options",
                      &theia::GlobalRigReconstructorOptions::sfm_options)
-      .def_readwrite(
+      .def_rw(
           "capture_graph_options",
           &theia::GlobalRigReconstructorOptions::capture_graph_options)
-      .def_readwrite(
-          "rescale_positions_to_metric_edges",
-          &theia::GlobalRigReconstructorOptions::
-              rescale_positions_to_metric_edges)
-      .def_readwrite(
-          "use_rig_constraints_in_position_estimation",
-          &theia::GlobalRigReconstructorOptions::
-              use_rig_constraints_in_position_estimation)
-      .def_readwrite("use_rig_constrained_ba",
-                     &theia::GlobalRigReconstructorOptions::
-                         use_rig_constrained_ba)
-      .def_readwrite("use_rig_edge_scales",
-                     &theia::GlobalRigReconstructorOptions::
-                         use_rig_edge_scales);
+      .def_prop_rw("rescale_positions_to_metric_edges",
+                   BoolGetter(&theia::GlobalRigReconstructorOptions::
+                                  rescale_positions_to_metric_edges),
+                   BoolSetter(&theia::GlobalRigReconstructorOptions::
+                                  rescale_positions_to_metric_edges))
+      .def_prop_rw("use_rig_constraints_in_position_estimation",
+                   BoolGetter(&theia::GlobalRigReconstructorOptions::
+                                  use_rig_constraints_in_position_estimation),
+                   BoolSetter(&theia::GlobalRigReconstructorOptions::
+                                  use_rig_constraints_in_position_estimation))
+      .def_prop_rw("use_rig_constrained_ba",
+                   BoolGetter(&theia::GlobalRigReconstructorOptions::
+                                  use_rig_constrained_ba),
+                   BoolSetter(&theia::GlobalRigReconstructorOptions::
+                                  use_rig_constrained_ba))
+      .def_prop_rw("use_rig_edge_scales",
+                   BoolGetter(&theia::GlobalRigReconstructorOptions::
+                                  use_rig_edge_scales),
+                   BoolSetter(&theia::GlobalRigReconstructorOptions::
+                                  use_rig_edge_scales));
 
-  py::class_<theia::GlobalRigReconstructor>(m, "GlobalRigReconstructor")
-      .def(py::init<theia::GlobalRigReconstructorOptions>(),
-           py::arg("options"))
+  nb::class_<theia::GlobalRigReconstructor>(m, "GlobalRigReconstructor")
+      .def(nb::init<theia::GlobalRigReconstructorOptions>(),
+           nb::arg("options"))
       .def("Estimate",
            &theia::GlobalRigReconstructor::Estimate,
-           py::arg("view_graph"),
-           py::arg("reconstruction"));
+           nb::arg("view_graph"),
+           nb::arg("reconstruction"));
 
   m.def("BuildCaptureViewGraph",
         [](const theia::Reconstruction& reconstruction,
@@ -198,9 +209,9 @@ void BindReconstructionEstimator(py::module& m) {
           return theia::BuildCaptureViewGraph(
               reconstruction, view_graph, &capture_view_graph);
         },
-        py::arg("reconstruction"),
-        py::arg("view_graph"),
-        py::arg("capture_view_graph"));
+        nb::arg("reconstruction"),
+        nb::arg("view_graph"),
+        nb::arg("capture_view_graph"));
   m.def("BuildCaptureViewGraph",
         [](const theia::Reconstruction& reconstruction,
            const theia::ViewGraph& view_graph,
@@ -209,21 +220,20 @@ void BindReconstructionEstimator(py::module& m) {
           return theia::BuildCaptureViewGraph(
               reconstruction, view_graph, &capture_view_graph, options);
         },
-        py::arg("reconstruction"),
-        py::arg("view_graph"),
-        py::arg("capture_view_graph"),
-        py::arg("options"));
+        nb::arg("reconstruction"),
+        nb::arg("view_graph"),
+        nb::arg("capture_view_graph"),
+        nb::arg("options"));
 
-  py::class_<theia::HybridReconstructionEstimator,
-             theia::ReconstructionEstimator,
-             std::unique_ptr<theia::HybridReconstructionEstimator>>(
+  nb::class_<theia::HybridReconstructionEstimator,
+             theia::ReconstructionEstimator>(
       m, "HybridReconstructionEstimator")
-      .def(py::init<theia::ReconstructionEstimatorOptions>(),
-           py::arg("options"))
+      .def(nb::init<theia::ReconstructionEstimatorOptions>(),
+           nb::arg("options"))
       .def("Estimate",
            &theia::HybridReconstructionEstimator::Estimate,
-           py::arg("view_graph"),
-           py::arg("reconstruction"));
+           nb::arg("view_graph"),
+           nb::arg("reconstruction"));
 }
 
 }  // namespace sfm

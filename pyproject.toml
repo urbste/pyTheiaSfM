@@ -1,5 +1,5 @@
 [build-system]
-requires = ["setuptools>=61", "wheel"]
+requires = ["setuptools>=61", "wheel", "nanobind==3.1.0"]
 build-backend = "setuptools.build_meta"
 
 [project]
@@ -7,7 +7,8 @@ name = "pytheia"
 dynamic = ["version"]
 description = "A performant Structure from Motion library for Python"
 readme = "README.md"
-requires-python = ">=3.9"
+requires-python = ">=3.10"
+dependencies = ["numpy>=1.23"]
 license = { text = "BSD" }
 authors = [
     { name = "Steffen Urban", email = "urbste@googlemail.com" },
@@ -21,7 +22,9 @@ version = { file = "VERSION" }
 
 [project.optional-dependencies]
 dev = [
-    "pybind11-stubgen>=2.0",
+    "nanobind==3.1.0",
+    "pyright",
+    "pytest",
 ]
 docs = [
     "mkdocs>=1.6",

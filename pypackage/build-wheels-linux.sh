@@ -43,10 +43,10 @@ AWPY="$(ls -d /opt/python/cp3*-cp3*[0-9]/bin | head -n1)/python"
 # Ensure auditwheel is available for the chosen interpreter
 ( cd / && "$AWPY" -m pip install --upgrade --no-cache-dir pip wheel setuptools auditwheel )
 
-# Compile wheels for standard CPython 3.9-3.13 installations
-for PYBIN in /opt/python/cp3{9,10,11,12,13}-cp3{9,10,11,12,13}/bin; do
+# Compile wheels for standard CPython 3.10-3.13 installations
+for PYBIN in /opt/python/cp3{10,11,12,13}-cp3{10,11,12,13}/bin; do
     [ -d "$PYBIN" ] || continue
-    ( cd / && "${PYBIN}/python" -m pip install --upgrade --no-cache-dir pip wheel setuptools )
+    ( cd / && "${PYBIN}/python" -m pip install --upgrade --no-cache-dir pip wheel setuptools nanobind==3.1.0 numpy )
     cd /home
 
     mkdir -p /home/dist

@@ -56,35 +56,35 @@
 namespace pytheia {
 namespace sfm {
 
-void BindReconstruction(py::module& m) {
+void BindReconstruction(nb::module_& m) {
   m.attr("kInvalidTrackId") = theia::kInvalidTrackId;
   m.attr("kInvalidViewId") = theia::kInvalidViewId;
 
   // Reconstruction class
-  py::class_<theia::Reconstruction>(m, "Reconstruction")
-      .def(py::init<>())
+  nb::class_<theia::Reconstruction>(m, "Reconstruction")
+      .def(nb::init<>())
       .def("NumViews", &theia::Reconstruction::NumViews)
       .def("ViewIdFromName",
            &theia::Reconstruction::ViewIdFromName,
-           py::arg("view_name"))
+           nb::arg("view_name"))
       .def("AddView",
            (theia::ViewId(theia::Reconstruction::*)(const std::string&,
                                                     const double)) &
                theia::Reconstruction::AddView,
-           py::arg("view_name"),
-           py::arg("timestamp"),
-           py::return_value_policy::reference_internal)
+           nb::arg("view_name"),
+           nb::arg("timestamp"),
+           nb::rv_policy::reference_internal)
       .def("AddView",
            (theia::ViewId(theia::Reconstruction::*)(
                const std::string&,
                const theia::CameraIntrinsicsGroupId,
                const double)) &
                theia::Reconstruction::AddView,
-           py::arg("view_name"),
-           py::arg("group_id"),
-           py::arg("timestamp"),
-           py::return_value_policy::reference_internal)
-      .def("RemoveView", &theia::Reconstruction::RemoveView, py::arg("view_id"))
+           nb::arg("view_name"),
+           nb::arg("group_id"),
+           nb::arg("timestamp"),
+           nb::rv_policy::reference_internal)
+      .def("RemoveView", &theia::Reconstruction::RemoveView, nb::arg("view_id"))
       .def("ViewIds", &theia::Reconstruction::ViewIds)
       .def("NumTracks", &theia::Reconstruction::NumTracks)
       .def("AddTrack",
@@ -93,219 +93,222 @@ void BindReconstruction(py::module& m) {
       .def("AddTrack",
            static_cast<void (theia::Reconstruction::*)(const theia::TrackId&)>(
                &theia::Reconstruction::AddTrack),
-           py::arg("track_id"))
+           nb::arg("track_id"))
       .def("AddTrack",
            static_cast<theia::TrackId (theia::Reconstruction::*)(
                const std::vector<std::pair<theia::ViewId, theia::Feature>>&)>(
                &theia::Reconstruction::AddTrack),
-           py::arg("track"))
+           nb::arg("track"))
       .def("RemoveTrack",
            &theia::Reconstruction::RemoveTrack,
-           py::arg("track_id"))
+           nb::arg("track_id"))
       .def("TrackIds", &theia::Reconstruction::TrackIds)
       .def("AddObservation",
            &theia::Reconstruction::AddObservation,
-           py::arg("view_id"),
-           py::arg("track_id"),
-           py::arg("feature"))
+           nb::arg("view_id"),
+           nb::arg("track_id"),
+           nb::arg("feature"))
       .def("NumCameraIntrinsicGroups",
            &theia::Reconstruction::NumCameraIntrinsicGroups)
       .def("Normalize", &theia::Reconstruction::Normalize)
       .def("CameraIntrinsicsGroupIdFromViewId",
            &theia::Reconstruction::CameraIntrinsicsGroupIdFromViewId,
-           py::arg("view_id"))
+           nb::arg("view_id"))
       .def("CameraIntrinsicsGroupIds",
            &theia::Reconstruction::CameraIntrinsicsGroupIds)
       .def("View",
            &theia::Reconstruction::View,
-           py::arg("view_id"),
-           py::return_value_policy::reference_internal)
+           nb::arg("view_id"),
+           nb::rv_policy::reference_internal)
       .def("MutableView",
            &theia::Reconstruction::MutableView,
-           py::arg("view_id"),
-           py::return_value_policy::reference_internal)
+           nb::arg("view_id"),
+           nb::rv_policy::reference_internal)
       .def("Track",
            &theia::Reconstruction::Track,
-           py::arg("track_id"),
-           py::return_value_policy::reference_internal)
+           nb::arg("track_id"),
+           nb::rv_policy::reference_internal)
       .def("MutableTrack",
            &theia::Reconstruction::MutableTrack,
-           py::arg("track_id"),
-           py::return_value_policy::reference_internal)
+           nb::arg("track_id"),
+           nb::rv_policy::reference_internal)
       .def("GetViewsInCameraIntrinsicGroup",
            &theia::Reconstruction::GetViewsInCameraIntrinsicGroup,
-           py::arg("group_id"))
+           nb::arg("group_id"))
       .def("InitializeInverseDepth",
            &theia::Reconstruction::InitializeInverseDepth)
       .def("InitializeTrackInverseDepth",
            &theia::Reconstruction::InitializeTrackInverseDepth,
-           py::arg("track_id"))
+           nb::arg("track_id"))
       .def("AddCameraRig",
            &theia::Reconstruction::AddCameraRig,
-           py::arg("camera_rig"))
+           nb::arg("camera_rig"))
       .def("GetCameraRig",
            &theia::Reconstruction::GetCameraRig,
-           py::arg("rig_id"),
-           py::return_value_policy::reference_internal)
+           nb::arg("rig_id"),
+           nb::rv_policy::reference_internal)
       .def("MutableCameraRig",
            &theia::Reconstruction::MutableCameraRig,
-           py::arg("rig_id"),
-           py::return_value_policy::reference_internal)
+           nb::arg("rig_id"),
+           nb::rv_policy::reference_internal)
       .def("RigIds", &theia::Reconstruction::RigIds)
       .def("NumCameraRigs", &theia::Reconstruction::NumCameraRigs)
       .def("AddCapture",
            &theia::Reconstruction::AddCapture,
-           py::arg("rig_id"),
-           py::arg("timestamp"))
+           nb::arg("rig_id"),
+           nb::arg("timestamp"))
       .def("AddRigCapture",
            &theia::Reconstruction::AddRigCapture,
-           py::arg("rig_id"),
-           py::arg("timestamp"),
-           py::arg("rig_camera_id_to_view_name"))
+           nb::arg("rig_id"),
+           nb::arg("timestamp"),
+           nb::arg("rig_camera_id_to_view_name"))
       .def("SetViewRigMembership",
            &theia::Reconstruction::SetViewRigMembership,
-           py::arg("view_id"),
-           py::arg("rig_id"),
-           py::arg("rig_camera_id"),
-           py::arg("capture_id"))
+           nb::arg("view_id"),
+           nb::arg("rig_id"),
+           nb::arg("rig_camera_id"),
+           nb::arg("capture_id"))
       .def("ViewHasRigMembership",
            &theia::Reconstruction::ViewHasRigMembership,
-           py::arg("view_id"))
+           nb::arg("view_id"))
       .def("GetViewRigMembership",
            &theia::Reconstruction::GetViewRigMembership,
-           py::arg("view_id"),
-           py::return_value_policy::reference_internal)
+           nb::arg("view_id"),
+           nb::rv_policy::reference_internal)
       .def("GetRigCapture",
            &theia::Reconstruction::GetRigCapture,
-           py::arg("capture_id"),
-           py::return_value_policy::reference_internal)
+           nb::arg("capture_id"),
+           nb::rv_policy::reference_internal)
       .def("MutableRigCapture",
            &theia::Reconstruction::MutableRigCapture,
-           py::arg("capture_id"),
-           py::return_value_policy::reference_internal)
+           nb::arg("capture_id"),
+           nb::rv_policy::reference_internal)
       .def("CaptureIds", &theia::Reconstruction::CaptureIds)
       .def("CaptureIdsForRig",
            &theia::Reconstruction::CaptureIdsForRig,
-           py::arg("rig_id"))
+           nb::arg("rig_id"))
       .def("CaptureIdFromRigAndTimestamp",
            &theia::Reconstruction::CaptureIdFromRigAndTimestamp,
-           py::arg("rig_id"),
-           py::arg("timestamp"))
+           nb::arg("rig_id"),
+           nb::arg("timestamp"))
       .def("NumCaptures", &theia::Reconstruction::NumCaptures);
 
-  py::class_<theia::RigSensor>(m, "RigSensor")
-      .def(py::init<>())
-      .def_readwrite("name", &theia::RigSensor::name)
-      .def_readwrite("position", &theia::RigSensor::position)
-      .def_readwrite("orientation", &theia::RigSensor::orientation)
-      .def_readwrite("optimize_extrinsics",
-                     &theia::RigSensor::optimize_extrinsics)
-      .def_readwrite("intrinsics_group_id",
+  nb::class_<theia::RigSensor>(m, "RigSensor")
+      .def(nb::init<>())
+      .def_rw("name", &theia::RigSensor::name)
+      .def_rw("position", &theia::RigSensor::position)
+      .def_rw("orientation", &theia::RigSensor::orientation)
+      .def_prop_rw("optimize_extrinsics",
+                   BoolGetter(&theia::RigSensor::optimize_extrinsics),
+                   BoolSetter(&theia::RigSensor::optimize_extrinsics))
+      .def_rw("intrinsics_group_id",
                      &theia::RigSensor::intrinsics_group_id)
       .def("GetOrientationAsRotationMatrix",
            &theia::RigSensor::GetOrientationAsRotationMatrix)
       .def("SetOrientationFromRotationMatrix",
            &theia::RigSensor::SetOrientationFromRotationMatrix,
-           py::arg("rotation"))
+           nb::arg("rotation"))
       .def("SetOrientationFromAngleAxis",
            &theia::RigSensor::SetOrientationFromAngleAxis,
-           py::arg("angle_axis"))
+           nb::arg("angle_axis"))
       .def("SetPosition",
            &theia::RigSensor::SetPosition,
-           py::arg("position_in_rig"));
+           nb::arg("position_in_rig"));
 
-  py::class_<theia::CameraRig>(m, "CameraRig")
-      .def(py::init<>())
-      .def(py::init<const std::string&>(), py::arg("name"))
+  nb::class_<theia::CameraRig>(m, "CameraRig")
+      .def(nb::init<>())
+      .def(nb::init<const std::string&>(), nb::arg("name"))
       .def("Name", &theia::CameraRig::Name)
-      .def("SetName", &theia::CameraRig::SetName, py::arg("name"))
+      .def("SetName", &theia::CameraRig::SetName, nb::arg("name"))
       .def("AddSensor",
            (theia::RigCameraId(theia::CameraRig::*)(
                const std::string&,
                const Eigen::Vector3d&,
                const Eigen::Vector3d&)) &
                theia::CameraRig::AddSensor,
-           py::arg("sensor_name"),
-           py::arg("position_in_rig"),
-           py::arg("orientation_rig_to_cam"))
+           nb::arg("sensor_name"),
+           nb::arg("position_in_rig"),
+           nb::arg("orientation_rig_to_cam"))
       .def("AddSensor",
            (theia::RigCameraId(theia::CameraRig::*)(const theia::RigSensor&)) &
                theia::CameraRig::AddSensor,
-           py::arg("sensor"))
+           nb::arg("sensor"))
       .def("HasSensor",
            &theia::CameraRig::HasSensor,
-           py::arg("rig_camera_id"))
+           nb::arg("rig_camera_id"))
       .def("GetSensor",
            &theia::CameraRig::GetSensor,
-           py::arg("rig_camera_id"),
-           py::return_value_policy::reference_internal)
+           nb::arg("rig_camera_id"),
+           nb::rv_policy::reference_internal)
       .def("MutableSensor",
            &theia::CameraRig::MutableSensor,
-           py::arg("rig_camera_id"),
-           py::return_value_policy::reference_internal)
+           nb::arg("rig_camera_id"),
+           nb::rv_policy::reference_internal)
       .def("SensorIds", &theia::CameraRig::SensorIds)
       .def("NumSensors", &theia::CameraRig::NumSensors);
 
-  py::class_<theia::ViewRigMembership>(m, "ViewRigMembership")
-      .def(py::init<>())
-      .def_readwrite("rig_id", &theia::ViewRigMembership::rig_id)
-      .def_readwrite("rig_camera_id", &theia::ViewRigMembership::rig_camera_id)
-      .def_readwrite("capture_id", &theia::ViewRigMembership::capture_id);
+  nb::class_<theia::ViewRigMembership>(m, "ViewRigMembership")
+      .def(nb::init<>())
+      .def_rw("rig_id", &theia::ViewRigMembership::rig_id)
+      .def_rw("rig_camera_id", &theia::ViewRigMembership::rig_camera_id)
+      .def_rw("capture_id", &theia::ViewRigMembership::capture_id);
 
-  py::class_<theia::RigCapture>(m, "RigCapture")
-      .def(py::init<>())
-      .def(py::init<theia::RigId, double>(),
-           py::arg("rig_id"),
-           py::arg("timestamp"))
+  nb::class_<theia::RigCapture>(m, "RigCapture")
+      .def(nb::init<>())
+      .def(nb::init<theia::RigId, double>(),
+           nb::arg("rig_id"),
+           nb::arg("timestamp"))
       .def("GetRigId", &theia::RigCapture::GetRigId)
       .def("GetTimestamp", &theia::RigCapture::GetTimestamp)
       .def("SetTimestamp",
            &theia::RigCapture::SetTimestamp,
-           py::arg("timestamp"))
+           nb::arg("timestamp"))
       .def("SetEstimated",
-           &theia::RigCapture::SetEstimated,
-           py::arg("is_estimated"))
+           [](theia::RigCapture& self, Bool is_estimated) {
+             self.SetEstimated(is_estimated);
+           },
+           nb::arg("is_estimated"))
       .def("IsEstimated", &theia::RigCapture::IsEstimated)
       .def("SetPosition",
            &theia::RigCapture::SetPosition,
-           py::arg("position"))
+           nb::arg("position"))
       .def("GetPosition", &theia::RigCapture::GetPosition)
       .def("SetOrientationFromRotationMatrix",
            &theia::RigCapture::SetOrientationFromRotationMatrix,
-           py::arg("rotation"))
+           nb::arg("rotation"))
       .def("SetOrientationFromAngleAxis",
            &theia::RigCapture::SetOrientationFromAngleAxis,
-           py::arg("angle_axis"))
+           nb::arg("angle_axis"))
       .def("GetOrientationAsRotationMatrix",
            &theia::RigCapture::GetOrientationAsRotationMatrix)
       .def("GetOrientationAsAngleAxis",
            &theia::RigCapture::GetOrientationAsAngleAxis)
       .def("ViewIdForCamera",
            &theia::RigCapture::ViewIdForCamera,
-           py::arg("rig_camera_id"))
+           nb::arg("rig_camera_id"))
       .def("GetViewIds", &theia::RigCapture::GetViewIds)
       .def("NumViews", &theia::RigCapture::NumViews);
 
-  py::class_<theia::LocalizeViewToReconstructionOptions>(
+  nb::class_<theia::LocalizeViewToReconstructionOptions>(
       m, "LocalizeViewToReconstructionOptions")
-      .def(py::init<>())
-      .def_readwrite("reprojection_error_threshold_pixels",
+      .def(nb::init<>())
+      .def_rw("reprojection_error_threshold_pixels",
                      &theia::LocalizeViewToReconstructionOptions::
                          reprojection_error_threshold_pixels)
-      .def_readwrite(
-          "assume_known_orientation",
-          &theia::LocalizeViewToReconstructionOptions::assume_known_orientation)
-      .def_readwrite("ransac_params",
+      .def_prop_rw("assume_known_orientation",
+                   BoolGetter(&theia::LocalizeViewToReconstructionOptions::assume_known_orientation),
+                   BoolSetter(&theia::LocalizeViewToReconstructionOptions::assume_known_orientation))
+      .def_rw("ransac_params",
                      &theia::LocalizeViewToReconstructionOptions::ransac_params)
-      .def_readwrite(
-          "bundle_adjust_view",
-          &theia::LocalizeViewToReconstructionOptions::bundle_adjust_view)
-      .def_readwrite("ba_options",
+      .def_prop_rw("bundle_adjust_view",
+                   BoolGetter(&theia::LocalizeViewToReconstructionOptions::bundle_adjust_view),
+                   BoolSetter(&theia::LocalizeViewToReconstructionOptions::bundle_adjust_view))
+      .def_rw("ba_options",
                      &theia::LocalizeViewToReconstructionOptions::ba_options)
-      .def_readwrite(
+      .def_rw(
           "min_num_inliers",
           &theia::LocalizeViewToReconstructionOptions::min_num_inliers)
-      .def_readwrite("pnp_type",
+      .def_rw("pnp_type",
                      &theia::LocalizeViewToReconstructionOptions::pnp_type);
 
   // The C++ implementation was a stub (image loading was removed from Theia and
@@ -314,118 +317,123 @@ void BindReconstruction(py::module& m) {
   // loader (see pyexamples/eth3d for a pixel sampling example).
   m.def("ColorizeReconstruction",
         [](const std::string&, const int, theia::Reconstruction*) {
-          throw py::value_error(
+          throw nb::value_error(
               "ColorizeReconstruction is not implemented (Theia has no image "
               "I/O). Sample pixel colors in Python and call Track.SetColor.");
         },
-        py::arg("image_directory"),
-        py::arg("num_threads"),
-        py::arg("reconstruction"));
+        nb::arg("image_directory"),
+        nb::arg("num_threads"),
+        nb::arg("reconstruction"));
   m.def("LocalizeViewToReconstruction",
         theia::LocalizeViewToReconstruction,
-        py::arg("view_to_localize"),
-        py::arg("options"),
-        py::arg("reconstruction"),
-        py::arg("summary"));
+        nb::arg("view_to_localize"),
+        nb::arg("options"),
+        nb::arg("reconstruction"),
+        nb::arg("summary"));
   m.def("SelectGoodTracksForBundleAdjustment",
         theia::SelectGoodTracksForBundleAdjustmentWrapper,
-        py::arg("reconstruction"),
-        py::arg("view_ids"),
-        py::arg("long_track_length_threshold"),
-        py::arg("image_grid_cell_size_pixels"),
-        py::arg("min_num_optimized_tracks_per_view"));
+        nb::arg("reconstruction"),
+        nb::arg("view_ids"),
+        nb::arg("long_track_length_threshold"),
+        nb::arg("image_grid_cell_size_pixels"),
+        nb::arg("min_num_optimized_tracks_per_view"));
   m.def("SetOutlierTracksToUnestimated",
         theia::SetOutlierTracksToUnestimatedWrapper,
-        py::arg("tracks"),
-        py::arg("max_inlier_reprojection_error"),
-        py::arg("min_triangulation_angle_degrees"),
-        py::arg("reconstruction"));
+        nb::arg("tracks"),
+        nb::arg("max_inlier_reprojection_error"),
+        nb::arg("min_triangulation_angle_degrees"),
+        nb::arg("reconstruction"));
   m.def("ComputeMeanReprojectionError",
         theia::ComputeMeanReprojectionErrorWrapper,
-        py::arg("reconstruction"),
+        nb::arg("reconstruction"),
         "Mean L2 pixel reprojection error over estimated views and tracks.");
   m.def("SetCameraIntrinsicsFromPriors",
         theia::SetCameraIntrinsicsFromPriors,
-        py::arg("reconstruction"));
+        nb::arg("reconstruction"));
   m.def("FindCommonViewsByName",
         theia::FindCommonViewsByName,
-        py::arg("reconstruction1"),
-        py::arg("reconstruction2"));
+        nb::arg("reconstruction1"),
+        nb::arg("reconstruction2"));
   m.def("FindCommonTracksInViews",
         theia::FindCommonTracksInViews,
-        py::arg("reconstruction"),
-        py::arg("views"));
+        nb::arg("reconstruction"),
+        nb::arg("views"));
   m.def("UpdateFeaturesInView",
         theia::UpdateFeaturesInViewWrapper,
-        py::arg("view_id"),
-        py::arg("track_ids"),
-        py::arg("new_features"),
-        py::arg("covariances"),
-        py::arg("reconstruction"));
+        nb::arg("view_id"),
+        nb::arg("track_ids"),
+        nb::arg("new_features"),
+        nb::arg("covariances"),
+        nb::arg("reconstruction"));
   m.def("FindCommonTracksByFeatureInReconstructions", 
         theia::FindCommonTracksByFeatureInReconstructionsWrapper,
-        py::arg("reconstruction_ref"),
-        py::arg("reconstruction_qry"),
-        py::arg("view_graph_matches_ref_qry"));
+        nb::arg("reconstruction_ref"),
+        nb::arg("reconstruction_qry"),
+        nb::arg("view_graph_matches_ref_qry"));
   m.def("AddObservations",
         theia::AddObservationsWrapper,
-        py::arg("view_id"),
-        py::arg("track_ids"),
-        py::arg("features"),
-        py::arg("reconstruction"));
+        nb::arg("view_id"),
+        nb::arg("track_ids"),
+        nb::arg("features"),
+        nb::arg("reconstruction"));
   m.def("AddTracks",
         theia::AddTracksWrapper,
-        py::arg("tracks"),
-        py::arg("colors"),
-        py::arg("reconstruction"));
+        nb::arg("tracks"),
+        nb::arg("colors"),
+        nb::arg("reconstruction"));
 
   m.def("PropagateCameraPosesForCapture",
-        &theia::PropagateCameraPosesForCapture,
-        py::arg("capture_id"),
-        py::arg("reconstruction"),
-        py::arg("update_view_estimated") = true);
+        [](theia::CaptureId capture_id,
+           theia::Reconstruction* reconstruction,
+           Bool update_view_estimated) {
+          return theia::PropagateCameraPosesForCapture(
+              capture_id, reconstruction, update_view_estimated);
+        },
+        nb::arg("capture_id"),
+        nb::arg("reconstruction"),
+        nb::arg("update_view_estimated") = true);
   m.def("EstimateMetricEdgeScales",
         &theia::EstimateMetricEdgeScales,
-        py::arg("reconstruction"),
-        py::arg("view_graph"),
-        py::arg("min_points") = 10,
+        nb::arg("reconstruction"),
+        nb::arg("view_graph"),
+        nb::arg("min_points") = 10,
         "Sets TwoViewInfo.scale_estimate on same-sensor capture edges from "
         "rig geometry. Returns the number of edges that received a scale.");
   m.def("PropagateAllEstimatedCapturePoses",
         &theia::PropagateAllEstimatedCapturePoses,
-        py::arg("reconstruction"));
+        nb::arg("reconstruction"));
 
   // Reconstruction Estimator Helpers
   m.def("SetUnderconstrainedTracksToUnestimated",
         &theia::SetUnderconstrainedTracksToUnestimated,
-        py::arg("reconstruction"));
+        nb::arg("reconstruction"));
   m.def("SetUnderconstrainedViewsToUnestimated",
         &theia::SetUnderconstrainedViewsToUnestimated,
-        py::arg("reconstruction"));
+        nb::arg("reconstruction"));
   m.def("NumEstimatedViews",
         &theia::NumEstimatedViews,
-        py::arg("reconstruction"));
+        nb::arg("reconstruction"));
   m.def("NumEstimatedTracks",
         &theia::NumEstimatedTracks,
-        py::arg("reconstruction"));
+        nb::arg("reconstruction"));
   m.def("SetReconstructionFromEstimatedPoses",
         &theia::SetReconstructionFromEstimatedPoses,
-        py::arg("orientations"),
-        py::arg("positions"),
-        py::arg("reconstruction"));
+        nb::arg("orientations"),
+        nb::arg("positions"),
+        nb::arg("reconstruction"));
   m.def("CreateEstimatedSubreconstruction",
         &theia::CreateEstimatedSubreconstruction,
-        py::arg("input_reconstruction"),
-        py::arg("estimated_reconstruction"));
+        nb::arg("input_reconstruction"),
+        nb::arg("estimated_reconstruction"));
   m.def("RelativeRotationsFromViewGraph",
         &theia::RelativeRotationsFromViewGraph,
-        py::arg("view_graph"));
+        nb::arg("view_graph"));
   m.def("GetEstimatedViewsFromReconstruction",
         &theia::GetEstimatedViewsFromReconstructionWrapper,
-        py::arg("reconstruction"));
+        nb::arg("reconstruction"));
   m.def("GetEstimatedTracksFromReconstruction",
         &theia::GetEstimatedTracksFromReconstructionWrapper,
-        py::arg("reconstruction"));
+        nb::arg("reconstruction"));
 }
 
 }  // namespace sfm

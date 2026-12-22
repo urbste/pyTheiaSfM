@@ -290,13 +290,13 @@ def cmd_align(args) -> int:
 # ---------------------------------------------------------------------------
 
 def _is_primitive(value: Any) -> bool:
+    if _enum_members(value) is not None:
+        return False
     return isinstance(value, (bool, int, float, str)) or value is None
 
 
 def _enum_members(value: Any):
-    """Name -> member dict for pybind11 enums, else None."""
-    if _is_primitive(value):
-        return None
+    """Name -> member dict for the enums of the extension, else None."""
     return getattr(type(value), "__members__", None)
 
 

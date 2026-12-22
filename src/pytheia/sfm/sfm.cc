@@ -37,11 +37,11 @@
 namespace pytheia {
 namespace sfm {
 
-// pybind11 needs base classes before derived ones and types before they are
+// nanobind needs base classes before derived ones and types before they are
 // used as default arguments; enum values exported to module scope overwrite
 // earlier ones of the same name. Keep the order.
-void pytheia_sfm(py::module& m) {
-  py::module sfm = m.def_submodule("sfm");
+void pytheia_sfm(nb::module_& m) {
+  nb::module_ sfm = m.def_submodule("sfm");
   BindCameraModels(sfm);
   BindCamera(sfm);
   BindPose(sfm);

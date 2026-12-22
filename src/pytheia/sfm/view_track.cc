@@ -51,27 +51,27 @@
 namespace pytheia {
 namespace sfm {
 
-void BindViewTrack(py::module& m) {
-  py::class_<theia::Feature>(m, "Feature")
-      .def(py::init<>())
-      .def(py::init<double, double>(), py::arg("x"), py::arg("y"))
-      .def(py::init<double, double, double>(), py::arg("x"), py::arg("y"),
-           py::arg("depth_prior"))
-      .def(py::init<Eigen::Vector2d>(), py::arg("point"))
-      .def(py::init<Eigen::Vector2d, double>(), py::arg("point"),
-           py::arg("depth_prior"))
-      .def(py::init<Eigen::Vector2d, Eigen::Matrix2d>(), py::arg("point"),
-           py::arg("covariance"))
-      .def(py::init<Eigen::Vector2d, Eigen::Matrix2d, double, double>(),
-           py::arg("point"), py::arg("covariance"), py::arg("depth_prior"),
-           py::arg("depth_prior_variance"))
-      .def_readwrite("point", &theia::Feature::point_)
-      .def_readwrite("covariance", &theia::Feature::covariance_)
-      .def_readwrite("depth_prior", &theia::Feature::depth_prior_)
-      .def_readwrite("depth_prior_variance",
+void BindViewTrack(nb::module_& m) {
+  nb::class_<theia::Feature>(m, "Feature")
+      .def(nb::init<>())
+      .def(nb::init<double, double>(), nb::arg("x"), nb::arg("y"))
+      .def(nb::init<double, double, double>(), nb::arg("x"), nb::arg("y"),
+           nb::arg("depth_prior"))
+      .def(nb::init<Eigen::Vector2d>(), nb::arg("point"))
+      .def(nb::init<Eigen::Vector2d, double>(), nb::arg("point"),
+           nb::arg("depth_prior"))
+      .def(nb::init<Eigen::Vector2d, Eigen::Matrix2d>(), nb::arg("point"),
+           nb::arg("covariance"))
+      .def(nb::init<Eigen::Vector2d, Eigen::Matrix2d, double, double>(),
+           nb::arg("point"), nb::arg("covariance"), nb::arg("depth_prior"),
+           nb::arg("depth_prior_variance"))
+      .def_rw("point", &theia::Feature::point_)
+      .def_rw("covariance", &theia::Feature::covariance_)
+      .def_rw("depth_prior", &theia::Feature::depth_prior_)
+      .def_rw("depth_prior_variance",
                      &theia::Feature::depth_prior_variance_)
       .def("set_isotropic_sigma", &theia::Feature::SetIsotropicSigma,
-           py::arg("sigma"),
+           nb::arg("sigma"),
            "Sets covariance = sigma^2 * I (sigma in pixels). Used to weight "
            "the feature in bundle adjustment.")
       .def("sqrt_information", &theia::Feature::SqrtInformation,
@@ -83,74 +83,78 @@ void BindViewTrack(py::module& m) {
 
   m.def("AddFeatureCorrespondencesToTrackBuilder",
         theia::AddFeatureCorrespondencesToTrackBuilderWrapper,
-        py::arg("view_id1"),
-        py::arg("features1"),
-        py::arg("view_id2"),
-        py::arg("features2"),
-        py::arg("track_builder"));
+        nb::arg("view_id1"),
+        nb::arg("features1"),
+        nb::arg("view_id2"),
+        nb::arg("features2"),
+        nb::arg("track_builder"));
   m.def("AddFullFeatureCorrespondencesToTrackBuilder",
         theia::AddFullFeatureCorrespondencesToTrackBuilderWrapper,
-        py::arg("view_id1"),
-        py::arg("features1"),
-        py::arg("view_id2"),
-        py::arg("features2"),
-        py::arg("track_builder"));
+        nb::arg("view_id1"),
+        nb::arg("features1"),
+        nb::arg("view_id2"),
+        nb::arg("features2"),
+        nb::arg("track_builder"));
   m.def("BulkAddViewGraphEdgesAndCorrespondences",
         theia::BulkAddViewGraphEdgesAndCorrespondencesWrapper,
-        py::arg("view_graph"),
-        py::arg("track_builder"),
-        py::arg("view_ids1"),
-        py::arg("view_ids2"),
-        py::arg("twoview_infos"),
-        py::arg("features1"),
-        py::arg("features2"));
+        nb::arg("view_graph"),
+        nb::arg("track_builder"),
+        nb::arg("view_ids1"),
+        nb::arg("view_ids2"),
+        nb::arg("twoview_infos"),
+        nb::arg("features1"),
+        nb::arg("features2"));
 
   // View class
-  py::class_<theia::View>(m, "View")
-      .def(py::init<>())
-      .def(py::init<std::string>(), py::arg("name"))
+  nb::class_<theia::View>(m, "View")
+      .def(nb::init<>())
+      .def(nb::init<std::string>(), nb::arg("name"))
       .def("Name", &theia::View::Name)
       .def("IsEstimated", &theia::View::IsEstimated)
-      .def("SetIsEstimated", &theia::View::SetEstimated, py::arg("is_estimated"))
+      .def("SetIsEstimated",
+           [](theia::View& self, Bool is_estimated) {
+             self.SetEstimated(is_estimated);
+           },
+           nb::arg("is_estimated"))
       .def("NumFeatures", &theia::View::NumFeatures)
       .def("AddFeature",
            &theia::View::AddFeature,
-           py::arg("track_id"),
-           py::arg("feature"))
+           nb::arg("track_id"),
+           nb::arg("feature"))
       .def("UpdateFeature",
            &theia::View::UpdateFeature,
-           py::arg("track_id"),
-           py::arg("feature"))
-      .def("RemoveFeature", &theia::View::RemoveFeature, py::arg("track_id"))
+           nb::arg("track_id"),
+           nb::arg("feature"))
+      .def("RemoveFeature", &theia::View::RemoveFeature, nb::arg("track_id"))
       .def("TrackIds", &theia::View::TrackIds)
       .def("GetFeature",
            &theia::View::GetFeature,
-           py::arg("track_id"),
+           nb::arg("track_id"),
            // Copy: features live in a packed array, so a reference would dangle
            // (or alias another track) once a feature is added or removed.
-           py::return_value_policy::copy,
+           nb::rv_policy::copy,
            "Returns a copy of the feature observed for track_id, or None. Use "
            "UpdateFeature to modify the feature stored in the view.")
-      .def("GetTrack", &theia::View::GetTrack, py::arg("feature"))
+      .def("GetTrack", &theia::View::GetTrack, nb::arg("feature"))
       .def("GetTimestamp", &theia::View::GetTimestamp)
       .def("Camera", &theia::View::Camera, "Camera class object")
       .def("CameraIntrinsicsPrior", &theia::View::CameraIntrinsicsPrior)
       .def("SetCameraIntrinsicsPrior",
            &theia::View::SetCameraIntrinsicsPrior,
-           py::arg("prior"))
+           nb::arg("prior"))
       .def("MutableCameraIntrinsicsPrior",
            &theia::View::MutableCameraIntrinsicsPrior,
-           py::return_value_policy::reference_internal)
+           nb::rv_policy::reference_internal)
       .def("MutableCamera",
            &theia::View::MutableCamera,
-           py::return_value_policy::reference_internal)
+           nb::rv_policy::reference_internal)
       .def("GetPositionPrior", &theia::View::GetPositionPrior)
       .def("GetPositionPriorSqrtInformation",
            &theia::View::GetPositionPriorSqrtInformation)
       .def("SetPositionPrior",
            &theia::View::SetPositionPrior,
-           py::arg("position_prior"),
-           py::arg("position_prior_information"),
+           nb::arg("position_prior"),
+           nb::arg("position_prior_information"),
            "Set the position prior. NOTE: despite its name, the matrix argument is "
            "the SQUARE ROOT of the information matrix (e.g. np.eye(3) / sigma), "
            "which bundle adjustment uses directly as the residual weight.")
@@ -160,8 +164,8 @@ void BindViewTrack(py::module& m) {
            &theia::View::GetGravityPriorSqrtInformation)
       .def("SetGravityPrior",
            &theia::View::SetGravityPrior,
-           py::arg("gravity_prior"),
-           py::arg("gravity_prior_information"),
+           nb::arg("gravity_prior"),
+           nb::arg("gravity_prior_information"),
            "Set the gravity prior. NOTE: despite its name, the matrix argument is "
            "the SQUARE ROOT of the information matrix (e.g. np.eye(3) / sigma), "
            "which bundle adjustment uses directly as the residual weight.")
@@ -171,59 +175,63 @@ void BindViewTrack(py::module& m) {
            &theia::View::GetOrientationPriorSqrtInformation)
       .def("SetOrientationPrior",
            &theia::View::SetOrientationPrior,
-           py::arg("orientation_prior"),
-           py::arg("orientation_prior_information"),
+           nb::arg("orientation_prior"),
+           nb::arg("orientation_prior_information"),
            "Set the orientation prior. NOTE: despite its name, the matrix argument is "
            "the SQUARE ROOT of the information matrix (e.g. np.eye(3) / sigma), "
            "which bundle adjustment uses directly as the residual weight.")
       .def("HasOrientationPrior", &theia::View::HasOrientationPrior);
 
   // Visibility pyramid
-  py::class_<theia::VisibilityPyramid>(m, "VisibilityPyramid")
-      .def(py::init<int, int, int>(),
-           py::arg("width"),
-           py::arg("height"),
-           py::arg("num_pyramid_levels"))
-      .def("AddPoint", &theia::VisibilityPyramid::AddPoint, py::arg("point"))
+  nb::class_<theia::VisibilityPyramid>(m, "VisibilityPyramid")
+      .def(nb::init<int, int, int>(),
+           nb::arg("width"),
+           nb::arg("height"),
+           nb::arg("num_pyramid_levels"))
+      .def("AddPoint", &theia::VisibilityPyramid::AddPoint, nb::arg("point"))
       .def("ComputeScore", &theia::VisibilityPyramid::ComputeScore);
 
   // Track class
-  py::class_<theia::Track>(m, "Track")
-      .def(py::init<>())
-      .def("SetIsEstimated", &theia::Track::SetEstimated, py::arg("is_estimated"))
+  nb::class_<theia::Track>(m, "Track")
+      .def(nb::init<>())
+      .def("SetIsEstimated",
+           [](theia::Track& self, Bool is_estimated) {
+             self.SetEstimated(is_estimated);
+           },
+           nb::arg("is_estimated"))
       .def("IsEstimated", &theia::Track::IsEstimated)
       .def("NumViews", &theia::Track::NumViews)
-      .def("AddView", &theia::Track::AddView, py::arg("view_id"))
-      .def("RemoveView", &theia::Track::RemoveView, py::arg("view_id"))
+      .def("AddView", &theia::Track::AddView, nb::arg("view_id"))
+      .def("RemoveView", &theia::Track::RemoveView, nb::arg("view_id"))
       .def("ViewIds",
            [](const theia::Track& t) {
              return std::unordered_set<theia::ViewId>(t.ViewIds().begin(),
                                                       t.ViewIds().end());
            })
       .def("Point", &theia::Track::Point)
-      .def("SetPoint", &theia::Track::SetPoint, py::arg("point"))
+      .def("SetPoint", &theia::Track::SetPoint, nb::arg("point"))
       .def("Color", &theia::Track::Color)
-      .def("SetColor", &theia::Track::SetColor, py::arg("color"))
+      .def("SetColor", &theia::Track::SetColor, nb::arg("color"))
       .def("ReferenceViewId", &theia::Track::ReferenceViewId)
       .def("SetReferenceViewId",
            &theia::Track::SetReferenceViewId,
-           py::arg("view_id"))
+           nb::arg("view_id"))
       .def("InverseDepth", &theia::Track::InverseDepth)
-      .def("SetInverseDepth", &theia::Track::SetInverseDepth, py::arg("inverse_depth"))
+      .def("SetInverseDepth", &theia::Track::SetInverseDepth, nb::arg("inverse_depth"))
       .def("SetReferenceBearingVector",
            &theia::Track::SetReferenceBearingVector,
-           py::arg("ref_bearing"))
+           nb::arg("ref_bearing"))
       .def("ReferenceBearingVector", &theia::Track::ReferenceBearingVector)
-      .def("SetReferenceDescriptor", &theia::Track::SetReferenceDescriptor, py::arg("descriptor"))
+      .def("SetReferenceDescriptor", &theia::Track::SetReferenceDescriptor, nb::arg("descriptor"))
       .def("ReferenceDescriptor", &theia::Track::ReferenceDescriptor)
       .def("SetPositionPrior",
            &theia::Track::SetPositionPrior,
-           py::arg("position"),
-           py::arg("sqrt_information"))
+           nb::arg("position"),
+           nb::arg("sqrt_information"))
       .def("SetPositionPriorCovariance",
            &theia::Track::SetPositionPriorCovariance,
-           py::arg("position"),
-           py::arg("covariance"))
+           nb::arg("position"),
+           nb::arg("covariance"))
       .def("HasPositionPrior", &theia::Track::HasPositionPrior)
       .def("PositionPrior", &theia::Track::PositionPrior)
       .def("PositionPriorSqrtInformation",
@@ -231,22 +239,22 @@ void BindViewTrack(py::module& m) {
       .def("RemovePositionPrior", &theia::Track::RemovePositionPrior);
 
   // Track builder class
-  py::class_<theia::TrackBuilder>(m, "TrackBuilder")
-      .def(py::init<int, int>(),
-           py::arg("min_track_length"),
-           py::arg("max_track_length"))
+  nb::class_<theia::TrackBuilder>(m, "TrackBuilder")
+      .def(nb::init<int, int>(),
+           nb::arg("min_track_length"),
+           nb::arg("max_track_length"))
       .def("AddFeatureCorrespondence",
            &theia::TrackBuilder::AddFeatureCorrespondence,
-           py::arg("view_id1"),
-           py::arg("feature1"),
-           py::arg("view_id2"),
-           py::arg("feature2"))
+           nb::arg("view_id1"),
+           nb::arg("feature1"),
+           nb::arg("view_id2"),
+           nb::arg("feature2"))
       .def("BuildTracks",
            &theia::TrackBuilder::BuildTracks,
-           py::arg("reconstruction"))
+           nb::arg("reconstruction"))
       .def("BuildTracksIncremental",
            &theia::TrackBuilder::BuildTracksIncremental,
-           py::arg("reconstruction"));
+           nb::arg("reconstruction"));
 }
 
 }  // namespace sfm

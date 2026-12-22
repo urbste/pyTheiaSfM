@@ -47,107 +47,107 @@
 namespace pytheia {
 namespace sfm {
 
-void BindViewGraph(py::module& m) {
-  py::class_<theia::FilterViewPairsFromRelativeTranslationOptions>(
+void BindViewGraph(nb::module_& m) {
+  nb::class_<theia::FilterViewPairsFromRelativeTranslationOptions>(
       m, "FilterViewPairsFromRelativeTranslationOptions")
-      .def(py::init<>())
-      .def_readwrite(
+      .def(nb::init<>())
+      .def_rw(
           "num_threads",
           &theia::FilterViewPairsFromRelativeTranslationOptions::num_threads)
-      .def_readwrite(
+      .def_rw(
           "num_iterations",
           &theia::FilterViewPairsFromRelativeTranslationOptions::num_iterations)
-      .def_readwrite("translation_projection_tolerance",
+      .def_rw("translation_projection_tolerance",
                      &theia::FilterViewPairsFromRelativeTranslationOptions::
                          translation_projection_tolerance);
 
   m.def("ExtractMaximallyParallelRigidSubgraph",
         theia::ExtractMaximallyParallelRigidSubgraph,
-        py::arg("orientations"),
-        py::arg("view_graph"));
+        nb::arg("orientations"),
+        nb::arg("view_graph"));
   m.def("FilterViewGraphCyclesByRotation",
         theia::FilterViewGraphCyclesByRotation,
-        py::arg("max_loop_error_degrees"),
-        py::arg("view_pairs"));
+        nb::arg("max_loop_error_degrees"),
+        nb::arg("view_pairs"));
   m.def("FilterViewGraphByRelativeInliers",
         theia::FilterViewGraphByRelativeInliers,
-        py::arg("min_relative_inliers"),
-        py::arg("view_graph"),
+        nb::arg("min_relative_inliers"),
+        nb::arg("view_graph"),
         "Remove edges with fewer verified matches than min_relative_inliers "
         "times the strongest edge of either endpoint view. Returns the number "
         "of removed edges. 0 disables.");
   m.def("PruneTracksToViewGraph",
         theia::PruneTracksToViewGraph,
-        py::arg("view_graph"),
-        py::arg("reconstruction"),
+        nb::arg("view_graph"),
+        nb::arg("reconstruction"),
         "Remove track observations whose view has no remaining view graph "
         "edge to another view of the track; removes tracks with < 2 views. "
         "Returns the number of removed observations.");
   m.def("FilterViewPairsFromOrientation",
         theia::FilterViewPairsFromOrientation,
-        py::arg("orientations"),
-        py::arg("max_relative_rotation_difference_degrees"),
-        py::arg("view_pairs"));
+        nb::arg("orientations"),
+        nb::arg("max_relative_rotation_difference_degrees"),
+        nb::arg("view_pairs"));
   m.def("FilterViewPairsFromRelativeTranslation",
         theia::FilterViewPairsFromRelativeTranslation,
-        py::arg("options"),
-        py::arg("orientations"),
-        py::arg("view_graph"));
+        nb::arg("options"),
+        nb::arg("orientations"),
+        nb::arg("view_graph"));
   m.def("RemoveDisconnectedViewPairs",
         theia::RemoveDisconnectedViewPairs,
-        py::arg("view_graph"));
+        nb::arg("view_graph"));
 
   // TwoViewInfo
-  py::class_<theia::TwoViewInfo>(m, "TwoViewInfo")
-      .def(py::init<>())
-      .def_readwrite("focal_length_1", &theia::TwoViewInfo::focal_length_1)
-      .def_readwrite("focal_length_2", &theia::TwoViewInfo::focal_length_2)
-      .def_readwrite("position_2", &theia::TwoViewInfo::position_2)
-      .def_readwrite("rotation_2", &theia::TwoViewInfo::rotation_2)
-      .def_readwrite("num_verified_matches",
+  nb::class_<theia::TwoViewInfo>(m, "TwoViewInfo")
+      .def(nb::init<>())
+      .def_rw("focal_length_1", &theia::TwoViewInfo::focal_length_1)
+      .def_rw("focal_length_2", &theia::TwoViewInfo::focal_length_2)
+      .def_rw("position_2", &theia::TwoViewInfo::position_2)
+      .def_rw("rotation_2", &theia::TwoViewInfo::rotation_2)
+      .def_rw("num_verified_matches",
                      &theia::TwoViewInfo::num_verified_matches)
-      .def_readwrite("num_homography_inliers",
+      .def_rw("num_homography_inliers",
                      &theia::TwoViewInfo::num_homography_inliers)
-      .def_readwrite("visibility_score", &theia::TwoViewInfo::visibility_score)
-      .def_readwrite("scale_estimate", &theia::TwoViewInfo::scale_estimate);
+      .def_rw("visibility_score", &theia::TwoViewInfo::visibility_score)
+      .def_rw("scale_estimate", &theia::TwoViewInfo::scale_estimate);
 
-  m.def("SwapCameras", &theia::SwapCameras, py::arg("twoview_info"));
+  m.def("SwapCameras", &theia::SwapCameras, nb::arg("twoview_info"));
 
   // ViewGraph
-  py::class_<theia::ViewGraph>(m, "ViewGraph")
-      .def(py::init<>())
+  nb::class_<theia::ViewGraph>(m, "ViewGraph")
+      .def(nb::init<>())
       .def("ReadFromDisk",
            &theia::ViewGraph::ReadFromDisk,
-           py::arg("input_filepath"))
+           nb::arg("input_filepath"))
       .def("WriteToDisk",
            &theia::ViewGraph::WriteToDisk,
-           py::arg("output_filepath"))
-      .def("HasView", &theia::ViewGraph::HasView, py::arg("view_id"))
-      .def("RemoveView", &theia::ViewGraph::RemoveView, py::arg("view_id"))
+           nb::arg("output_filepath"))
+      .def("HasView", &theia::ViewGraph::HasView, nb::arg("view_id"))
+      .def("RemoveView", &theia::ViewGraph::RemoveView, nb::arg("view_id"))
       .def("HasEdge",
            &theia::ViewGraph::HasEdge,
-           py::arg("view_id_1"),
-           py::arg("view_id_2"))
+           nb::arg("view_id_1"),
+           nb::arg("view_id_2"))
       .def("AddEdge",
            &theia::ViewGraph::AddEdge,
-           py::arg("view_id_1"),
-           py::arg("view_id_2"),
-           py::arg("two_view_info"))
+           nb::arg("view_id_1"),
+           nb::arg("view_id_2"),
+           nb::arg("two_view_info"))
       .def("RemoveEdge",
            &theia::ViewGraph::RemoveEdge,
-           py::arg("view_id_1"),
-           py::arg("view_id_2"))
+           nb::arg("view_id_1"),
+           nb::arg("view_id_2"))
       .def("NumViews", &theia::ViewGraph::NumViews)
       .def("NumEdges", &theia::ViewGraph::NumEdges)
       .def("GetNeighborIdsForView",
            &theia::ViewGraph::GetNeighborIdsForView,
-           py::arg("view_id"),
-           py::return_value_policy::reference_internal)
+           nb::arg("view_id"),
+           nb::rv_policy::reference_internal)
       .def("GetEdge",
            &theia::ViewGraph::GetEdge,
-           py::arg("view_id_1"),
-           py::arg("view_id_2"),
-           py::return_value_policy::reference_internal)
+           nb::arg("view_id_1"),
+           nb::arg("view_id_2"),
+           nb::rv_policy::reference_internal)
       .def("GetAllEdges", &theia::ViewGraph::GetAllEdges);
 }
 

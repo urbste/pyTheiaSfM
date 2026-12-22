@@ -32,7 +32,7 @@
 # Please contact the author of this library if you have any questions.
 # Author: Chris Sweeney (sweeney.chris.m@gmail.com)
 
-# 3.15 matches vendored pybind11 when PYTHON_BUILD=ON.
+# nanobind (PYTHON_BUILD=ON) needs 3.15 or newer.
 cmake_minimum_required(VERSION 3.15 FATAL_ERROR)
 
 if(POLICY CMP0042)
@@ -278,9 +278,8 @@ install(FILES "${CMAKE_CURRENT_BINARY_DIR}/TheiaConfig.cmake"
 
 # python build
 if (PYTHON_BUILD)
-  # pybind11_add_module() pulls in pybind11::lto unless IPO is explicitly set.
-  # That re-enables LTO on pytheia.so and breaks Eigen across libTHEIA.a (undefined
-  # symbols at import time). Force IPO/LTO off for the extension build tree.
+  # LTO on pytheia.so breaks Eigen across libTHEIA.a (undefined symbols at import
+  # time). Force IPO/LTO off for the extension build tree.
   set(CMAKE_INTERPROCEDURAL_OPTIMIZATION OFF)
   add_subdirectory(src/pytheia)
 endif (PYTHON_BUILD)

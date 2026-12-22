@@ -48,7 +48,7 @@ echo "Python version: $PYTHONVER"
 export PATH=$PYBIN:$PATH
 export PIP_ROOT_USER_ACTION=ignore
 
-( cd / && "${PYBIN}/python" -m pip install --upgrade --no-cache-dir pip wheel setuptools auditwheel )
+( cd / && "${PYBIN}/python" -m pip install --upgrade --no-cache-dir pip wheel setuptools auditwheel nanobind==3.1.0 numpy )
 cd /home
 
 mkdir -p /home/dist

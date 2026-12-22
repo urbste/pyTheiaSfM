@@ -39,8 +39,3 @@ target_link_libraries(theia_util ${THEIA_UTIL_LIBRARY_DEPENDENCIES})
 #  ARCHIVE DESTINATION lib${LIB_SUFFIX})
 
 
-
-#Add python binding
-
-#pybind11_add_module(pytheia_util python/pybind.cc)
-#target_link_libraries(pytheia_util theia ${THEIA_UTIL_LIBRARY_DEPENDENCIES} pybind11_headers)

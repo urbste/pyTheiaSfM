@@ -58,47 +58,48 @@ namespace sfm {
 namespace {
 
 template <int N>
-void AddIntrinsicsPriorType(py::module& m, const std::string& name) {
-  py::class_<theia::Prior<N>>(m, ("Prior" + name).c_str())
-      .def(py::init())
-      .def_readwrite("is_set", &theia::Prior<N>::is_set)
-      .def_property("value",
+void AddIntrinsicsPriorType(nb::module_& m, const std::string& name) {
+  nb::class_<theia::Prior<N>>(m, ("Prior" + name).c_str())
+      .def(nb::init<>())
+      .def_prop_rw("is_set",
+                   BoolGetter(&theia::Prior<N>::is_set),
+                   BoolSetter(&theia::Prior<N>::is_set))
+      .def_prop_rw("value",
                     &theia::Prior<N>::GetParametersValues,
                     &theia::Prior<N>::SetParametersValues);
 }
 
 using IntrinsicsModelClass =
-    py::class_<theia::CameraIntrinsicsModel,
-               std::shared_ptr<theia::CameraIntrinsicsModel>>;
+    nb::class_<theia::CameraIntrinsicsModel>;
 
 // Registers a camera intrinsics model with the members which every model has.
 // The distortion parameters are added by the caller.
 template <typename Model>
-py::class_<Model, std::shared_ptr<Model>> BindCameraModel(
-    py::module& m, const char* name, const IntrinsicsModelClass& base) {
-  py::class_<Model, std::shared_ptr<Model>> model(m, name, base);
-  model.def(py::init<>())
+nb::class_<Model> BindCameraModel(
+    nb::module_& m, const char* name, const IntrinsicsModelClass& base) {
+  nb::class_<Model> model(m, name, base);
+  model.def(nb::init<>())
       .def("Type", &Model::Type)
       .def("NumParameters", &Model::NumParameters)
       .def("SetFromCameraIntrinsicsPriors",
-           &Model::SetFromCameraIntrinsicsPriors, py::arg("prior"))
+           &Model::SetFromCameraIntrinsicsPriors, nb::arg("prior"))
       .def("CameraIntrinsicsPriorFromIntrinsics",
            &Model::CameraIntrinsicsPriorFromIntrinsics)
       .def("GetSubsetFromOptimizeIntrinsicsType",
            &Model::GetSubsetFromOptimizeIntrinsicsType,
-           py::arg("intrinsics_to_optimize"))
+           nb::arg("intrinsics_to_optimize"))
       .def("GetCalibrationMatrix", &Model::GetCalibrationMatrix,
-           py::arg("kmatrix"))
+           nb::arg("kmatrix"))
       .def("PrintIntrinsics", &Model::PrintIntrinsics)
-      .def_property_readonly("kIntrinsicsSize", &Model::NumParameters)
+      .def_prop_ro("kIntrinsicsSize", &Model::NumParameters)
       .def("AspectRatio", &Model::AspectRatio)
-      .def("SetAspectRatio", &Model::SetAspectRatio, py::arg("aspect_ratio"));
+      .def("SetAspectRatio", &Model::SetAspectRatio, nb::arg("aspect_ratio"));
   return model;
 }
 
 }  // namespace
 
-void BindCameraModels(py::module& m) {
+void BindCameraModels(nb::module_& m) {
   AddIntrinsicsPriorType<1>(m, "Scalar");
   AddIntrinsicsPriorType<2>(m, "Vector2d");
   AddIntrinsicsPriorType<3>(m, "Vector3d");
@@ -109,42 +110,42 @@ void BindCameraModels(py::module& m) {
   IntrinsicsModelClass camera_intrinsics_model(m, "CameraIntrinsicsModel");
   camera_intrinsics_model
       .def("SetFocalLength", &theia::CameraIntrinsicsModel::SetFocalLength,
-           py::arg("focal_length"))
+           nb::arg("focal_length"))
       .def("FocalLength", &theia::CameraIntrinsicsModel::FocalLength)
       .def("PrincipalPointX", &theia::CameraIntrinsicsModel::PrincipalPointX)
       .def("PrincipalPointY", &theia::CameraIntrinsicsModel::PrincipalPointY)
       .def("SetPrincipalPoint",
            &theia::CameraIntrinsicsModel::SetPrincipalPoint,
-           py::arg("principal_point_x"), py::arg("principal_point_y"))
+           nb::arg("principal_point_x"), nb::arg("principal_point_y"))
       .def("CameraToImageCoordinates",
            &theia::CameraIntrinsicsModel::CameraToImageCoordinates,
-           py::arg("point"))
+           nb::arg("point"))
       .def("ImageToCameraCoordinates",
            &theia::CameraIntrinsicsModel::ImageToCameraCoordinates,
-           py::arg("pixel"))
+           nb::arg("pixel"))
       .def("GetParameter", &theia::CameraIntrinsicsModel::GetParameter,
-           py::arg("parameter_index"))
+           nb::arg("parameter_index"))
       .def("SetParameter", &theia::CameraIntrinsicsModel::SetParameter,
-           py::arg("parameter_index"), py::arg("parameter_value"));
+           nb::arg("parameter_index"), nb::arg("parameter_value"));
 
   BindCameraModel<theia::FisheyeCameraModel>(
       m, "FisheyeCameraModel", camera_intrinsics_model)
       .def("Skew", &theia::FisheyeCameraModel::Skew)
-      .def("SetSkew", &theia::FisheyeCameraModel::SetSkew, py::arg("skew"))
+      .def("SetSkew", &theia::FisheyeCameraModel::SetSkew, nb::arg("skew"))
       .def("RadialDistortion1", &theia::FisheyeCameraModel::RadialDistortion1)
       .def("RadialDistortion2", &theia::FisheyeCameraModel::RadialDistortion2)
       .def("RadialDistortion3", &theia::FisheyeCameraModel::RadialDistortion3)
       .def("RadialDistortion4", &theia::FisheyeCameraModel::RadialDistortion4)
       .def("SetRadialDistortion",
            &theia::FisheyeCameraModel::SetRadialDistortion,
-           py::arg("radial_distortion_1"), py::arg("radial_distortion_2"),
-           py::arg("radial_distortion_3"), py::arg("radial_distortion_4"));
+           nb::arg("radial_distortion_1"), nb::arg("radial_distortion_2"),
+           nb::arg("radial_distortion_3"), nb::arg("radial_distortion_4"));
 
   BindCameraModel<theia::PinholeRadialTangentialCameraModel>(
       m, "PinholeRadialTangentialCameraModel", camera_intrinsics_model)
       .def("Skew", &theia::PinholeRadialTangentialCameraModel::Skew)
       .def("SetSkew", &theia::PinholeRadialTangentialCameraModel::SetSkew,
-           py::arg("skew"))
+           nb::arg("skew"))
       .def("RadialDistortion1",
            &theia::PinholeRadialTangentialCameraModel::RadialDistortion1)
       .def("RadialDistortion2",
@@ -157,12 +158,12 @@ void BindCameraModels(py::module& m) {
            &theia::PinholeRadialTangentialCameraModel::TangentialDistortion2)
       .def("SetRadialDistortion",
            &theia::PinholeRadialTangentialCameraModel::SetRadialDistortion,
-           py::arg("radial_distortion_1"), py::arg("radial_distortion_2"),
-           py::arg("radial_distortion_3"))
+           nb::arg("radial_distortion_1"), nb::arg("radial_distortion_2"),
+           nb::arg("radial_distortion_3"))
       .def("SetTangentialDistortion",
            &theia::PinholeRadialTangentialCameraModel::SetTangentialDistortion,
-           py::arg("tangential_distortion_1"),
-           py::arg("tangential_distortion_2"));
+           nb::arg("tangential_distortion_1"),
+           nb::arg("tangential_distortion_2"));
 
   BindCameraModel<theia::DivisionUndistortionCameraModel>(
       m, "DivisionUndistortionCameraModel", camera_intrinsics_model)
@@ -170,58 +171,58 @@ void BindCameraModels(py::module& m) {
            &theia::DivisionUndistortionCameraModel::RadialDistortion1)
       .def("SetRadialDistortion",
            &theia::DivisionUndistortionCameraModel::SetRadialDistortion,
-           py::arg("radial_distortion_1"));
+           nb::arg("radial_distortion_1"));
 
   BindCameraModel<theia::DoubleSphereCameraModel>(
       m, "DoubleSphereCameraModel", camera_intrinsics_model)
       .def("Skew", &theia::DoubleSphereCameraModel::Skew)
       .def("SetSkew", &theia::DoubleSphereCameraModel::SetSkew,
-           py::arg("skew"))
+           nb::arg("skew"))
       .def("Alpha", &theia::DoubleSphereCameraModel::Alpha)
       .def("Xi", &theia::DoubleSphereCameraModel::Xi)
       .def("SetAlphaXiDistortion",
            &theia::DoubleSphereCameraModel::SetAlphaXiDistortion,
-           py::arg("alpha"), py::arg("xi"));
+           nb::arg("alpha"), nb::arg("xi"));
 
   BindCameraModel<theia::ExtendedUnifiedCameraModel>(
       m, "ExtendedUnifiedCameraModel", camera_intrinsics_model)
       .def("Skew", &theia::ExtendedUnifiedCameraModel::Skew)
       .def("SetSkew", &theia::ExtendedUnifiedCameraModel::SetSkew,
-           py::arg("skew"))
+           nb::arg("skew"))
       .def("Alpha", &theia::ExtendedUnifiedCameraModel::Alpha)
       .def("Beta", &theia::ExtendedUnifiedCameraModel::Beta)
       .def("SetAlphaBetaDistortion",
            &theia::ExtendedUnifiedCameraModel::SetAlphaBetaDistortion,
-           py::arg("alpha"), py::arg("beta"));
+           nb::arg("alpha"), nb::arg("beta"));
 
   BindCameraModel<theia::PinholeCameraModel>(
       m, "PinholeCameraModel", camera_intrinsics_model)
       .def("Skew", &theia::PinholeCameraModel::Skew)
-      .def("SetSkew", &theia::PinholeCameraModel::SetSkew, py::arg("skew"))
+      .def("SetSkew", &theia::PinholeCameraModel::SetSkew, nb::arg("skew"))
       .def("RadialDistortion1", &theia::PinholeCameraModel::RadialDistortion1)
       .def("RadialDistortion2", &theia::PinholeCameraModel::RadialDistortion2)
       .def("SetRadialDistortion",
            &theia::PinholeCameraModel::SetRadialDistortion,
-           py::arg("radial_distortion_1"), py::arg("radial_distortion_2"));
+           nb::arg("radial_distortion_1"), nb::arg("radial_distortion_2"));
 
   BindCameraModel<theia::OrthographicCameraModel>(
       m, "OrthographicCameraModel", camera_intrinsics_model)
       .def("Skew", &theia::OrthographicCameraModel::Skew)
       .def("SetSkew", &theia::OrthographicCameraModel::SetSkew,
-           py::arg("skew"))
+           nb::arg("skew"))
       .def("RadialDistortion1",
            &theia::OrthographicCameraModel::RadialDistortion1)
       .def("RadialDistortion2",
            &theia::OrthographicCameraModel::RadialDistortion2)
       .def("SetRadialDistortion",
            &theia::OrthographicCameraModel::SetRadialDistortion,
-           py::arg("radial_distortion_1"), py::arg("radial_distortion_2"));
+           nb::arg("radial_distortion_1"), nb::arg("radial_distortion_2"));
 
   BindCameraModel<theia::FOVCameraModel>(
       m, "FOVCameraModel", camera_intrinsics_model)
       .def("RadialDistortion1", &theia::FOVCameraModel::RadialDistortion1)
       .def("SetRadialDistortion", &theia::FOVCameraModel::SetRadialDistortion,
-           py::arg("radial_distortion_1"));
+           nb::arg("radial_distortion_1"));
 
   BindCameraModel<theia::FullOpenCVCameraModel>(
       m, "FullOpenCVCameraModel", camera_intrinsics_model)
@@ -234,16 +235,16 @@ void BindCameraModels(py::module& m) {
       .def("TangentialDistortion1", &theia::FullOpenCVCameraModel::TangentialDistortion1)
       .def("TangentialDistortion2", &theia::FullOpenCVCameraModel::TangentialDistortion2)
       .def("SetRadialDistortion", &theia::FullOpenCVCameraModel::SetRadialDistortion,
-           py::arg("radial_distortion_1"), py::arg("radial_distortion_2"), py::arg("radial_distortion_3"), py::arg("radial_distortion_4"), py::arg("radial_distortion_5"), py::arg("radial_distortion_6"))
+           nb::arg("radial_distortion_1"), nb::arg("radial_distortion_2"), nb::arg("radial_distortion_3"), nb::arg("radial_distortion_4"), nb::arg("radial_distortion_5"), nb::arg("radial_distortion_6"))
       .def("SetTangentialDistortion", &theia::FullOpenCVCameraModel::SetTangentialDistortion,
-           py::arg("tangential_distortion_1"), py::arg("tangential_distortion_2"));
+           nb::arg("tangential_distortion_1"), nb::arg("tangential_distortion_2"));
 
   BindCameraModel<theia::RadialFisheyeCameraModel>(
       m, "RadialFisheyeCameraModel", camera_intrinsics_model)
       .def("RadialDistortion1", &theia::RadialFisheyeCameraModel::RadialDistortion1)
       .def("RadialDistortion2", &theia::RadialFisheyeCameraModel::RadialDistortion2)
       .def("SetRadialDistortion", &theia::RadialFisheyeCameraModel::SetRadialDistortion,
-           py::arg("radial_distortion_1"), py::arg("radial_distortion_2"));
+           nb::arg("radial_distortion_1"), nb::arg("radial_distortion_2"));
 
   BindCameraModel<theia::ThinPrismFisheyeCameraModel>(
       m, "ThinPrismFisheyeCameraModel", camera_intrinsics_model)
@@ -252,15 +253,15 @@ void BindCameraModels(py::module& m) {
       .def("RadialDistortion3", &theia::ThinPrismFisheyeCameraModel::RadialDistortion3)
       .def("RadialDistortion4", &theia::ThinPrismFisheyeCameraModel::RadialDistortion4)
       .def("SetRadialDistortion", &theia::ThinPrismFisheyeCameraModel::SetRadialDistortion,
-           py::arg("radial_distortion_1"), py::arg("radial_distortion_2"), py::arg("radial_distortion_3"), py::arg("radial_distortion_4"))
+           nb::arg("radial_distortion_1"), nb::arg("radial_distortion_2"), nb::arg("radial_distortion_3"), nb::arg("radial_distortion_4"))
       .def("TangentialDistortion1", &theia::ThinPrismFisheyeCameraModel::TangentialDistortion1)
       .def("TangentialDistortion2", &theia::ThinPrismFisheyeCameraModel::TangentialDistortion2)
       .def("SetTangentialDistortion", &theia::ThinPrismFisheyeCameraModel::SetTangentialDistortion,
-           py::arg("tangential_distortion_1"), py::arg("tangential_distortion_2"))
+           nb::arg("tangential_distortion_1"), nb::arg("tangential_distortion_2"))
       .def("ThinPrismDistortion1", &theia::ThinPrismFisheyeCameraModel::ThinPrismDistortion1)
       .def("ThinPrismDistortion2", &theia::ThinPrismFisheyeCameraModel::ThinPrismDistortion2)
       .def("SetThinPrismDistortion", &theia::ThinPrismFisheyeCameraModel::SetThinPrismDistortion,
-           py::arg("thin_prism_distortion_1"), py::arg("thin_prism_distortion_2"));
+           nb::arg("thin_prism_distortion_1"), nb::arg("thin_prism_distortion_2"));
 
   BindCameraModel<theia::RadTanThinPrismFisheyeCameraModel>(
       m, "RadTanThinPrismFisheyeCameraModel", camera_intrinsics_model)
@@ -271,17 +272,17 @@ void BindCameraModels(py::module& m) {
       .def("RadialDistortion5", &theia::RadTanThinPrismFisheyeCameraModel::RadialDistortion5)
       .def("RadialDistortion6", &theia::RadTanThinPrismFisheyeCameraModel::RadialDistortion6)
       .def("SetRadialDistortion", &theia::RadTanThinPrismFisheyeCameraModel::SetRadialDistortion,
-           py::arg("radial_distortion_1"), py::arg("radial_distortion_2"), py::arg("radial_distortion_3"), py::arg("radial_distortion_4"), py::arg("radial_distortion_5"), py::arg("radial_distortion_6"))
+           nb::arg("radial_distortion_1"), nb::arg("radial_distortion_2"), nb::arg("radial_distortion_3"), nb::arg("radial_distortion_4"), nb::arg("radial_distortion_5"), nb::arg("radial_distortion_6"))
       .def("TangentialDistortion1", &theia::RadTanThinPrismFisheyeCameraModel::TangentialDistortion1)
       .def("TangentialDistortion2", &theia::RadTanThinPrismFisheyeCameraModel::TangentialDistortion2)
       .def("SetTangentialDistortion", &theia::RadTanThinPrismFisheyeCameraModel::SetTangentialDistortion,
-           py::arg("tangential_distortion_1"), py::arg("tangential_distortion_2"))
+           nb::arg("tangential_distortion_1"), nb::arg("tangential_distortion_2"))
       .def("ThinPrismDistortion1", &theia::RadTanThinPrismFisheyeCameraModel::ThinPrismDistortion1)
       .def("ThinPrismDistortion2", &theia::RadTanThinPrismFisheyeCameraModel::ThinPrismDistortion2)
       .def("ThinPrismDistortion3", &theia::RadTanThinPrismFisheyeCameraModel::ThinPrismDistortion3)
       .def("ThinPrismDistortion4", &theia::RadTanThinPrismFisheyeCameraModel::ThinPrismDistortion4)
       .def("SetThinPrismDistortion", &theia::RadTanThinPrismFisheyeCameraModel::SetThinPrismDistortion,
-           py::arg("thin_prism_distortion_1"), py::arg("thin_prism_distortion_2"), py::arg("thin_prism_distortion_3"), py::arg("thin_prism_distortion_4"));
+           nb::arg("thin_prism_distortion_1"), nb::arg("thin_prism_distortion_2"), nb::arg("thin_prism_distortion_3"), nb::arg("thin_prism_distortion_4"));
 }
 
 }  // namespace sfm

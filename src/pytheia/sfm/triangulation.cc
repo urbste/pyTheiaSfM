@@ -43,72 +43,74 @@
 namespace pytheia {
 namespace sfm {
 
-void BindTriangulation(py::module& m) {
+void BindTriangulation(nb::module_& m) {
   // triangulation
   m.def("Triangulate", theia::TriangulateWrapper,
-        py::arg("pose1"), py::arg("pose2"), py::arg("point1"),
-        py::arg("point2"));
+        nb::arg("pose1"), nb::arg("pose2"), nb::arg("point1"),
+        nb::arg("point2"));
   m.def("TriangulateMidpoint", theia::TriangulateMidpointWrapper,
-        py::arg("origins"), py::arg("ray_directions"));
+        nb::arg("origins"), nb::arg("ray_directions"));
   m.def("TriangulateDLT", theia::TriangulateDLTWrapper,
-        py::arg("pose1"), py::arg("pose2"), py::arg("point1"),
-        py::arg("point2"));
+        nb::arg("pose1"), nb::arg("pose2"), nb::arg("point1"),
+        nb::arg("point2"));
   m.def("TriangulateNViewSVD", theia::TriangulateNViewSVDWrapper,
-        py::arg("poses"), py::arg("points"));
+        nb::arg("poses"), nb::arg("points"));
   m.def("TriangulateNView", theia::TriangulateNViewWrapper,
-        py::arg("poses"), py::arg("points"));
+        nb::arg("poses"), nb::arg("points"));
   m.def("IsTriangulatedPointInFrontOfCameras",
         theia::IsTriangulatedPointInFrontOfCameras,
-        py::arg("correspondence"), py::arg("rotation"), py::arg("position"));
+        nb::arg("correspondence"), nb::arg("rotation"), nb::arg("position"));
   m.def("SufficientTriangulationAngle", theia::SufficientTriangulationAngle,
-        py::arg("ray_directions"), py::arg("min_triangulation_angle_degrees"));
+        nb::arg("ray_directions"), nb::arg("min_triangulation_angle_degrees"));
 
   // Reconstruction Options
-  py::enum_<theia::TriangulationMethodType>(m, "TriangulationMethodType")
+  MakeEnum<theia::TriangulationMethodType>(m, "TriangulationMethodType")
       .value("MIDPOINT", theia::TriangulationMethodType::MIDPOINT)
       .value("SVD", theia::TriangulationMethodType::SVD)
       .value("L2_MINIMIZATION", theia::TriangulationMethodType::L2_MINIMIZATION)
       .export_values();
 
   // Track Estimator Options
-  py::class_<theia::TrackEstimator::Options>(m, "TrackEstimatorOptions")
-      .def(py::init<>())
-      .def_readwrite("num_threads",
+  nb::class_<theia::TrackEstimator::Options>(m, "TrackEstimatorOptions")
+      .def(nb::init<>())
+      .def_rw("num_threads",
                      &theia::TrackEstimator::Options::num_threads)
-      .def_readwrite("max_acceptable_reprojection_error_pixels",
+      .def_rw("max_acceptable_reprojection_error_pixels",
                      &theia::TrackEstimator::Options::
                          max_acceptable_reprojection_error_pixels)
-      .def_readwrite(
+      .def_rw(
           "min_triangulation_angle_degrees",
           &theia::TrackEstimator::Options::min_triangulation_angle_degrees)
-      .def_readwrite("bundle_adjustment",
-                     &theia::TrackEstimator::Options::bundle_adjustment)
-      .def_readwrite("multithreaded_step_size",
+      .def_prop_rw("bundle_adjustment",
+                   BoolGetter(&theia::TrackEstimator::Options::bundle_adjustment),
+                   BoolSetter(&theia::TrackEstimator::Options::bundle_adjustment))
+      .def_rw("multithreaded_step_size",
                      &theia::TrackEstimator::Options::multithreaded_step_size)
-      .def_readwrite("triangulation_method",
+      .def_rw("triangulation_method",
                      &theia::TrackEstimator::Options::triangulation_method);
 
   // Track Estimator Summary
-  py::class_<theia::TrackEstimator::Summary>(m, "TrackEstimatorSummary")
-      .def_readwrite(
+  nb::class_<theia::TrackEstimator::Summary>(m, "TrackEstimatorSummary")
+      .def_rw(
           "input_num_estimated_tracks",
           &theia::TrackEstimator::Summary::input_num_estimated_tracks)
-      .def_readwrite(
+      .def_rw(
           "num_triangulation_attempts",
           &theia::TrackEstimator::Summary::num_triangulation_attempts)
-      .def_readwrite("estimated_tracks",
+      .def_rw("estimated_tracks",
                      &theia::TrackEstimator::Summary::estimated_tracks);
 
   // Track Estimator class
-  py::class_<theia::TrackEstimator>(m, "TrackEstimator")
-      .def(py::init<const theia::TrackEstimator::Options&,
+  nb::class_<theia::TrackEstimator>(m, "TrackEstimator")
+      .def(nb::init<const theia::TrackEstimator::Options&,
                     theia::Reconstruction*>(),
-           py::arg("options"),
-           py::arg("reconstruction"))
+           nb::keep_alive<1, 3>(),
+           nb::arg("options"),
+           nb::arg("reconstruction"))
       .def("EstimateAllTracks", &theia::TrackEstimator::EstimateAllTracks)
       .def("EstimateTracks",
            &theia::TrackEstimator::EstimateTracks,
-           py::arg("track_ids"));
+           nb::arg("track_ids"));
 }
 
 }  // namespace sfm

@@ -51,34 +51,37 @@
 namespace pytheia {
 namespace sfm {
 
-void BindRotationEstimation(py::module& m) {
-  py::class_<theia::RotationOnlyRefinerOptions>(m, "RotationOnlyRefinerOptions")
-      .def(py::init<>())
-      .def_readwrite("num_outer_iterations",
+void BindRotationEstimation(nb::module_& m) {
+  nb::class_<theia::RotationOnlyRefinerOptions>(m, "RotationOnlyRefinerOptions")
+      .def(nb::init<>())
+      .def_rw("num_outer_iterations",
                      &theia::RotationOnlyRefinerOptions::num_outer_iterations)
-      .def_readwrite("max_num_iterations",
+      .def_rw("max_num_iterations",
                      &theia::RotationOnlyRefinerOptions::max_num_iterations)
-      .def_readwrite("loss_scale_px",
+      .def_rw("loss_scale_px",
                      &theia::RotationOnlyRefinerOptions::loss_scale_px)
-      .def_readwrite("max_observations_per_view",
+      .def_rw("max_observations_per_view",
                      &theia::RotationOnlyRefinerOptions::
                          max_observations_per_view)
-      .def_readwrite("max_tracks_per_triplet",
+      .def_rw("max_tracks_per_triplet",
                      &theia::RotationOnlyRefinerOptions::max_tracks_per_triplet)
-      .def_readwrite("use_two_view_tuples",
-                     &theia::RotationOnlyRefinerOptions::use_two_view_tuples)
-      .def_readwrite("require_view_graph_edges",
-                     &theia::RotationOnlyRefinerOptions::
-                         require_view_graph_edges)
-      .def_readwrite("max_reference_candidates",
+      .def_prop_rw("use_two_view_tuples",
+                   BoolGetter(&theia::RotationOnlyRefinerOptions::use_two_view_tuples),
+                   BoolSetter(&theia::RotationOnlyRefinerOptions::use_two_view_tuples))
+      .def_prop_rw("require_view_graph_edges",
+                   BoolGetter(&theia::RotationOnlyRefinerOptions::
+                                  require_view_graph_edges),
+                   BoolSetter(&theia::RotationOnlyRefinerOptions::
+                                  require_view_graph_edges))
+      .def_rw("max_reference_candidates",
                      &theia::RotationOnlyRefinerOptions::
                          max_reference_candidates)
-      .def_readwrite("tuple_gate_px",
+      .def_rw("tuple_gate_px",
                      &theia::RotationOnlyRefinerOptions::tuple_gate_px)
-      .def_readwrite(
+      .def_rw(
           "verify_observations_px",
           &theia::RotationOnlyRefinerOptions::verify_observations_px)
-      .def_readwrite("num_threads",
+      .def_rw("num_threads",
                      &theia::RotationOnlyRefinerOptions::num_threads);
 
   // Returns (success, refined orientations). On failure the orientations are
@@ -96,84 +99,84 @@ void BindRotationEstimation(py::module& m) {
             options, reconstruction, view_pairs, &refined);
         return std::make_tuple(success, success ? refined : orientations);
       },
-      py::arg("options"), py::arg("reconstruction"), py::arg("view_pairs"),
-      py::arg("orientations"));
+      nb::arg("options"), nb::arg("reconstruction"), nb::arg("view_pairs"),
+      nb::arg("orientations"));
 
   // base RotationEstimator class
-  py::class_<theia::RotationEstimator>(m, "RotationEstimator");
+  nb::class_<theia::RotationEstimator>(m, "RotationEstimator");
 
-  py::class_<theia::RobustRotationEstimator::Options>(
+  nb::class_<theia::RobustRotationEstimator::Options>(
       m, "RobustRotationEstimatorOptions")
-      .def(py::init<>())
-      .def_readwrite(
+      .def(nb::init<>())
+      .def_rw(
           "max_num_l1_iterations",
           &theia::RobustRotationEstimator::Options::max_num_l1_iterations)
-      .def_readwrite("l1_step_convergence_threshold",
+      .def_rw("l1_step_convergence_threshold",
                      &theia::RobustRotationEstimator::Options::
                          l1_step_convergence_threshold)
-      .def_readwrite(
+      .def_rw(
           "max_num_irls_iterations",
           &theia::RobustRotationEstimator::Options::max_num_irls_iterations)
-      .def_readwrite("irls_step_convergence_threshold",
+      .def_rw("irls_step_convergence_threshold",
                      &theia::RobustRotationEstimator::Options::
                          irls_step_convergence_threshold)
-      .def_readwrite(
+      .def_rw(
           "irls_loss_parameter_sigma",
           &theia::RobustRotationEstimator::Options::irls_loss_parameter_sigma);
 
   // Global Rotation Estimators
-  py::class_<theia::RobustRotationEstimator, theia::RotationEstimator>(
+  nb::class_<theia::RobustRotationEstimator, theia::RotationEstimator>(
       m, "RobustRotationEstimator")
-      .def(py::init<const theia::RobustRotationEstimator::Options&>(),
-           py::arg("options"))
+      .def(nb::init<const theia::RobustRotationEstimator::Options&>(),
+           nb::arg("options"))
       .def("EstimateRotations",
            &theia::RobustRotationEstimator::EstimateRotationsWrapper,
-           py::arg("view_pairs"),
-           py::arg("global_orientations"))
+           nb::arg("view_pairs"),
+           nb::arg("global_orientations"))
       .def("AddRelativeRotationConstraint",
            &theia::RobustRotationEstimator::AddRelativeRotationConstraint,
-           py::arg("view_id_pair"),
-           py::arg("relative_rotation"))
+           nb::arg("view_id_pair"),
+           nb::arg("relative_rotation"))
       .def("SetFixedGlobalRotations",
            &theia::RobustRotationEstimator::SetFixedGlobalRotations,
-           py::arg("fixed_views"));
+           nb::arg("fixed_views"));
 
-  py::class_<theia::NonlinearRotationEstimator, theia::RotationEstimator>(
+  nb::class_<theia::NonlinearRotationEstimator, theia::RotationEstimator>(
       m, "NonlinearRotationEstimator")
-      .def(py::init<>())
-      .def(py::init<double>(), py::arg("robust_loss_width"))
+      .def(nb::init<>())
+      .def(nb::init<double>(), nb::arg("robust_loss_width"))
       .def("EstimateRotations",
            &theia::NonlinearRotationEstimator::EstimateRotationsWrapper,
-           py::arg("view_pairs"),
-           py::arg("global_orientations"));
+           nb::arg("view_pairs"),
+           nb::arg("global_orientations"));
 
-  py::class_<theia::LinearRotationEstimator, theia::RotationEstimator>(
+  nb::class_<theia::LinearRotationEstimator, theia::RotationEstimator>(
       m, "LinearRotationEstimator")
-      .def(py::init<>())
+      .def(nb::init<>())
       .def("AddRelativeRotationConstraint",
            &theia::LinearRotationEstimator::AddRelativeRotationConstraint,
-           py::arg("view_id_pair"),
-           py::arg("relative_rotation"))
+           nb::arg("view_id_pair"),
+           nb::arg("relative_rotation"))
       .def("EstimateRotations",
            &theia::LinearRotationEstimator::EstimateRotationsWrapper,
-           py::arg("view_pairs"),
-           py::arg("global_orientations"));
+           nb::arg("view_pairs"),
+           nb::arg("global_orientations"));
 
-  py::class_<theia::LagrangeDualRotationEstimator, theia::RotationEstimator>(
+  nb::class_<theia::LagrangeDualRotationEstimator, theia::RotationEstimator>(
       m, "LagrangeDualRotationEstimator")
-      .def(py::init<>())
+      .def(nb::init<>())
       .def("EstimateRotations",
            &theia::LagrangeDualRotationEstimator::EstimateRotationsWrapper,
-           py::arg("view_pairs"),
-           py::arg("global_orientations"));
+           nb::arg("view_pairs"),
+           nb::arg("global_orientations"));
 
-  py::class_<theia::HybridRotationEstimator, theia::RotationEstimator>(
+  nb::class_<theia::HybridRotationEstimator, theia::RotationEstimator>(
       m, "HybridRotationEstimator")
-      .def(py::init<>())
+      .def(nb::init<>())
       .def("EstimateRotations",
            &theia::HybridRotationEstimator::EstimateRotationsWrapper,
-           py::arg("view_pairs"),
-           py::arg("global_orientations"));
+           nb::arg("view_pairs"),
+           nb::arg("global_orientations"));
 }
 
 }  // namespace sfm

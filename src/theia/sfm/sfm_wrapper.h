@@ -93,7 +93,7 @@ void AddFullFeatureCorrespondencesToTrackBuilderWrapper(
     const std::vector<Feature>& features2,
     TrackBuilder& track_builder);
 
-// Batch view-graph edges + track-builder correspondences (single pybind call).
+// Batch view-graph edges + track-builder correspondences (single Python call).
 void BulkAddViewGraphEdgesAndCorrespondencesWrapper(
     ViewGraph& view_graph,
     TrackBuilder& track_builder,

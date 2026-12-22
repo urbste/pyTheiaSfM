@@ -53,97 +53,114 @@
 namespace pytheia {
 namespace sfm {
 
-void BindBundleAdjustment(py::module& m) {
-  py::enum_<theia::BundleAdjustmentBackend>(m, "BundleAdjustmentBackend")
+void BindBundleAdjustment(nb::module_& m) {
+  MakeEnum<theia::BundleAdjustmentBackend>(m, "BundleAdjustmentBackend")
       .value("GENERAL", theia::BundleAdjustmentBackend::GENERAL)
       .value("CERES", theia::BundleAdjustmentBackend::CERES)
       .value("FAST_NATIVE", theia::BundleAdjustmentBackend::FAST_NATIVE)
       .value("AUTO", theia::BundleAdjustmentBackend::AUTO)
       .export_values();
+  // export_values() leaves out aliases.
+  m.attr("CERES") = theia::BundleAdjustmentBackend::CERES;
 
-  py::class_<theia::BundleAdjustmentOptions>(m, "BundleAdjustmentOptions")
-      .def(py::init<>())
-      .def_readwrite("loss_function_type",
+  nb::class_<theia::BundleAdjustmentOptions>(m, "BundleAdjustmentOptions")
+      .def(nb::init<>())
+      .def_rw("loss_function_type",
                      &theia::BundleAdjustmentOptions::loss_function_type)
-      .def_readwrite("robust_loss_width",
+      .def_rw("robust_loss_width",
                      &theia::BundleAdjustmentOptions::robust_loss_width)
-      .def_readwrite("linear_solver_type",
+      .def_rw("linear_solver_type",
                      &theia::BundleAdjustmentOptions::linear_solver_type)
-      .def_readwrite("preconditioner_type",
+      .def_rw("preconditioner_type",
                      &theia::BundleAdjustmentOptions::preconditioner_type)
-      .def_readwrite("visibility_clustering_type",
+      .def_rw("visibility_clustering_type",
                      &theia::BundleAdjustmentOptions::visibility_clustering_type)
-      .def_readwrite("verbose", &theia::BundleAdjustmentOptions::verbose)
-      .def_readwrite(
-          "constant_camera_orientation",
-          &theia::BundleAdjustmentOptions::constant_camera_orientation)
-      .def_readwrite("constant_camera_position",
-                     &theia::BundleAdjustmentOptions::constant_camera_position)
-      .def_readwrite("intrinsics_to_optimize",
+      .def_prop_rw("verbose",
+                   BoolGetter(&theia::BundleAdjustmentOptions::verbose),
+                   BoolSetter(&theia::BundleAdjustmentOptions::verbose))
+      .def_prop_rw("constant_camera_orientation",
+                   BoolGetter(&theia::BundleAdjustmentOptions::constant_camera_orientation),
+                   BoolSetter(&theia::BundleAdjustmentOptions::constant_camera_orientation))
+      .def_prop_rw("constant_camera_position",
+                   BoolGetter(&theia::BundleAdjustmentOptions::constant_camera_position),
+                   BoolSetter(&theia::BundleAdjustmentOptions::constant_camera_position))
+      .def_rw("intrinsics_to_optimize",
                      &theia::BundleAdjustmentOptions::intrinsics_to_optimize)
-      .def_readwrite("num_threads",
+      .def_rw("num_threads",
                      &theia::BundleAdjustmentOptions::num_threads)
-      .def_readwrite("max_num_iterations",
+      .def_rw("max_num_iterations",
                      &theia::BundleAdjustmentOptions::max_num_iterations)
-      .def_readwrite(
+      .def_rw(
           "max_solver_time_in_seconds",
           &theia::BundleAdjustmentOptions::max_solver_time_in_seconds)
-      .def_readwrite("use_inner_iterations",
-                     &theia::BundleAdjustmentOptions::use_inner_iterations)
-      .def_readwrite("function_tolerance",
+      .def_prop_rw("use_inner_iterations",
+                   BoolGetter(&theia::BundleAdjustmentOptions::use_inner_iterations),
+                   BoolSetter(&theia::BundleAdjustmentOptions::use_inner_iterations))
+      .def_rw("function_tolerance",
                      &theia::BundleAdjustmentOptions::function_tolerance)
-      .def_readwrite("gradient_tolerance",
+      .def_rw("gradient_tolerance",
                      &theia::BundleAdjustmentOptions::gradient_tolerance)
-      .def_readwrite("parameter_tolerance",
+      .def_rw("parameter_tolerance",
                      &theia::BundleAdjustmentOptions::parameter_tolerance)
-      .def_readwrite("max_trust_region_radius",
+      .def_rw("max_trust_region_radius",
                      &theia::BundleAdjustmentOptions::max_trust_region_radius)
-      .def_readwrite("use_position_priors",
-                     &theia::BundleAdjustmentOptions::use_position_priors)
-      .def_readwrite("use_orientation_priors",
-                     &theia::BundleAdjustmentOptions::use_orientation_priors)
-      .def_readwrite("use_gravity_priors",
-                     &theia::BundleAdjustmentOptions::use_gravity_priors)
-      .def_readwrite("gravity_prior_error_type",
+      .def_prop_rw("use_position_priors",
+                   BoolGetter(&theia::BundleAdjustmentOptions::use_position_priors),
+                   BoolSetter(&theia::BundleAdjustmentOptions::use_position_priors))
+      .def_prop_rw("use_orientation_priors",
+                   BoolGetter(&theia::BundleAdjustmentOptions::use_orientation_priors),
+                   BoolSetter(&theia::BundleAdjustmentOptions::use_orientation_priors))
+      .def_prop_rw("use_gravity_priors",
+                   BoolGetter(&theia::BundleAdjustmentOptions::use_gravity_priors),
+                   BoolSetter(&theia::BundleAdjustmentOptions::use_gravity_priors))
+      .def_rw("gravity_prior_error_type",
                      &theia::BundleAdjustmentOptions::gravity_prior_error_type)
-      .def_readwrite("gravity_world_direction",
+      .def_rw("gravity_world_direction",
                      &theia::BundleAdjustmentOptions::gravity_world_direction)
-      .def_readwrite("use_depth_priors",
-                     &theia::BundleAdjustmentOptions::use_depth_priors)
-      .def_readwrite("orthographic_camera",
-                     &theia::BundleAdjustmentOptions::orthographic_camera)
-      .def_readwrite("analytic_jacobians",
-                     &theia::BundleAdjustmentOptions::analytic_jacobians)
-      .def_readwrite("use_homogeneous_point_parametrization",
-                     &theia::BundleAdjustmentOptions::
-                         use_homogeneous_point_parametrization)
-      .def_readwrite("robust_loss_width_depth_prior",
+      .def_prop_rw("use_depth_priors",
+                   BoolGetter(&theia::BundleAdjustmentOptions::use_depth_priors),
+                   BoolSetter(&theia::BundleAdjustmentOptions::use_depth_priors))
+      .def_prop_rw("orthographic_camera",
+                   BoolGetter(&theia::BundleAdjustmentOptions::orthographic_camera),
+                   BoolSetter(&theia::BundleAdjustmentOptions::orthographic_camera))
+      .def_prop_rw("analytic_jacobians",
+                   BoolGetter(&theia::BundleAdjustmentOptions::analytic_jacobians),
+                   BoolSetter(&theia::BundleAdjustmentOptions::analytic_jacobians))
+      .def_prop_rw("use_homogeneous_point_parametrization",
+                   BoolGetter(&theia::BundleAdjustmentOptions::
+                                  use_homogeneous_point_parametrization),
+                   BoolSetter(&theia::BundleAdjustmentOptions::
+                                  use_homogeneous_point_parametrization))
+      .def_rw("robust_loss_width_depth_prior",
                      &theia::BundleAdjustmentOptions::robust_loss_width_depth_prior)
-      .def_readwrite("use_point_priors",
-                     &theia::BundleAdjustmentOptions::use_point_priors)
-      .def_readwrite("robust_loss_width_point_prior",
+      .def_prop_rw("use_point_priors",
+                   BoolGetter(&theia::BundleAdjustmentOptions::use_point_priors),
+                   BoolSetter(&theia::BundleAdjustmentOptions::use_point_priors))
+      .def_rw("robust_loss_width_point_prior",
                      &theia::BundleAdjustmentOptions::
                          robust_loss_width_point_prior)
-      .def_readwrite(
-          "use_inverse_depth_parametrization",
-          &theia::BundleAdjustmentOptions::use_inverse_depth_parametrization)
-      .def_readwrite("use_mixed_precision_solves",
-                     &theia::BundleAdjustmentOptions::use_mixed_precision_solves)
-      .def_readwrite("max_num_refinement_iterations",
+      .def_prop_rw("use_inverse_depth_parametrization",
+                   BoolGetter(&theia::BundleAdjustmentOptions::use_inverse_depth_parametrization),
+                   BoolSetter(&theia::BundleAdjustmentOptions::use_inverse_depth_parametrization))
+      .def_prop_rw("use_mixed_precision_solves",
+                   BoolGetter(&theia::BundleAdjustmentOptions::use_mixed_precision_solves),
+                   BoolSetter(&theia::BundleAdjustmentOptions::use_mixed_precision_solves))
+      .def_rw("max_num_refinement_iterations",
                      &theia::BundleAdjustmentOptions::max_num_refinement_iterations)
-      .def_readwrite("dense_linear_algebra_library_type",
+      .def_rw("dense_linear_algebra_library_type",
                      &theia::BundleAdjustmentOptions::dense_linear_algebra_library_type)
-      .def_readwrite("sparse_linear_algebra_library_type",
+      .def_rw("sparse_linear_algebra_library_type",
                      &theia::BundleAdjustmentOptions::sparse_linear_algebra_library_type)
-      .def_readwrite("optimize_for_forward_facing_trajectory",
-                     &theia::BundleAdjustmentOptions::optimize_for_forward_facing_trajectory)
-      .def_readwrite("backend", &theia::BundleAdjustmentOptions::backend)
-      .def_readwrite("fast_ba_max_avg_bandwidth",
+      .def_prop_rw("optimize_for_forward_facing_trajectory",
+                   BoolGetter(&theia::BundleAdjustmentOptions::optimize_for_forward_facing_trajectory),
+                   BoolSetter(&theia::BundleAdjustmentOptions::optimize_for_forward_facing_trajectory))
+      .def_rw("backend", &theia::BundleAdjustmentOptions::backend)
+      .def_rw("fast_ba_max_avg_bandwidth",
                      &theia::BundleAdjustmentOptions::fast_ba_max_avg_bandwidth);
 
   // Bundle Adjustment
   // Expose native optimization solver enums to configure solver from Python.
-  py::enum_<theia::opt::LinearSolverType>(m, "LinearSolverType")
+  MakeEnum<theia::opt::LinearSolverType>(m, "LinearSolverType")
       .value("DENSE_QR", theia::opt::LinearSolverType::DENSE_QR)
       .value("DENSE_NORMAL_CHOLESKY", theia::opt::LinearSolverType::DENSE_NORMAL_CHOLESKY)
       .value("DENSE_SCHUR", theia::opt::LinearSolverType::DENSE_SCHUR)
@@ -153,7 +170,7 @@ void BindBundleAdjustment(py::module& m) {
       .value("CGNR", theia::opt::LinearSolverType::CGNR)
       .export_values();
 
-  py::enum_<theia::opt::PreconditionerType>(m, "PreconditionerType")
+  MakeEnum<theia::opt::PreconditionerType>(m, "PreconditionerType")
       .value("IDENTITY", theia::opt::PreconditionerType::IDENTITY)
       .value("JACOBI", theia::opt::PreconditionerType::JACOBI)
       .value("SCHUR_JACOBI", theia::opt::PreconditionerType::SCHUR_JACOBI)
@@ -161,23 +178,23 @@ void BindBundleAdjustment(py::module& m) {
       .value("CLUSTER_TRIDIAGONAL", theia::opt::PreconditionerType::CLUSTER_TRIDIAGONAL)
       .export_values();
 
-  py::enum_<theia::opt::VisibilityClusteringType>(m, "VisibilityClusteringType")
+  MakeEnum<theia::opt::VisibilityClusteringType>(m, "VisibilityClusteringType")
       .value("SINGLE_LINKAGE", theia::opt::VisibilityClusteringType::SINGLE_LINKAGE)
       .value("CANONICAL_VIEWS", theia::opt::VisibilityClusteringType::CANONICAL_VIEWS)
       .export_values();
 
-  py::enum_<theia::opt::DenseLinearAlgebraLibraryType>(m, "DenseLinearAlgebraLibraryType")
+  MakeEnum<theia::opt::DenseLinearAlgebraLibraryType>(m, "DenseLinearAlgebraLibraryType")
       .value("EIGEN", theia::opt::DenseLinearAlgebraLibraryType::EIGEN)
       .value("LAPACK", theia::opt::DenseLinearAlgebraLibraryType::LAPACK)
       .export_values();
 
-  py::enum_<theia::opt::SparseLinearAlgebraLibraryType>(m, "SparseLinearAlgebraLibraryType")
+  MakeEnum<theia::opt::SparseLinearAlgebraLibraryType>(m, "SparseLinearAlgebraLibraryType")
       .value("SUITE_SPARSE", theia::opt::SparseLinearAlgebraLibraryType::SUITE_SPARSE)
       .value("EIGEN_SPARSE", theia::opt::SparseLinearAlgebraLibraryType::EIGEN_SPARSE)
       .value("ACCELERATE_SPARSE", theia::opt::SparseLinearAlgebraLibraryType::ACCELERATE_SPARSE)
       .export_values();
 
-  py::enum_<theia::OptimizeIntrinsicsType>(m, "OptimizeIntrinsicsType")
+  MakeEnum<theia::OptimizeIntrinsicsType>(m, "OptimizeIntrinsicsType")
       .value("NONE", theia::OptimizeIntrinsicsType::NONE)
       .value("FOCAL_LENGTH", theia::OptimizeIntrinsicsType::FOCAL_LENGTH)
       .value("ASPECT_RATIO", theia::OptimizeIntrinsicsType::ASPECT_RATIO)
@@ -196,12 +213,12 @@ void BindBundleAdjustment(py::module& m) {
       .value("ALL", theia::OptimizeIntrinsicsType::ALL)
       .export_values();
 
-  py::enum_<theia::GravityPriorErrorType>(m, "GravityPriorErrorType")
+  MakeEnum<theia::GravityPriorErrorType>(m, "GravityPriorErrorType")
       .value("VECTOR_DIFF", theia::GravityPriorErrorType::VECTOR_DIFF)
       .value("DIRECTION_CROSS", theia::GravityPriorErrorType::DIRECTION_CROSS)
       .export_values();
 
-  py::enum_<theia::LossFunctionType>(m, "LossFunctionType")
+  MakeEnum<theia::LossFunctionType>(m, "LossFunctionType")
       .value("TRIVIAL", theia::LossFunctionType::TRIVIAL)
       .value("HUBER", theia::LossFunctionType::HUBER)
       .value("SOFTLONE", theia::LossFunctionType::SOFTLONE)
@@ -210,73 +227,75 @@ void BindBundleAdjustment(py::module& m) {
       .value("TUKEY", theia::LossFunctionType::TUKEY)
       .export_values();
 
-  py::enum_<theia::TrackParametrizationType>(m, "TrackParametrizationType")
+  MakeEnum<theia::TrackParametrizationType>(m, "TrackParametrizationType")
       .value("XYZW", theia::TrackParametrizationType::XYZW)
       .value("XYZW_MANIFOLD", theia::TrackParametrizationType::XYZW_MANIFOLD)
       .value("INVERSE_DEPTH", theia::TrackParametrizationType::INVERSE_DEPTH)
       .export_values();
 
   // TwoViewBundleAdjustmentOptions
-  py::class_<theia::TwoViewBundleAdjustmentOptions>(
+  nb::class_<theia::TwoViewBundleAdjustmentOptions>(
       m, "TwoViewBundleAdjustmentOptions")
-      .def(py::init<>())
-      .def_readwrite("ba_options",
+      .def(nb::init<>())
+      .def_rw("ba_options",
                      &theia::TwoViewBundleAdjustmentOptions::ba_options)
-      .def_readwrite(
-          "constant_camera1_intrinsics",
-          &theia::TwoViewBundleAdjustmentOptions::constant_camera1_intrinsics)
-      .def_readwrite(
-          "constant_camera2_intrinsics",
-          &theia::TwoViewBundleAdjustmentOptions::constant_camera2_intrinsics);
+      .def_prop_rw("constant_camera1_intrinsics",
+                   BoolGetter(&theia::TwoViewBundleAdjustmentOptions::constant_camera1_intrinsics),
+                   BoolSetter(&theia::TwoViewBundleAdjustmentOptions::constant_camera1_intrinsics))
+      .def_prop_rw("constant_camera2_intrinsics",
+                   BoolGetter(&theia::TwoViewBundleAdjustmentOptions::constant_camera2_intrinsics),
+                   BoolSetter(&theia::TwoViewBundleAdjustmentOptions::constant_camera2_intrinsics));
 
-  py::class_<theia::BundleAdjustmentSummary>(m, "BundleAdjustmentSummary")
-      .def(py::init<>())
-      .def_readwrite("success", &theia::BundleAdjustmentSummary::success)
-      .def_readwrite("initial_cost",
+  nb::class_<theia::BundleAdjustmentSummary>(m, "BundleAdjustmentSummary")
+      .def(nb::init<>())
+      .def_prop_rw("success",
+                   BoolGetter(&theia::BundleAdjustmentSummary::success),
+                   BoolSetter(&theia::BundleAdjustmentSummary::success))
+      .def_rw("initial_cost",
                      &theia::BundleAdjustmentSummary::initial_cost)
-      .def_readwrite("final_cost", &theia::BundleAdjustmentSummary::final_cost)
-      .def_readwrite("setup_time_in_seconds",
+      .def_rw("final_cost", &theia::BundleAdjustmentSummary::final_cost)
+      .def_rw("setup_time_in_seconds",
                      &theia::BundleAdjustmentSummary::setup_time_in_seconds)
-      .def_readwrite("solve_time_in_seconds",
+      .def_rw("solve_time_in_seconds",
                      &theia::BundleAdjustmentSummary::solve_time_in_seconds);
 
   m.def("BundleAdjustPartialReconstruction",
         theia::BundleAdjustPartialReconstructionWrapper,
-        py::arg("options"),
-        py::arg("views_to_optimize"),
-        py::arg("tracks_to_optimize"),
-        py::arg("reconstruction"));
+        nb::arg("options"),
+        nb::arg("views_to_optimize"),
+        nb::arg("tracks_to_optimize"),
+        nb::arg("reconstruction"));
   m.def("BundleAdjustPartialViewsConstant",
         theia::BundleAdjustPartialViewsConstantWrapper,
-        py::arg("options"),
-        py::arg("var_view_ids"),
-        py::arg("const_view_ids"),
-        py::arg("reconstruction"));
+        nb::arg("options"),
+        nb::arg("var_view_ids"),
+        nb::arg("const_view_ids"),
+        nb::arg("reconstruction"));
   m.def("BundleAdjustReconstructionWithConstantTracks",
         theia::BundleAdjustReconstructionWithConstantTracksWrapper,
-        py::arg("options"),
-        py::arg("constant_track_ids"),
-        py::arg("reconstruction"));
+        nb::arg("options"),
+        nb::arg("constant_track_ids"),
+        nb::arg("reconstruction"));
   m.def("BundleAdjustReconstructionWithRelativePoseEdges",
         theia::BundleAdjustReconstructionWithRelativePoseEdgesWrapper,
-        py::arg("options"),
-        py::arg("relative_pose_constraints"),
-        py::arg("reconstruction"));
+        nb::arg("options"),
+        nb::arg("relative_pose_constraints"),
+        nb::arg("reconstruction"));
   m.def("BundleAdjustPartialViewsConstantWithRelativePoseEdges",
         theia::BundleAdjustPartialViewsConstantWithRelativePoseEdgesWrapper,
-        py::arg("options"),
-        py::arg("var_view_ids"),
-        py::arg("const_view_ids"),
-        py::arg("relative_pose_constraints"),
-        py::arg("reconstruction"));
+        nb::arg("options"),
+        nb::arg("var_view_ids"),
+        nb::arg("const_view_ids"),
+        nb::arg("relative_pose_constraints"),
+        nb::arg("reconstruction"));
   m.def("BundleAdjustReconstruction",
         theia::BundleAdjustReconstructionWrapper,
-        py::arg("options"),
-        py::arg("reconstruction"));
+        nb::arg("options"),
+        nb::arg("reconstruction"));
   m.def("BundleAdjustRigReconstruction",
         theia::BundleAdjustRigReconstructionWrapper,
-        py::arg("options"),
-        py::arg("reconstruction"));
+        nb::arg("options"),
+        nb::arg("reconstruction"));
   m.def(
       "BundleAdjustBALFile",
       [](const std::string& bal_file,
@@ -286,78 +305,78 @@ void BindBundleAdjustment(py::module& m) {
         if (!ok) summary.success = false;
         return summary;
       },
-      py::arg("bal_file"),
-      py::arg("options"));
+      nb::arg("bal_file"),
+      nb::arg("options"));
   m.def("BundleAdjustView",
         theia::BundleAdjustViewWrapper,
-        py::arg("reconstruction"),
-        py::arg("options"),
-        py::arg("view_id"));
+        nb::arg("reconstruction"),
+        nb::arg("options"),
+        nb::arg("view_id"));
   m.def("BundleAdjustViews",
         theia::BundleAdjustViewsWrapper,
-        py::arg("reconstruction"),
-        py::arg("options"),
-        py::arg("view_ids"));
+        nb::arg("reconstruction"),
+        nb::arg("options"),
+        nb::arg("view_ids"));
   m.def("BundleAdjustViewWithCov",
         theia::BundleAdjustViewWithCovWrapper,
-        py::arg("reconstruction"),
-        py::arg("options"),
-        py::arg("view_id"));
+        nb::arg("reconstruction"),
+        nb::arg("options"),
+        nb::arg("view_id"));
   m.def("BundleAdjustViewsWithCov",
         theia::BundleAdjustViewsWithCovWrapper,
-        py::arg("reconstruction"),
-        py::arg("options"),
-        py::arg("view_ids"));
+        nb::arg("reconstruction"),
+        nb::arg("options"),
+        nb::arg("view_ids"));
 
   m.def("BundleAdjustTrack",
         theia::BundleAdjustTrackWrapper,
-        py::arg("reconstruction"),
-        py::arg("options"),
-        py::arg("track_id"));
+        nb::arg("reconstruction"),
+        nb::arg("options"),
+        nb::arg("track_id"));
   m.def("BundleAdjustTracks",
         theia::BundleAdjustTracksWrapper,
-        py::arg("reconstruction"),
-        py::arg("options"),
-        py::arg("track_ids"));
+        nb::arg("reconstruction"),
+        nb::arg("options"),
+        nb::arg("track_ids"));
   m.def("BundleAdjustTrackWithCov",
         theia::BundleAdjustTrackWithCovWrapper,
-        py::arg("reconstruction"),
-        py::arg("options"),
-        py::arg("track_id"));
+        nb::arg("reconstruction"),
+        nb::arg("options"),
+        nb::arg("track_id"));
   m.def("BundleAdjustTracksWithCov",
         theia::BundleAdjustTracksWithCovWrapper,
-        py::arg("reconstruction"),
-        py::arg("options"),
-        py::arg("track_ids"));
+        nb::arg("reconstruction"),
+        nb::arg("options"),
+        nb::arg("track_ids"));
   m.def("BundleAdjustTwoViewsAngular",
         theia::BundleAdjustTwoViewsAngularWrapper,
-        py::arg("options"),
-        py::arg("correspondences"),
-        py::arg("two_view_info_prior"));
+        nb::arg("options"),
+        nb::arg("correspondences"),
+        nb::arg("two_view_info_prior"));
   m.def("OptimizeRelativePositionWithKnownRotation",
         theia::OptimizeRelativePositionWithKnownRotationWrapper,
-        py::arg("correspondences"),
-        py::arg("rotation1"),
-        py::arg("rotation2"));
+        nb::arg("correspondences"),
+        nb::arg("rotation1"),
+        nb::arg("rotation2"));
 
   m.def("OptimizeAbsolutePoseOnNormFeatures",
         theia::OptimizeAbsolutePoseOnNormFeatures,
-        py::arg("correspondences_2d_3d"),
-        py::arg("rotation_init"),
-        py::arg("position_init"),
-        py::arg("ba_options"));
+        nb::arg("correspondences_2d_3d"),
+        nb::arg("rotation_init"),
+        nb::arg("position_init"),
+        nb::arg("ba_options"));
 
   // Bundle Adjuster
-  py::class_<theia::BundleAdjuster>(m, "BundleAdjuster")
+  nb::class_<theia::BundleAdjuster>(m, "BundleAdjuster")
       // Not constructible from Python: the constructor takes a pointer to an
       // object which the adjuster does not own.
-      .def("AddView", &theia::BundleAdjuster::AddView, py::arg("view_id"))
-      .def("AddTrack", &theia::BundleAdjuster::AddTrack, py::arg("track_id"))
+      .def("AddView", &theia::BundleAdjuster::AddView, nb::arg("view_id"))
+      .def("AddTrack", &theia::BundleAdjuster::AddTrack, nb::arg("track_id"))
       .def(
           "AddInvTrack",
           [](theia::BundleAdjuster& self,
              const theia::TrackId track_id,
-             const bool views_constant,
+             Bool views_constant,
              const std::optional<std::unordered_set<theia::ViewId>>&
                  variable_views) {
             return self.AddInvTrack(
@@ -365,9 +384,9 @@ void BindBundleAdjustment(py::module& m) {
                 views_constant,
                 variable_views ? &*variable_views : nullptr);
           },
-          py::arg("track_id"),
-          py::arg("views_constant") = false,
-          py::arg("variable_views") = py::none())
+          nb::arg("track_id"),
+          nb::arg("views_constant") = false,
+          nb::arg("variable_views") = nb::none())
       .def("Optimize", &theia::BundleAdjuster::Optimize);
 }
 

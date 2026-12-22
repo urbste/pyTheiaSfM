@@ -47,254 +47,265 @@
 namespace pytheia {
 namespace sfm {
 
-void BindPositionEstimation(py::module& m) {
+void BindPositionEstimation(nb::module_& m) {
   // Global SfM
   m.def("ComputeTripletBaselineRatios",
         theia::ComputeTripletBaselineRatiosWrapper,
-        py::arg("triplet"),
-        py::arg("feature1"),
-        py::arg("feature2"),
-        py::arg("feature3"));
+        nb::arg("triplet"),
+        nb::arg("feature1"),
+        nb::arg("feature2"),
+        nb::arg("feature3"));
 
   // Global position estimator options
-  py::class_<theia::PositionEstimator>(m, "PositionEstimator");
+  nb::class_<theia::PositionEstimator>(m, "PositionEstimator");
 
-  py::class_<theia::LinearPositionEstimator::Options>(
+  nb::class_<theia::LinearPositionEstimator::Options>(
       m, "LinearPositionEstimatorOptions")
-      .def(py::init<>())
-      .def_readwrite("num_threads",
+      .def(nb::init<>())
+      .def_rw("num_threads",
                      &theia::LinearPositionEstimator::Options::num_threads)
-      .def_readwrite(
+      .def_rw(
           "max_power_iterations",
           &theia::LinearPositionEstimator::Options::max_power_iterations)
-      .def_readwrite(
+      .def_rw(
           "eigensolver_threshold",
           &theia::LinearPositionEstimator::Options::eigensolver_threshold);
 
   // Global Position Estimators
-  py::class_<theia::LinearPositionEstimator, theia::PositionEstimator>(
+  nb::class_<theia::LinearPositionEstimator, theia::PositionEstimator>(
       m, "LinearPositionEstimator")
-      .def(py::init<const theia::LinearPositionEstimator::Options&,
+      .def(nb::init<const theia::LinearPositionEstimator::Options&,
                     const theia::Reconstruction&>(),
-           py::arg("options"),
-           py::arg("reconstruction"))
+           nb::keep_alive<1, 3>(),
+           nb::arg("options"),
+           nb::arg("reconstruction"))
       .def("EstimatePositions",
            &theia::LinearPositionEstimator::EstimatePositionsWrapper,
-           py::arg("view_pairs"),
-           py::arg("orientation"));
+           nb::arg("view_pairs"),
+           nb::arg("orientation"));
 
-  py::class_<theia::NonlinearPositionEstimator::Options>(
+  nb::class_<theia::NonlinearPositionEstimator::Options>(
       m, "NonlinearPositionEstimatorOptions")
-      .def(py::init<>())
-      .def_readwrite("num_threads",
+      .def(nb::init<>())
+      .def_rw("num_threads",
                      &theia::NonlinearPositionEstimator::Options::num_threads)
-      .def_readwrite(
+      .def_rw(
           "max_num_iterations",
           &theia::NonlinearPositionEstimator::Options::max_num_iterations)
-      .def_readwrite(
+      .def_rw(
           "robust_loss_width",
           &theia::NonlinearPositionEstimator::Options::robust_loss_width)
-      .def_readwrite(
+      .def_rw(
           "min_num_points_per_view",
           &theia::NonlinearPositionEstimator::Options::min_num_points_per_view)
-      .def_readwrite(
+      .def_rw(
           "point_to_camera_weight",
           &theia::NonlinearPositionEstimator::Options::point_to_camera_weight)
       // Deprecated aliases kept for backward compatibility.
-      .def_readwrite(
+      .def_rw(
           "max_power_iterations",
           &theia::NonlinearPositionEstimator::Options::max_num_iterations)
-      .def_readwrite(
+      .def_rw(
           "eigensolver_threshold",
           &theia::NonlinearPositionEstimator::Options::robust_loss_width);
 
-  py::class_<theia::NonlinearPositionEstimator, theia::PositionEstimator>(
+  nb::class_<theia::NonlinearPositionEstimator, theia::PositionEstimator>(
       m, "NonlinearPositionEstimator")
-      .def(py::init<const theia::NonlinearPositionEstimator::Options&,
+      .def(nb::init<const theia::NonlinearPositionEstimator::Options&,
                     const theia::Reconstruction&>(),
-           py::arg("options"),
-           py::arg("reconstruction"))
+           nb::keep_alive<1, 3>(),
+           nb::arg("options"),
+           nb::arg("reconstruction"))
       .def("EstimatePositions",
            &theia::NonlinearPositionEstimator::EstimatePositionsWrapper,
-           py::arg("view_pairs"),
-           py::arg("orientation"))
+           nb::arg("view_pairs"),
+           nb::arg("orientation"))
       .def("EstimateRemainingPositionsInRecon",
            &theia::NonlinearPositionEstimator::
                EstimateRemainingPositionsInReconWrapper,
-           py::arg("fixed_views"),
-           py::arg("views_in_subrecon"),
-           py::arg("view_pairs_sub_recon"));
+           nb::arg("fixed_views"),
+           nb::arg("views_in_subrecon"),
+           nb::arg("view_pairs_sub_recon"));
 
-  py::class_<theia::LeastUnsquaredDeviationPositionEstimator::Options>(
+  nb::class_<theia::LeastUnsquaredDeviationPositionEstimator::Options>(
       m, "LeastUnsquaredDeviationPositionEstimatorOptions")
-      .def(py::init<>())
-      .def_readwrite("max_num_iterations",
+      .def(nb::init<>())
+      .def_rw("max_num_iterations",
                      &theia::LeastUnsquaredDeviationPositionEstimator::Options::
                          max_num_iterations)
-      .def_readwrite("max_num_reweighted_iterations",
+      .def_rw("max_num_reweighted_iterations",
                      &theia::LeastUnsquaredDeviationPositionEstimator::Options::
                          max_num_reweighted_iterations)
-      .def_readwrite("convergence_criterion",
+      .def_rw("convergence_criterion",
                      &theia::LeastUnsquaredDeviationPositionEstimator::Options::
                          convergence_criterion)
-      .def_readwrite("use_scale_estimates",
-                     &theia::LeastUnsquaredDeviationPositionEstimator::Options::
-                         use_scale_estimates)
-      .def_readwrite("min_valid_scale_estimate",
+      .def_prop_rw("use_scale_estimates",
+                   BoolGetter(&theia::LeastUnsquaredDeviationPositionEstimator::Options::
+                                  use_scale_estimates),
+                   BoolSetter(&theia::LeastUnsquaredDeviationPositionEstimator::Options::
+                                  use_scale_estimates))
+      .def_rw("min_valid_scale_estimate",
                      &theia::LeastUnsquaredDeviationPositionEstimator::Options::
                          min_valid_scale_estimate);
 
-  py::class_<theia::LeastUnsquaredDeviationPositionEstimator,
+  nb::class_<theia::LeastUnsquaredDeviationPositionEstimator,
              theia::PositionEstimator>(
       m, "LeastUnsquaredDeviationPositionEstimator")
-      .def(py::init<theia::LeastUnsquaredDeviationPositionEstimator::Options>(),
-           py::arg("options"))
+      .def(nb::init<theia::LeastUnsquaredDeviationPositionEstimator::Options>(),
+           nb::arg("options"))
       .def("EstimatePositions",
            &theia::LeastUnsquaredDeviationPositionEstimator::
                EstimatePositionsWrapper,
-           py::arg("view_pairs"),
-           py::arg("orientation"));
+           nb::arg("view_pairs"),
+           nb::arg("orientation"));
 
-  py::class_<theia::LiGTPositionEstimator::Options>(
+  nb::class_<theia::LiGTPositionEstimator::Options>(
       m, "LiGTPositionEstimatorOptions")
-      .def(py::init<>())
-      .def_readwrite("num_threads",
+      .def(nb::init<>())
+      .def_rw("num_threads",
                      &theia::LiGTPositionEstimator::Options::num_threads)
-      .def_readwrite(
+      .def_rw(
           "max_power_iterations",
           &theia::LiGTPositionEstimator::Options::max_power_iterations)
-      .def_readwrite(
+      .def_rw(
           "eigensolver_threshold",
           &theia::LiGTPositionEstimator::Options::eigensolver_threshold)
-      .def_readwrite("max_num_views_svd",
+      .def_rw("max_num_views_svd",
                      &theia::LiGTPositionEstimator::Options::max_num_views_svd)
-      .def_readwrite(
-          "normalize_constraints",
-          &theia::LiGTPositionEstimator::Options::normalize_constraints)
-      .def_readwrite(
+      .def_prop_rw("normalize_constraints",
+                   BoolGetter(&theia::LiGTPositionEstimator::Options::normalize_constraints),
+                   BoolSetter(&theia::LiGTPositionEstimator::Options::normalize_constraints))
+      .def_rw(
           "num_irls_iterations",
           &theia::LiGTPositionEstimator::Options::num_irls_iterations)
-      .def_readwrite(
+      .def_rw(
           "irls_scale_multiplier",
           &theia::LiGTPositionEstimator::Options::irls_scale_multiplier)
-      .def_readwrite(
+      .def_rw(
           "irls_convergence_threshold",
           &theia::LiGTPositionEstimator::Options::irls_convergence_threshold)
-      .def_readwrite(
-          "use_scale_constraint",
-          &theia::LiGTPositionEstimator::Options::use_scale_constraint)
-      .def_readwrite(
+      .def_prop_rw("use_scale_constraint",
+                   BoolGetter(&theia::LiGTPositionEstimator::Options::use_scale_constraint),
+                   BoolSetter(&theia::LiGTPositionEstimator::Options::use_scale_constraint))
+      .def_rw(
           "min_tracks_per_view",
           &theia::LiGTPositionEstimator::Options::min_tracks_per_view);
 
-  py::class_<theia::LiGTPositionEstimator, theia::PositionEstimator>(
+  nb::class_<theia::LiGTPositionEstimator, theia::PositionEstimator>(
       m, "LiGTPositionEstimator")
-      .def(py::init<const theia::LiGTPositionEstimator::Options&,
+      .def(nb::init<const theia::LiGTPositionEstimator::Options&,
                     const theia::Reconstruction&>(),
-           py::arg("options"),
-           py::arg("reconstruction"))
+           nb::keep_alive<1, 3>(),
+           nb::arg("options"),
+           nb::arg("reconstruction"))
       .def("EstimatePositions",
            &theia::LiGTPositionEstimator::EstimatePositionsWrapper,
-           py::arg("view_pairs"),
-           py::arg("orientation"));
+           nb::arg("view_pairs"),
+           nb::arg("orientation"));
 
-  py::class_<theia::ARTPositionEstimator::Options>(
+  nb::class_<theia::ARTPositionEstimator::Options>(
       m, "ARTPositionEstimatorOptions")
-      .def(py::init<>())
-      .def_readwrite("num_threads",
+      .def(nb::init<>())
+      .def_rw("num_threads",
                      &theia::ARTPositionEstimator::Options::num_threads)
-      .def_readwrite(
+      .def_rw(
           "min_tracks_per_triplet",
           &theia::ARTPositionEstimator::Options::min_tracks_per_triplet)
-      .def_readwrite(
+      .def_rw(
           "min_tracks_per_triplet_fallback",
           &theia::ARTPositionEstimator::Options::min_tracks_per_triplet_fallback)
-      .def_readwrite(
+      .def_rw(
           "num_coverage_rounds",
           &theia::ARTPositionEstimator::Options::num_coverage_rounds)
-      .def_readwrite(
+      .def_rw(
           "num_robust_samples",
           &theia::ARTPositionEstimator::Options::num_robust_samples)
-      .def_readwrite(
+      .def_rw(
           "min_bridge_tracks",
           &theia::ARTPositionEstimator::Options::min_bridge_tracks)
-      .def_readwrite(
-          "use_track_covisibility_triplets",
-          &theia::ARTPositionEstimator::Options::use_track_covisibility_triplets)
-      .def_readwrite(
+      .def_prop_rw("use_track_covisibility_triplets",
+                   BoolGetter(&theia::ARTPositionEstimator::Options::use_track_covisibility_triplets),
+                   BoolSetter(&theia::ARTPositionEstimator::Options::use_track_covisibility_triplets))
+      .def_rw(
           "max_tracks_per_triplet",
           &theia::ARTPositionEstimator::Options::max_tracks_per_triplet)
-      .def_readwrite(
+      .def_rw(
           "max_triplets_per_view",
           &theia::ARTPositionEstimator::Options::max_triplets_per_view)
-      .def_readwrite("max_eigen_ratio",
+      .def_rw("max_eigen_ratio",
                      &theia::ARTPositionEstimator::Options::max_eigen_ratio)
-      .def_readwrite(
+      .def_rw(
           "min_c_conditioning",
           &theia::ARTPositionEstimator::Options::min_c_conditioning)
-      .def_readwrite(
+      .def_rw(
           "num_obs_filter_iterations",
           &theia::ARTPositionEstimator::Options::num_obs_filter_iterations)
-      .def_readwrite("obs_mad_factor",
+      .def_rw("obs_mad_factor",
                      &theia::ARTPositionEstimator::Options::obs_mad_factor)
-      .def_readwrite("triplet_conf_factor",
+      .def_rw("triplet_conf_factor",
                      &theia::ARTPositionEstimator::Options::triplet_conf_factor)
-      .def_readwrite("num_irls_iterations",
+      .def_rw("num_irls_iterations",
                      &theia::ARTPositionEstimator::Options::num_irls_iterations)
-      .def_readwrite(
+      .def_rw(
           "irls_scale_multiplier",
           &theia::ARTPositionEstimator::Options::irls_scale_multiplier)
-      .def_readwrite("irls_scale",
+      .def_rw("irls_scale",
                      &theia::ARTPositionEstimator::Options::irls_scale)
-      .def_readwrite(
+      .def_rw(
           "irls_convergence_threshold",
           &theia::ARTPositionEstimator::Options::irls_convergence_threshold);
 
-  py::class_<theia::ARTPositionEstimator, theia::PositionEstimator>(
+  nb::class_<theia::ARTPositionEstimator, theia::PositionEstimator>(
       m, "ARTPositionEstimator")
-      .def(py::init<const theia::ARTPositionEstimator::Options&,
+      .def(nb::init<const theia::ARTPositionEstimator::Options&,
                     const theia::Reconstruction&>(),
-           py::arg("options"),
-           py::arg("reconstruction"))
+           nb::keep_alive<1, 3>(),
+           nb::arg("options"),
+           nb::arg("reconstruction"))
       .def("EstimatePositions",
            &theia::ARTPositionEstimator::EstimatePositionsWrapper,
-           py::arg("view_pairs"),
-           py::arg("orientation"));
+           nb::arg("view_pairs"),
+           nb::arg("orientation"));
 
-  py::class_<theia::GlomapPositionEstimator::Options>(
+  nb::class_<theia::GlomapPositionEstimator::Options>(
       m, "GlomapPositionEstimatorOptions")
-      .def(py::init<>())
-      .def_readwrite("num_threads",
+      .def(nb::init<>())
+      .def_rw("num_threads",
                      &theia::GlomapPositionEstimator::Options::num_threads)
-      .def_readwrite(
+      .def_rw(
           "max_num_iterations",
           &theia::GlomapPositionEstimator::Options::max_num_iterations)
-      .def_readwrite("robust_loss_width",
+      .def_rw("robust_loss_width",
                      &theia::GlomapPositionEstimator::Options::robust_loss_width)
-      .def_readwrite("min_track_length",
+      .def_rw("min_track_length",
                      &theia::GlomapPositionEstimator::Options::min_track_length)
-      .def_readwrite("max_num_tracks",
+      .def_rw("max_num_tracks",
                      &theia::GlomapPositionEstimator::Options::max_num_tracks)
-      .def_readwrite("write_points_to_reconstruction",
-                     &theia::GlomapPositionEstimator::Options::
-                         write_points_to_reconstruction)
-      .def_readwrite("use_pairwise_scale_priors",
-                     &theia::GlomapPositionEstimator::Options::
-                         use_pairwise_scale_priors)
-      .def_readwrite("pairwise_scale_prior_weight",
+      .def_prop_rw("write_points_to_reconstruction",
+                   BoolGetter(&theia::GlomapPositionEstimator::Options::
+                                  write_points_to_reconstruction),
+                   BoolSetter(&theia::GlomapPositionEstimator::Options::
+                                  write_points_to_reconstruction))
+      .def_prop_rw("use_pairwise_scale_priors",
+                   BoolGetter(&theia::GlomapPositionEstimator::Options::
+                                  use_pairwise_scale_priors),
+                   BoolSetter(&theia::GlomapPositionEstimator::Options::
+                                  use_pairwise_scale_priors))
+      .def_rw("pairwise_scale_prior_weight",
                      &theia::GlomapPositionEstimator::Options::
                          pairwise_scale_prior_weight);
 
-  py::class_<theia::GlomapPositionEstimator, theia::PositionEstimator>(
+  nb::class_<theia::GlomapPositionEstimator, theia::PositionEstimator>(
       m, "GlomapPositionEstimator")
-      .def(py::init<const theia::GlomapPositionEstimator::Options&,
+      .def(nb::init<const theia::GlomapPositionEstimator::Options&,
                     theia::Reconstruction*>(),
-           py::arg("options"),
-           py::arg("reconstruction"))
+           nb::keep_alive<1, 3>(),
+           nb::arg("options"),
+           nb::arg("reconstruction"))
       .def("EstimatePositions",
            &theia::GlomapPositionEstimator::EstimatePositionsWrapper,
-           py::arg("view_pairs"),
-           py::arg("orientations"));
+           nb::arg("view_pairs"),
+           nb::arg("orientations"));
 }
 
 }  // namespace sfm
