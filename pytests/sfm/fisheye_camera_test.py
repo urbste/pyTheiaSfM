@@ -91,8 +91,8 @@ def test_SetFromCameraIntrinsicsPriors():
     prior = pt.sfm.CameraIntrinsicsPrior()
     prior.focal_length.value = np.array([1000.0])
     prior.principal_point.value = np.array([400.0, 300.0])
-    prior.aspect_ratio.value[0] = np.array([1.01])
-    prior.skew.value[0] = np.array([0.01])
+    prior.aspect_ratio.value = np.array([1.01])
+    prior.skew.value = np.array([0.01])
     prior.radial_distortion.value = np.array([0.01, 0.001, 0.001, 0.001])
 
     SetFromCameraintrinsicsPrior(prior)
