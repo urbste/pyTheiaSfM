@@ -334,8 +334,19 @@ def _parse_extra(tokens: list):
     return "arg", name
 
 
+def _find_class_aliases(tokens: list) -> set:
+    """Names declared as ``using Name = py::class_<...>;``."""
+    aliases = set()
+    for i, token in enumerate(tokens):
+        if token == "using" and tokens[i + 2 : i + 3] == ["="]:
+            if "class_" in tokens[i + 3 : i + 6]:
+                aliases.add(tokens[i + 1])
+    return aliases
+
+
 class _SourceSnapshot:
-    def __init__(self, functions: list):
+    def __init__(self, functions: list, aliases: set):
+        self.aliases = aliases
         self.helpers = {f["name"]: f for f in functions if _is_helper(f)}
         self.functions = functions
         self.entries: dict = {}
@@ -391,8 +402,12 @@ class _SourceSnapshot:
                     chain = env[following][1]
             elif token == "=" and i:
                 assigned = body[i - 1]
-            elif token == "class_" and following == "<":
-                i = _skip_angles(body, i + 1)
+            elif (token == "class_" and following == "<") or (
+                token in self.aliases
+                and re.match(r"[A-Za-z_]", following)
+                and body[i + 2 : i + 3] == ["("]
+            ):
+                i = _skip_angles(body, i + 1) if following == "<" else i + 1
                 variable = None
                 if body[i] != "(":
                     variable = body[i]
@@ -453,13 +468,16 @@ class _SourceSnapshot:
 
 def source_snapshot(source_dir: Path) -> dict:
     functions: list = []
+    aliases: set = set()
     for path in sorted(source_dir.rglob("*")):
         if path.suffix not in (".cc", ".h"):
             continue
         parts = path.relative_to(source_dir).parts
         module = parts[0] if len(parts) > 1 else ""
-        _find_functions(_tokenize(path.read_text(encoding="utf-8")), module, functions)
-    return _SourceSnapshot(functions).run()
+        tokens = _tokenize(path.read_text(encoding="utf-8"))
+        aliases |= _find_class_aliases(tokens)
+        _find_functions(tokens, module, functions)
+    return _SourceSnapshot(functions, aliases).run()
 
 
 # ---------------------------------------------------------------------------
