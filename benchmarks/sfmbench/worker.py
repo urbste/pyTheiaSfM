@@ -107,8 +107,11 @@ def frontend(job, phase):
     matching = pycolmap.FeatureMatchingOptions()
     matching.num_threads = job["threads"]
     matching.use_gpu = False
+    verification = pycolmap.TwoViewGeometryOptions()
+    verification.ransac.random_seed = job["seed"]
     with phase("matching_s"):
         pycolmap.match_exhaustive(db_path, matching_options=matching,
+                                  verification_options=verification,
                                   device=pycolmap.Device.cpu)
 
     with phase("export_s"):

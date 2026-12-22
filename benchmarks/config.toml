@@ -6,7 +6,8 @@ threads = 0            # 0: number of physical cores; the same for every tool
 pin_cpus = true        # additionally restrict each process to `threads` physical cores
 timeout_s = 7200       # per process
 max_load = 1.0         # 1 min load average allowed before a run starts
-cooldown_s = 300       # how long to wait for the load to drop before marking a run invalid
+max_busy_percent = 10  # CPU use by other processes allowed between two runs
+cooldown_s = 300       # how long to wait for that before marking a run invalid
 order_seed = 20261222
 
 [data]

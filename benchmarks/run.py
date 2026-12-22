@@ -17,6 +17,8 @@ import tomllib
 from datetime import datetime, timezone
 from pathlib import Path
 
+import psutil
+
 HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE))
 from evaluate import evaluate  # noqa: E402
@@ -78,20 +80,25 @@ class Bench:
                 sys.exit(f"preparing {scene} failed:\n{record['log_tail']}")
         return out
 
-    def frontend(self, scene, directory):
+    def frontend(self, scene, rep, directory):
         features = self.config["frontend"]["max_num_features"]
         return self.worker(
             {"kind": "frontend", "data": str(self.data_dir(scene)), "out": str(directory),
-             "max_num_features": features}, directory)
+             "max_num_features": features,
+             "seed": self.config["run"]["order_seed"] + rep}, directory)
 
-    def shared_matches(self, scene):
-        """Track A front end: once per scene and configuration, then cached."""
+    def shared_matches(self, scene, rep):
+        """Track A front end: one match set per scene and repetition, cached.
+
+        All tools get the same set in the same repetition. The sets differ in the
+        verification's random seed, so the spread includes the input's."""
         features = self.config["frontend"]["max_num_features"]
-        directory = self.work / "cache" / f"{scene}_{self.long_edge}_sift{features}"
+        directory = (self.work / "cache"
+                     / f"{scene}_{self.long_edge}_sift{features}_{rep}")
         meta = directory / "frontend.json"
         if not meta.exists():
             print(f"features and matches for {scene}", flush=True)
-            record = self.frontend(scene, directory)
+            record = self.frontend(scene, rep, directory)
             if record["status"] != "ok":
                 sys.exit(f"front end failed on {scene}:\n{record['log_tail']}")
             record["threads"] = self.threads
@@ -123,8 +130,8 @@ class Bench:
                                 "reconstruction_s": report["reconstruction_seconds"]}
         return record, out / "openmvg" / "colmap" / "sparse" / "0"
 
-    def run_track_a(self, tool, scene, out):
-        matches_dir, _ = self.shared_matches(scene)
+    def run_track_a(self, tool, scene, rep, out):
+        matches_dir, _ = self.shared_matches(scene, rep)
         family, engine = tool.split("-")
         if family != "openmvg":
             return self.mapping(tool, scene, matches_dir, out)
@@ -159,7 +166,7 @@ class Bench:
         key = (scene, rep)
         directory = run_dir / "frontends" / f"{scene}_{rep}"
         if key not in frontends:
-            frontends[key] = self.frontend(scene, directory)
+            frontends[key] = self.frontend(scene, rep, directory)
         front = frontends[key]
         if front["status"] != "ok":
             return dict(front), out / "model"
@@ -174,11 +181,14 @@ class Bench:
         return record, model
 
 
-def wait_for_idle(max_load, cooldown_s):
+def wait_for_idle(max_busy_percent, cooldown_s):
+    """CPU use of everything else, sampled between two runs. The load average
+    cannot serve here: it still contains our own previous runs for minutes."""
     deadline = time.time() + cooldown_s
-    while (load := os.getloadavg()[0]) > max_load and time.time() < deadline:
+    while (busy := psutil.cpu_percent(interval=1.0)) > max_busy_percent \
+            and time.time() < deadline:
         time.sleep(5)
-    return load
+    return busy
 
 
 def parse_args():
@@ -242,30 +252,31 @@ def main():
                      "intrinsics": bench.intrinsics, "repetitions": repetitions,
                      "scenes": scenes, "tools": selected, "config": config},
         "system": sysinfo.collect(args, bench.cpus),
-        "frontend_cache": {}, "runs": [],
+        "load_at_start": load, "frontend_cache": {}, "runs": [],
     }
     # Shared inputs first, so that they are not timed as part of any run.
     for scene in scenes:
         bench.data_dir(scene)
         if "a" in args.tracks:
-            result["frontend_cache"][scene] = bench.shared_matches(scene)[1]
+            result["frontend_cache"][scene] = [
+                bench.shared_matches(scene, rep)[1] for rep in range(repetitions)]
 
     jobs = [(track, scene, tool, rep) for track in args.tracks for scene in scenes
             for tool in selected[track] for rep in range(repetitions)]
     random.Random(run["order_seed"]).shuffle(jobs)
     frontends = {}
     for number, (track, scene, tool, rep) in enumerate(jobs, 1):
-        load = os.getloadavg()[0]
-        if not args.allow_busy:
-            load = wait_for_idle(run["max_load"], run["cooldown_s"])
+        busy = (psutil.cpu_percent(interval=1.0) if args.allow_busy
+                else wait_for_idle(run["max_busy_percent"], run["cooldown_s"]))
         out = run_dir / f"{track}_{scene}_{tool}_{rep}"
         if track == "a":
-            record, model = bench.run_track_a(tool, scene, out)
+            record, model = bench.run_track_a(tool, scene, rep, out)
         else:
             record, model = bench.run_track_b(tool, scene, rep, out, run_dir, frontends)
         record.update(track=track, scene=scene, tool=tool, repetition=rep, order=number,
-                      load_before=load,
-                      valid=not args.smoke and load <= run["max_load"])
+                      load_before=os.getloadavg()[0], cpu_busy_before=busy,
+                      valid=not (args.smoke or args.allow_busy)
+                      and busy <= run["max_busy_percent"])
         if record["status"] == "ok":
             try:
                 record["metrics"] = evaluate(bench.data_dir(scene) / "gt", model)

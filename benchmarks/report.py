@@ -16,7 +16,7 @@ TRACKS = {
     "b": "Track B: images to poses, each tool's default front end",
 }
 FRONT_END = {
-    ("b", "pytheia"): "pycolmap SIFT (pyTheia has no extractor)",
+    ("b", "pytheia"): "pycolmap SIFT; pyTheia has no extractor",
     ("b", "colmap"): "COLMAP SIFT",
     ("b", "openmvg"): "OpenMVG-rs ALP",
 }

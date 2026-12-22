@@ -9,8 +9,10 @@ No results are checked in yet. Files named `*-smoke.json`, and everything
 ## Two tracks, never in one table
 
 **A. Same matches.** pycolmap extracts SIFT features and matches all pairs on
-the CPU, once per scene. Every tool receives the same keypoints, the same
-verified inlier matches and the same intrinsics. Timed: from matches to poses and
+the CPU, once per scene and repetition. In each repetition every tool receives
+the same keypoints, the same verified inlier matches and the same intrinsics.
+The repetitions use different (recorded) seeds for the geometric verification,
+so their spread includes the variation of the input, not only of the mapper. Timed: from matches to poses and
 points. Reading files and converting them to the tool's input are separate
 columns.
 
@@ -86,8 +88,10 @@ One implementation (`evaluate.py`) for all tools, from COLMAP text models.
 - One process at a time, fresh for every run, random order, timeouts.
 - At least 3 repetitions; median and range are reported. Failures are shown as
   failures and score zero.
-- The run refuses to start on a loaded machine, waits between runs, and marks a
-  run invalid if the load stays above `max_load`.
+- The run refuses to start if the 1 minute load average exceeds `max_load`.
+  Between runs it samples the CPU use of the machine, waits while it exceeds
+  `max_busy_percent`, and marks the run invalid if it does not drop. Runs made
+  with `--allow-busy` or `--smoke` are always invalid.
 - Versions, CPU, governor, load, build flags and command lines are in the result
   file.
 
@@ -101,7 +105,10 @@ One implementation (`evaluate.py`) for all tools, from COLMAP text models.
   COLMAP is the PyPI wheel. Different compiler flags and linear algebra
   libraries affect the times.
 - COLMAP's mapping time is the duration of the mapping call minus a separately
-  measured database read. The database is read inside the call.
+  measured database read (which also builds its correspondence graph). The
+  database is read inside the call. Likewise, adding the correspondences to
+  pyTheia's `TrackBuilder` counts as conversion. OpenMVG-rs's reading cannot be
+  separated and is part of its mapping time.
 - ETH3D ground truth was itself obtained with the help of SfM tooling and laser
   scans; errors near its accuracy are not meaningful.
 
