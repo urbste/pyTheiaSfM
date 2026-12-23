@@ -8,6 +8,14 @@ This page records **pyTheia** releases. It no longer mirrors the historical [The
 
 Native optimization backend (Ceres Solver removed), SIMD fast bundle adjustment, and broad performance and memory optimizations across the global, incremental, triangulation, track-building, and RANSAC/pose pipelines.
 
+See [Migrating to 2.0](migrating.md) for what to change in existing code.
+
+### Packaging
+
+- **scikit-build-core replaces `setup.py`.** `pip install .` and `pip install -e .` work as before; builds no longer write into the source tree. `build_and_install.sh`, the scripts in `pypackage/`, the `Dockerfile` and the `GENERATE_STUBS` variable are gone. See [Building](building.md#section-python-package).
+- **Wheels** (Linux x86_64, manylinux_2_28): CPython 3.10 to 3.15 and free-threaded 3.14t and 3.15t. They are built and tested with cibuildwheel.
+- **Source distribution** on PyPI for other platforms.
+
 ### Dependencies and logging
 
 - **No external libraries besides Eigen 5.0+.** Ceres Solver, SuiteSparse, glog and gflags are no longer needed. The only external build dependency is header-only Eigen 5.0+ (automatically fetched by CMake if not installed locally, plus CMake, a C++17 compiler, the system thread library, Python 3.10+ and nanobind for the bindings). All Eigen 5.0 SVD deprecation warnings are resolved and the CI/Docker wheel builds now run directly on `quay.io/pypa/manylinux_2_28_x86_64` with Eigen 5.0.1. Bundle adjustment has no CUDA backend any more. See [Building](building.md#section-dependencies).

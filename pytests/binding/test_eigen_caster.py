@@ -30,8 +30,9 @@ def ext(tmp_path_factory):
     build = tmp_path_factory.mktemp("eigen_caster_ext")
     command = ["cmake", "-S", str(_HERE / "eigen_caster_ext"), "-B", str(build),
                "-DPython_EXECUTABLE=" + sys.executable]
-    fetched = _REPO / "cmake_build" / "_deps" / "eigen-src"
-    eigen = os.environ.get("EIGEN_DIR") or (str(fetched) if fetched.is_dir() else "")
+    # The Eigen which a build of the source tree fetched, if any.
+    fetched = next(iter(sorted(_REPO.glob("build/*/_deps/eigen-src"))), "")
+    eigen = os.environ.get("EIGEN_DIR") or str(fetched)
     if eigen:
         command.append("-DEIGEN_DIR=" + eigen)
     for step in (command, ["cmake", "--build", str(build)]):

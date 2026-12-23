@@ -45,6 +45,9 @@ endif()
 # Single source of truth with Python packaging (see root VERSION).
 file(READ "${CMAKE_SOURCE_DIR}/VERSION" _theia_version_file)
 string(STRIP "${_theia_version_file}" _theia_version_string)
+# project() takes numbers only; VERSION may carry a suffix such as "rc1".
+string(REGEX MATCH "^[0-9]+(\\.[0-9]+)*" _theia_version_string
+  "${_theia_version_string}")
 project(THEIA VERSION ${_theia_version_string} LANGUAGES C CXX)
 
 include(GNUInstallDirs)

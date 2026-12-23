@@ -11,15 +11,17 @@ auditwheel-*
 pyelf*
 elftools*
 debug_out*
-build*
-# Exception: MkDocs page name matches `build*` but must be versioned (strict link check in CI).
-!docs/content/building.md
+# Build folders only: an unanchored "build*" also matches sources such as
+# build_upnp_action_matrix.cc, which would then be missing from the sdist.
+/build*/
 cmake_build*
 *.csv
 dist/*
 
 *.ply
 *.json
+!pytests/data/*.json
+!dev/api_reference/*.json
 
 .vscode
 
@@ -39,6 +41,7 @@ dist/*
 # Native extension + optional local CMake copies (never commit binaries)
 src/pytheia/pytheia.cpython-*.so
 src/pytheia/pytheia.*.so
+src/pytheia/pytheia*.pyd
 src/pytheia/libflann_cpp*.so
 
 # Generated stub directories (alternate tool output)

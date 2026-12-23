@@ -1,6 +1,6 @@
 [build-system]
-requires = ["setuptools>=61", "wheel", "nanobind==3.1.0"]
-build-backend = "setuptools.build_meta"
+requires = ["scikit-build-core>=1.2.1,<2", "nanobind==3.1.0"]
+build-backend = "scikit_build_core.build"
 
 [project]
 name = "pytheia"
@@ -12,13 +12,14 @@ dependencies = ["numpy>=1.23"]
 license = { text = "BSD" }
 authors = [
     { name = "Steffen Urban", email = "urbste@googlemail.com" },
+    { name = "Shengyu Yin", email = "shengyu952014@outlook.com" },
 ]
 
 [project.urls]
 Homepage = "https://github.com/urbste/pyTheiaSfM.git"
 
-[tool.setuptools.dynamic]
-version = { file = "VERSION" }
+[project.scripts]
+pytheia = "pytheia.cli:main"
 
 [project.optional-dependencies]
 dev = [
@@ -40,3 +41,78 @@ examples = [
     "numpy>=1.21",
     "Pillow>=9.0",
 ]
+
+[tool.scikit-build]
+minimum-version = "build-system.requires"
+# Development.SABIModule, needed for the stable ABI wheel, appeared in CMake 3.26.
+cmake.version = ">=3.26"
+# Without this a build would use a serial make when ninja is missing.
+ninja.make-fallback = false
+wheel.packages = ["src/pytheia"]
+# wheel.py-api = "cp312" would build one stable ABI (abi3) wheel for CPython
+# 3.12 and newer. It needs src/pytheia/casters.h to compile with Py_LIMITED_API,
+# which it does not do yet.
+# C++ sources of the bindings, which live inside the package folder.
+wheel.exclude = ["**.cc", "**.h", "pytheia/CMakeLists.txt", "pytheia/stubs.pat"]
+# Only the extension: not the C++ headers and static library of Theia.
+install.components = ["python"]
+sdist.exclude = [
+    "/.github", "/dev", "/docs", "/examples", "/pyexamples", "/scripts",
+    "/libraries/gtest", "/AGENTS.md",
+]
+
+[[tool.dynamic-metadata]]
+provider = "scikit_build_core.metadata.regex"
+field = "version"
+input = "VERSION"
+regex = '^(?P<value>\S+)'
+
+[tool.scikit-build.cmake.define]
+PYTHON_BUILD = "ON"
+BUILD_TESTING = "OFF"
+BUILD_WITH_MARCH_NATIVE = { env = "BUILD_MARCH_NATIVE", default = "OFF" }
+# The package ships the committed stubs; dev/stubs.py checks and updates them.
+PYTHEIA_GENERATE_STUBS = "OFF"
+
+[tool.cibuildwheel]
+# With an abi3 wheel (wheel.py-api above) cibuildwheel does not build for
+# 3.13 and newer, but tests the cp312 wheel there.
+build = [
+    "cp310-*", "cp311-*", "cp312-*", "cp313-*", "cp314-*", "cp314t-*",
+    "cp315-*", "cp315t-*",
+]
+skip = "*-musllinux_*"
+archs = ["x86_64"]
+manylinux-x86_64-image = "manylinux_2_28"
+test-requires = ["pytest", "nanobind==3.1.0", "scipy", "pillow", "opencv-python-headless", "ipython"]
+# Copied into an empty folder, so the tests import the installed wheel.
+test-sources = [
+    "pytests",
+    "dev/check_wheel.py",
+    "dev/stubs.py",
+    "src/pytheia/eigen_caster.h",
+    "src/pytheia/stubs.pat",
+]
+test-command = [
+    "python dev/check_wheel.py",
+    "python dev/stubs.py --check",
+    "python -m pytest -q -p no:cacheprovider pytests",
+]
+
+# opencv-python only has stable ABI wheels, which free-threaded CPython cannot
+# install, so the one test module which needs it is left out there.
+[[tool.cibuildwheel.overrides]]
+select = "cp3??t-*"
+test-requires = ["pytest", "nanobind==3.1.0", "scipy", "pillow", "ipython"]
+test-command = [
+    "python dev/check_wheel.py",
+    "python dev/stubs.py --check",
+    "python -m pytest -q -p no:cacheprovider pytests --ignore=pytests/sfm/absolute_pose_estimator_test.py",
+]
+
+[tool.cibuildwheel.linux]
+# Eigen headers, and ccache so that libTHEIA, which is the same for every Python
+# version, is compiled only once.
+before-all = "sh dev/manylinux_deps.sh"
+environment = { CMAKE_CXX_COMPILER_LAUNCHER = "ccache", CCACHE_NOHASHDIR = "1" }
+before-build = "ccache --show-stats"
