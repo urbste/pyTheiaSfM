@@ -62,7 +62,16 @@ def test_five_point_one_point_generalized_relative_pose_metric():
     assert found
 
 
-def test_estimate_relative_rig_info():
+@pytest.fixture
+def fixed_random_seed():
+    # RANSAC seeds from the clock, and about 2 % of all seeds end in a model
+    # which has enough inliers but misses the translation tolerance slightly.
+    pt.solvers.SetDefaultRandomSeed(0)
+    yield
+    pt.solvers.ClearDefaultRandomSeed()
+
+
+def test_estimate_relative_rig_info(fixed_random_seed):
     left = np.array([-0.06, 0.0, 0.0])
     right = np.array([0.06, 0.0, 0.0])
     angle = 0.12
