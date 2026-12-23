@@ -84,6 +84,7 @@ void pytheia_solvers_classes(nb::module_& m) {
 
   // RansacSummary
   nb::class_<theia::RansacSummary>(m, "RansacSummary")
+      .def(nb::init<>())
       .def_rw("inliers", &theia::RansacSummary::inliers)
       .def_rw("num_input_data_points",
                      &theia::RansacSummary::num_input_data_points)

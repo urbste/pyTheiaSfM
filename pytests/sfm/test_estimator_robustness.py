@@ -203,3 +203,18 @@ def test_incremental_localizes_views_with_few_points():
     options.min_num_absolute_pose_inliers = 15
     summary = pt.sfm.IncrementalReconstructionEstimator(options).Estimate(graph, recon)
     assert len(summary.estimated_views) == 6
+
+
+def test_localize_view_from_python():
+    graph, recon, ids = _scene()
+    options = pt.sfm.ReconstructionEstimatorOptions()
+    assert pt.sfm.IncrementalReconstructionEstimator(options).Estimate(graph, recon).success
+    view = recon.MutableView(ids[-1])
+    expected = view.Camera().GetPosition()
+    view.MutableCamera().SetPosition(expected + 1.0)
+    view.SetIsEstimated(False)
+    summary = pt.solvers.RansacSummary()
+    assert pt.sfm.LocalizeViewToReconstruction(
+        ids[-1], pt.sfm.LocalizeViewToReconstructionOptions(), recon, summary)
+    assert len(summary.inliers) == 200
+    np.testing.assert_allclose(view.Camera().GetPosition(), expected, atol=1e-3)

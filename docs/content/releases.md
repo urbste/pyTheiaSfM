@@ -85,6 +85,7 @@ Position estimators and `TrackEstimator` now keep the `Reconstruction` they were
 ### Fixes
 
 - **`SevenPointFundamentalMatrix`**: fixed ascending vs. descending polynomial coefficient ordering in the cubic determinant constraint `det(x * F1 + F2) = 0`.
+- **`LocalizeViewToReconstruction` can be called from Python**: `RansacSummary`, which it fills, had no constructor.
 - **`LocalizeViewToReconstruction`** (and therefore the incremental and hybrid estimators) refines the pose from the RANSAC inliers only. Before, the refinement used every 2D-3D correspondence of the view. A few wrong ones, e.g. with a point next to the camera plane, could move a correct pose by tens of degrees even with the robust loss, after which the incremental reconstruction drifted and could not add further views.
 - **`LocalizeViewToReconstruction`**: fixed variable shadowing in `DoesViewHaveKnownIntrinsics` that checked `view_id` instead of `shared_intrinsics_view_id`, allowing shared-intrinsics views without EXIF priors to be recognized as calibrated once another view in the group is estimated.
 - **`SelectGoodTracksForBundleAdjustment`**: removed `static const` caching on `inv_grid_cell_size`, which previously locked the cell size to the first call's value.

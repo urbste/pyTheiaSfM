@@ -158,13 +158,13 @@ struct RansacSummary {
   std::vector<int> inliers;
 
   // Number of input data
-  int num_input_data_points;
+  int num_input_data_points = 0;
 
   // The number of iterations performed before stopping RANSAC.
-  int num_iterations;
+  int num_iterations = 0;
 
   // The confidence in the solution.
-  double confidence;
+  double confidence = 0.0;
 
   // Number of local optimization iterations
   int num_lo_iterations = 0;
