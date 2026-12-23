@@ -341,7 +341,7 @@ Tune via `ReconstructionEstimatorOptions` (threads, BA loss, rotation filtering,
 - Don't assume OpenCV/OpenImageIO image loaders inside the C++ core (removed in pyTheia).
 - Don't invent `theia::sfm::Reconstruction` — namespace is `theia::`.
 - Don't put features only on the rig object — Views still own observations.
-- Don't expect SuiteSparse/Cholmod-era sparse behavior; pyTheia uses Eigen-backed paths where GPL code was removed (see project README).
+- Don't expect SuiteSparse/Cholmod-era sparse behavior; pyTheia uses Eigen-backed paths where GPL code was removed (see [Differences to TheiaSfM](differences.md)).
 - Don't treat `pyexamples/` dataset paths or focal lengths as universal defaults.
 
 ---
@@ -375,4 +375,4 @@ assert r.NumViews() == 1
 print("ok", pt.sfm.Reconstruction)
 ```
 
-If import fails with `GLIBCXX` on Linux/Conda, see README troubleshooting — do not “fix” by rewriting the API.
+If import fails with `GLIBCXX` on Linux/Conda, see [Building: GLIBCXX](building.md#section-glibcxx) — do not “fix” by rewriting the API.

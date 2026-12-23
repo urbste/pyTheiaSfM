@@ -299,7 +299,7 @@ void BindTransformation(nb::module_& m) {
            nb::arg("constraints"))
       .def("optimize",
            &theia::CrossReconstructionSim3PoseGraphOptimizerOptimizeWrapper,
-           "Run Ceres pose-graph optimization; returns (ok, summary).", ReleaseGil())
+           "Runs the pose graph optimization; returns (ok, summary).", ReleaseGil())
       .def("apply_to_variable_reconstruction",
            [](theia::CrossReconstructionSim3PoseGraphOptimizer& self,
               theia::Reconstruction* variable_reconstruction,

@@ -120,6 +120,22 @@ pipx run build --sdist                          # source distribution, into ./di
 
 CI (`.github/workflows/build_wheels.yml`) does this for pull requests and uploads to PyPI only when a GitHub **release** is published, with a tag matching the `VERSION` file (`v2.0.0`). Pushing a tag alone uploads nothing.
 
+## Troubleshooting: GLIBCXX {#section-glibcxx}
+
+If `import pytheia` fails with **/lib/libstdc++.so.6: version `GLIBCXX_3.4.30' not found** on Ubuntu 22.04 in an Anaconda environment, try:
+
+```bash
+conda install -c conda-forge libstdcxx-ng
+```
+
+Another solution is to check the GLIBCXX versions. If the version that the library needs is installed on the system, you can link it into the conda environment:
+
+```bash
+strings /usr/lib/x86_64-linux-gnu/libstdc++.so.6 | grep GLIBCXX
+# if the GLIBCXX version is available then do:
+ln -sf /usr/lib/x86_64-linux-gnu/libstdc++.so.6 ${CONDA_PREFIX}/lib/libstdc++.so.6
+```
+
 ## Logging {#section-logging}
 
 Log messages go to stderr. Two environment variables control them:

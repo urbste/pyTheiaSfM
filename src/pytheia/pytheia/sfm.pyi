@@ -1247,7 +1247,7 @@ class CrossReconstructionSim3PoseGraphOptimizer:
     def set_constraints(self, constraints: CrossReconstructionConstraints) -> None: ...
 
     def optimize(self) -> tuple[bool, CrossReconstructionPoseGraphSummary]:
-        """Run Ceres pose-graph optimization; returns (ok, summary)."""
+        """Runs the pose graph optimization; returns (ok, summary)."""
 
     def apply_to_variable_reconstruction(self, variable_reconstruction: Reconstruction, transform_tracks: bool = True) -> None: ...
 
