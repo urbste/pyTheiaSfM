@@ -85,6 +85,7 @@ class Bench:
         return self.worker(
             {"kind": "frontend", "data": str(self.data_dir(scene)), "out": str(directory),
              "max_num_features": features,
+             "max_extraction_threads": self.config["frontend"]["max_extraction_threads"],
              "seed": self.config["run"]["order_seed"] + rep}, directory)
 
     def shared_matches(self, scene, rep):

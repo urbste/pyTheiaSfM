@@ -82,7 +82,8 @@ One implementation (`evaluate.py`) for all tools, from COLMAP text models.
 - No GPU: `CUDA_VISIBLE_DEVICES=""`, GPU options off, and the pycolmap wheel has
   no CUDA.
 - Default parameters of every tool except those listed in `config.toml` or here:
-  thread counts, intrinsics mode, pyTheia's track length limits (the defaults of
+  thread counts (at most 4 for COLMAP's SIFT, which needs about 1.9 GB per thread
+  and would swap with more), intrinsics mode, pyTheia's track length limits (the defaults of
   its C++ `ReconstructionBuilder`). Nothing is tuned per scene. pyTheia's
   `num_threads` defaults to 1 and is set like the others.
 - One process at a time, fresh for every run, random order, timeouts.

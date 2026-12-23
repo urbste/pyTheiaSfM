@@ -19,6 +19,9 @@ intrinsics = "fixed"   # "fixed": ground-truth K held constant; "refine": focal 
 
 [frontend]             # pycolmap SIFT + exhaustive matching, defaults
 max_num_features = 8192
+# COLMAP's CPU SIFT needs about 1.9 GB per thread at 3200 px. 4 threads were as
+# fast as 5 or 6 on a 13 GB laptop, where 8 swap; the features are identical.
+max_extraction_threads = 4
 
 [tools]
 track_a = ["pytheia-global", "pytheia-incremental", "colmap-global",

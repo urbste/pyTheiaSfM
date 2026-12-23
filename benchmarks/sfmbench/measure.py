@@ -36,7 +36,8 @@ def tree_rss(pid):
 
 
 def run(command, log_path, timeout_s, env=None, cpus=None, interval=0.02):
-    """Returns status ("ok", "failed", "timeout"), returncode, wall_s, peak_rss_mb.
+    """Returns status ("ok", "failed", "timeout"), returncode, wall_s, peak_rss_mb,
+    major_faults (pages read from disk; very many mean that the run swapped).
 
     The peak is the larger of the sampled sum over the process tree (shared
     pages count once per process) and the kernel's maximum RSS of the direct
@@ -67,4 +68,4 @@ def run(command, log_path, timeout_s, env=None, cpus=None, interval=0.02):
     peak = max(peak, usage.ru_maxrss * 1024)
     state = "timeout" if timed_out else "ok" if proc.returncode == 0 else "failed"
     return {"status": state, "returncode": proc.returncode, "wall_s": wall,
-            "peak_rss_mb": peak / 2**20}
+            "peak_rss_mb": peak / 2**20, "major_faults": usage.ru_majflt}

@@ -96,7 +96,7 @@ def frontend(job, phase):
     reader.camera_model = "PINHOLE"
     reader.camera_params = ",".join(repr(K[k]) for k in ("fx", "fy", "cx", "cy"))
     extraction = pycolmap.FeatureExtractionOptions()
-    extraction.num_threads = job["threads"]
+    extraction.num_threads = min(job["threads"], job["max_extraction_threads"])
     extraction.use_gpu = False
     extraction.sift.max_num_features = job["max_num_features"]
     with phase("features_s"):
