@@ -13,7 +13,7 @@ See [Migrating to 2.0](migrating.md) for what to change in existing code.
 ### Packaging
 
 - **scikit-build-core replaces `setup.py`.** `pip install .` and `pip install -e .` work as before; builds no longer write into the source tree. `build_and_install.sh`, the scripts in `pypackage/`, the `Dockerfile` and the `GENERATE_STUBS` variable are gone. See [Building](building.md#section-python-package).
-- **Wheels** (Linux x86_64, manylinux_2_28): CPython 3.10 to 3.15 and free-threaded 3.14t and 3.15t. They are built and tested with cibuildwheel.
+- **Wheels** (Linux x86_64, manylinux_2_28): CPython 3.10, 3.11, one stable ABI wheel for 3.12 and newer, and free-threaded 3.14t and 3.15t. They are built and tested with cibuildwheel.
 - **Source distribution** on PyPI for other platforms.
 
 ### Dependencies and logging

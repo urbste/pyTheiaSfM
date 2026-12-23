@@ -35,7 +35,7 @@ The [README](README.md) states that **interfaces are still evolving**. Prefer ba
 
 ## Build flow
 
-[`pyproject.toml`](pyproject.toml) uses [scikit-build-core](https://scikit-build-core.readthedocs.io): it runs CMake with `-DPYTHON_BUILD=ON` in a temporary folder and installs only the CMake component `python` (the extension) next to the Python sources of `src/pytheia/`. A build never writes into the source tree. The version comes from [`VERSION`](VERSION).
+[`pyproject.toml`](pyproject.toml) uses [scikit-build-core](https://scikit-build-core.readthedocs.io): it runs CMake with `-DPYTHON_BUILD=ON` in a temporary folder and installs only the CMake component `python` (the extension) next to the Python sources of `src/pytheia/`. A build never writes into the source tree. From CPython 3.12 on the extension uses the stable ABI (`wheel.py-api`). The version comes from [`VERSION`](VERSION).
 
 ```bash
 pip install .       # or: pip install -e .

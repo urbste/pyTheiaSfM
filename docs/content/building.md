@@ -48,7 +48,8 @@ pip install pytheia
 
 | Interpreter | Wheel |
 |-------------|-------|
-| CPython 3.10 to 3.15 | one per version |
+| CPython 3.10, 3.11 | one per version |
+| CPython 3.12 and newer | one stable ABI wheel (`cp312-abi3`) |
 | Free-threaded CPython 3.14t, 3.15t | one per version |
 
 On other platforms pip builds from the source distribution, which needs the dependencies above.
