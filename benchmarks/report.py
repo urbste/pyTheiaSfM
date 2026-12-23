@@ -12,8 +12,8 @@ from pathlib import Path
 from xml.sax.saxutils import escape
 
 TRACKS = {
-    "a": "Track A: same features, matches, inliers and intrinsics (mapping only)",
-    "b": "Track B: images to poses, each tool's default front end",
+    "a": "Same features, matches, inliers and intrinsics (mapping only)",
+    "b": "Images to poses, each tool's default front end",
 }
 FRONT_END = {
     ("b", "pytheia"): "pycolmap SIFT; pyTheia has no extractor",

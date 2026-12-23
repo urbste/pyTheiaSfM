@@ -3,7 +3,8 @@
 pyTheia against COLMAP's global mapper (GLOMAP), COLMAP's incremental mapper and
 OpenMVG-rs, on the ETH3D high-resolution multi-view training scenes.
 
-No results are checked in yet. Files named `*-smoke.json`, and everything
+The published results are in [results/report.md](results/report.md), with the raw
+data of every run next to it. Files named `*-smoke.json`, and everything
 `report.py` labels **PRELIMINARY**, test the harness and are not results.
 
 ## Same features and matches for every tool
@@ -51,7 +52,7 @@ tools read these files. OpenMVG-rs's default front end reduces them further to
 
 `intrinsics = "fixed"` (default) keeps the ground-truth K constant everywhere.
 `"refine"` lets every tool optimize the focal length (COLMAP and pyTheia: not the
-principal point). In track B, OpenMVG-rs keeps a `K.txt` calibration fixed in
+principal point). With `--tracks b`, OpenMVG-rs keeps a `K.txt` calibration fixed in
 both modes.
 
 **Licence of the data:** "The data provided here is licensed under the Creative
@@ -110,8 +111,8 @@ One implementation (`evaluate.py`) for all tools, from COLMAP text models.
   Nothing here says how the tools scale to thousands of images, or behave on
   video or unordered internet photos.
 - Exhaustive matching only.
-- pyTheia and OpenMVG-rs are built from source (flags recorded in the results),
-  COLMAP is the PyPI wheel. Different compiler flags and linear algebra
+- pyTheia is the 2.0.0 wheel built with the release settings, COLMAP is the PyPI
+  wheel, and OpenMVG-rs is built from source (details in the results). Different compiler flags and linear algebra
   libraries affect the times.
 - COLMAP's mapping time is the duration of the mapping call minus a separately
   measured database read (which also builds its correspondence graph). The

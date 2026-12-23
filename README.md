@@ -26,7 +26,30 @@ pyTheia builds on [TheiaSfM](http://www.theia-sfm.org). You detect and match fea
 - **Runs in parallel from Python:** long calls release the GIL, and free-threaded Python 3.14 is supported ([threads](https://urbste.github.io/pyTheiaSfM/threading/)).
 - **Compact in memory:** a reconstruction with 100 views, 100k tracks and 400k observations adds 39 MB of RSS, against 154 MB in 1.4.2 (gcc 11, x86-64, [details](https://urbste.github.io/pyTheiaSfM/performance/)).
 
-<!-- BENCHMARKS: inserted from benchmarks/results after the measurement -->
+## Benchmarks
+
+Six SfM pipelines on the 13 [ETH3D](https://www.eth3d.net) high-resolution training scenes (454 images). **Every pipeline gets the same features, the same verified matches and the same camera intrinsics**, so this compares the reconstruction and not the feature extractor.
+
+![Mean pose accuracy and mapping time of the six pipelines](https://raw.githubusercontent.com/urbste/pyTheiaSfM/master/benchmarks/results/chart.svg)
+
+| Pipeline | Pose AUC@5° | AUC@5° on 4 unseen scenes | Images registered | Mapping time | Whole process |
+|---|--:|--:|--:|--:|--:|
+| **pyTheia global** | 91.4 | 98.3 | 454 | **9.1 s** | **20.8 s** |
+| **pyTheia incremental** | **95.0** | 98.3 | 450 | 67.1 s | 78.9 s |
+| COLMAP 4.2.1 global (GLOMAP) | 93.3 | 93.7 | 454 | 149.0 s | 158.0 s |
+| COLMAP 4.2.1 incremental | 94.5 | 98.2 | 448 | 183.4 s | 192.1 s |
+| OpenMVG-rs 0.2.0 global | 93.7 | 98.3 | 450 | 27.0 s | 31.4 s |
+| OpenMVG-rs 0.2.0 incremental | **95.0** | 98.3 | 450 | 53.1 s | 57.6 s |
+
+<sub>AUC: mean over scenes, 100 is best. Times: sum over all scenes. Medians of 3 runs on 8 cores of a Ryzen 7 6800HS, no GPU, measured on 2026-12-23. Whole process adds start-up, reading and writing, and for pyTheia and COLMAP the conversion of the matches (3.3 s for OpenMVG-rs, not included).</sub>
+
+- **pyTheia's global pipeline maps 16 times as fast as GLOMAP and 3 times as fast as OpenMVG-rs.** Over the whole process it is 7.6 and 1.5 times as fast.
+- **Its weak spot is `meadow`**, 15 images and few points: pyTheia global reaches 26 there, GLOMAP 83. This one scene is why its mean is the lowest; without it, the mean is 96.9, level with OpenMVG-rs global (96.8) and ahead of the others. Use the incremental pipeline for such scenes (78).
+- **OpenMVG-rs's incremental pipeline is faster than pyTheia's** at the same mean accuracy. Its global pipeline failed one of its three runs on `meadow`, which counts as 0.
+- **"Unseen" scenes** are `delivery_area`, `facade`, `playground` and `terrains`. We found or checked fixes in pyTheia 2.0 on the other nine, which may favour it there.
+- COLMAP reuses the two-view geometry computed with the matches, which is not timed. pyTheia and OpenMVG-rs estimate it again within their mapping time.
+
+These are small scenes and say nothing about collections of thousands of images. [Method and limits](https://github.com/urbste/pyTheiaSfM/blob/master/benchmarks/README.md) · [results per scene](https://github.com/urbste/pyTheiaSfM/blob/master/benchmarks/results/report.md)
 
 ## Install
 
