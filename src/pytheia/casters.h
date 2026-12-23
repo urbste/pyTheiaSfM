@@ -66,12 +66,13 @@ struct type_caster<pytheia::Bool> {
       value.value = o == Py_True;
       return true;
     }
-    PyNumberMethods* number = Py_TYPE(o)->tp_as_number;
-    if (!(flags & (uint32_t)cast_flags::convert) || o == Py_None || !number ||
-        !number->nb_bool) {
+    // PyType_GetSlot also works with the stable ABI, which hides the type struct.
+    const auto nb_bool =
+        reinterpret_cast<inquiry>(PyType_GetSlot(Py_TYPE(o), Py_nb_bool));
+    if (!(flags & (uint32_t)cast_flags::convert) || o == Py_None || !nb_bool) {
       return false;
     }
-    const int result = number->nb_bool(o);
+    const int result = nb_bool(o);
     if (result < 0) {
       PyErr_Clear();
       return false;
@@ -84,6 +85,17 @@ struct type_caster<pytheia::Bool> {
     return handle(src ? Py_True : Py_False).inc_ref();
   }
 };
+
+// PyGen_Check is not part of the stable ABI.
+inline bool is_generator(PyObject* o) noexcept {
+#if defined(Py_LIMITED_API)
+  static PyObject* type =
+      object(module_::import_("types").attr("GeneratorType")).release().ptr();
+  return PyObject_TypeCheck(o, reinterpret_cast<PyTypeObject*>(type));
+#else
+  return PyGen_Check(o);
+#endif
+}
 
 // Like nanobind's caster, but also converts sets, generators, dict views, map
 // and zip objects.
@@ -98,7 +110,7 @@ struct iterable_list_caster : list_caster<List, Entry> {
     PyObject* o = src.ptr();
     object list;
     if (!PySequence_Check(o) &&
-        (PyAnySet_Check(o) || PyGen_Check(o) || PyDictKeys_Check(o) ||
+        (PyAnySet_Check(o) || is_generator(o) || PyDictKeys_Check(o) ||
          PyDictValues_Check(o) || PyDictItems_Check(o) ||
          Py_IS_TYPE(o, &PyMap_Type) || Py_IS_TYPE(o, &PyZip_Type))) {
       // Not while looking for an exact overload: this may consume src.
