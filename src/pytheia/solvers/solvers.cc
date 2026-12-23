@@ -111,6 +111,9 @@ void pytheia_solvers_classes(nb::module_& m) {
       .def_prop_rw("use_mle",
                    BoolGetter(&theia::RansacParameters::use_mle),
                    BoolSetter(&theia::RansacParameters::use_mle))
+      .def_prop_rw("use_magsac",
+                   BoolGetter(&theia::RansacParameters::use_magsac),
+                   BoolSetter(&theia::RansacParameters::use_magsac))
       .def_prop_rw("use_lo",
                    BoolGetter(&theia::RansacParameters::use_lo),
                    BoolSetter(&theia::RansacParameters::use_lo))

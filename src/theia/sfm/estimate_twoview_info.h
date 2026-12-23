@@ -78,6 +78,11 @@ struct EstimateTwoViewInfoOptions {
   // of iterations (0 disables the bound).
   double min_inlier_ratio = 0.25;
   bool use_mle = true;
+  // Rank the models with the MAGSAC++ loss, which marginalizes over the unknown
+  // noise scale, instead of the MLE or inlier count; max_sampson_error_pixels
+  // is then only the largest error of an inlier. See
+  // RansacParameters::use_magsac. Not used by the monodepth solvers.
+  bool use_magsac = true;
   bool use_lo = true;
   int lo_start_iterations = 10;
 

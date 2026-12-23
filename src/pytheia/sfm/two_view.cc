@@ -101,6 +101,9 @@ void BindTwoView(nb::module_& m) {
       .def_prop_rw("use_mle",
                    BoolGetter(&theia::EstimateTwoViewInfoOptions::use_mle),
                    BoolSetter(&theia::EstimateTwoViewInfoOptions::use_mle))
+      .def_prop_rw("use_magsac",
+                   BoolGetter(&theia::EstimateTwoViewInfoOptions::use_magsac),
+                   BoolSetter(&theia::EstimateTwoViewInfoOptions::use_magsac))
       .def_prop_rw("use_lo",
                    BoolGetter(&theia::EstimateTwoViewInfoOptions::use_lo),
                    BoolSetter(&theia::EstimateTwoViewInfoOptions::use_lo))

@@ -46,6 +46,7 @@
 
 #include "theia/solvers/estimator.h"
 #include "theia/solvers/inlier_support.h"
+#include "theia/solvers/magsac_quality_measurement.h"
 #include "theia/solvers/mle_quality_measurement.h"
 #include "theia/solvers/quality_measurement.h"
 #include "theia/solvers/sampler.h"
@@ -68,7 +69,8 @@ struct RansacParameters {
         use_lo(false),
         lo_start_iterations(10),
         lo_max_refinements(5),
-        use_sturm_5pt(true) {}
+        use_sturm_5pt(true),
+        use_magsac(false) {}
 
   // The random number generator used to compute random number during
   // RANSAC. This may be controlled by the caller for debugging purposes.
@@ -150,6 +152,13 @@ struct RansacParameters {
   // eigendecomposition, but it is strictly minimal (only used for exactly-5
   // point samples; non-minimal calls always use FivePointRelativePose).
   bool use_sturm_5pt;
+
+  // Score the models with the MAGSAC++ loss (marginalized over the unknown
+  // noise scale, see MagsacQualityMeasurement) instead of the inlier count or
+  // MLE; error_thresh is then the largest residual of an inlier. Overrides
+  // use_mle. Estimators which refine their models with a robust loss (the
+  // 5-point relative pose) then use the same loss there.
+  bool use_magsac;
 };
 
 // A struct to hold useful outputs of Ransac-like methods.
@@ -220,7 +229,8 @@ class SampleConsensusEstimator {
   // Local optimization: refines *model on the data indexed by *inlier_indices,
   // rescores the refined model on all data and re-selects its inliers, for up
   // to lo_max_refinements rounds. A refined model is accepted if it lowers the
-  // truncated (MSAC) cost sum_i min(r_i, error_thresh); the rounds stop when
+  // truncated (MSAC) cost sum_i min(r_i, error_thresh), or the MAGSAC++ cost
+  // if use_magsac is set; the rounds stop when
   // it no longer does. *model, *cost (the quality measurement's cost) and
   // *inlier_indices are updated with the accepted model.
   void LocallyOptimize(const std::vector<Datum>& data,
@@ -271,7 +281,10 @@ void SampleConsensusEstimator<ModelEstimator>::SetSampler(
 
 template <class ModelEstimator>
 bool SampleConsensusEstimator<ModelEstimator>::InitializeDefaultQualityMeasurement() {
-  if (ransac_params_.use_mle) {
+  if (ransac_params_.use_magsac) {
+    quality_measurement_.reset(
+        new MagsacQualityMeasurement(ransac_params_.error_thresh));
+  } else if (ransac_params_.use_mle) {
     quality_measurement_.reset(
         new MLEQualityMeasurement(ransac_params_.error_thresh));
   } else {
@@ -378,6 +391,11 @@ bool SampleConsensusEstimator<ModelEstimator>::Estimate(
       quality_measurement_->SupportsDirectScoring() &&
       estimator_.SupportsFastScore();
   const bool use_mle = quality_measurement_->IsMle();
+  double fast_score_thresh = ransac_params_.error_thresh;
+  double fast_score_factor = 1.0;
+  if (use_mle) {
+    quality_measurement_->MleLowerBound(&fast_score_thresh, &fast_score_factor);
+  }
   const bool use_tdd_test =
       ransac_params_.use_Tdd_test &&
       data.size() > static_cast<size_t>(estimator_.SampleSize());
@@ -454,9 +472,12 @@ bool SampleConsensusEstimator<ModelEstimator>::Estimate(
 
       double sample_cost;
       if (use_fast_score) {
-        sample_cost = estimator_.FastScore(
-            data, temp_model, ransac_params_.error_thresh, use_mle, best_cost);
-        if (!(sample_cost < best_cost)) {
+        sample_cost = estimator_.FastScore(data,
+                                           temp_model,
+                                           fast_score_thresh,
+                                           use_mle,
+                                           best_cost / fast_score_factor);
+        if (!(sample_cost * fast_score_factor < best_cost)) {
           continue;
         }
         // Only for the rare winning model, compute full residuals and inlier
@@ -553,7 +574,12 @@ void SampleConsensusEstimator<ModelEstimator>::LocallyOptimize(
   // PoseLib: the inlier count is too coarse and rejects refined models that
   // are more accurate but lose a single inlier at the threshold.
   const double threshold = ransac_params_.error_thresh;
-  const auto msac_cost = [threshold](const std::vector<double>& residuals) {
+  const bool marginalized = quality_measurement_->IsMarginalized();
+  const auto msac_cost = [this, threshold, marginalized](
+                             const std::vector<double>& residuals) {
+    if (marginalized) {
+      return quality_measurement_->ComputeCost(residuals);
+    }
     double total = 0.0;
     for (const double residual : residuals) {
       total += std::min(residual, threshold);

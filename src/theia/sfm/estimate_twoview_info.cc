@@ -234,6 +234,7 @@ bool EstimateTwoViewInfoCalibrated(
     }
   }
 
+  ransac_options.use_magsac = options.use_magsac;
   RelativePose relative_pose;
   RansacSummary summary;
   if (!EstimateRelativePose(ransac_options,
@@ -344,6 +345,7 @@ bool EstimateTwoViewInfoUncalibrated(
     }
   }
 
+  ransac_options.use_magsac = options.use_magsac;
   UncalibratedRelativePose relative_pose;
   RansacSummary summary;
   if (!EstimateUncalibratedRelativePose(ransac_options,

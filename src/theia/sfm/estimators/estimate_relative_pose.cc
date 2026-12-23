@@ -65,8 +65,8 @@ using Eigen::Vector3d;
 class RelativePoseEstimator
     : public Estimator<FeatureCorrespondence, RelativePose> {
  public:
-  explicit RelativePoseEstimator(const bool use_sturm_5pt = true)
-      : use_sturm_5pt_(use_sturm_5pt) {}
+  RelativePoseEstimator(const bool use_sturm_5pt, const bool use_magsac)
+      : use_sturm_5pt_(use_sturm_5pt), use_magsac_(use_magsac) {}
 
   // 5 correspondences are needed to determine an essential matrix and thus a
   // relative pose..
@@ -151,7 +151,9 @@ class RelativePoseEstimator
                                    x2,
                                    error_thresh,
                                    &relative_pose->rotation,
-                                   &relative_pose->position)) {
+                                   &relative_pose->position,
+                                   nullptr,
+                                   use_magsac_)) {
       return false;
     }
 
@@ -252,6 +254,7 @@ class RelativePoseEstimator
   }
 
   const bool use_sturm_5pt_;
+  const bool use_magsac_;
   mutable std::vector<double> cached_x1_, cached_y1_, cached_x2_, cached_y2_;
   mutable const std::vector<FeatureCorrespondence>* cached_correspondences_ =
       nullptr;
@@ -268,7 +271,8 @@ bool EstimateRelativePose(
     const std::vector<FeatureCorrespondence>& normalized_correspondences,
     RelativePose* relative_pose,
     RansacSummary* ransac_summary) {
-  RelativePoseEstimator relative_pose_estimator(ransac_params.use_sturm_5pt);
+  RelativePoseEstimator relative_pose_estimator(ransac_params.use_sturm_5pt,
+                                                ransac_params.use_magsac);
   std::unique_ptr<SampleConsensusEstimator<RelativePoseEstimator> > ransac =
       CreateAndInitializeRansacVariant(
           ransac_type, ransac_params, relative_pose_estimator);
