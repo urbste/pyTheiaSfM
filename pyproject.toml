@@ -9,7 +9,19 @@ description = "A performant Structure from Motion library for Python"
 readme = "README.md"
 requires-python = ">=3.10"
 dependencies = ["numpy>=1.23"]
-license = { text = "BSD" }
+license = "BSD-3-Clause"
+# pyTheia's own licence and those of the code which is compiled into the wheel.
+license-files = [
+    "license.txt",
+    "docs/licenses/*.txt",
+    "libraries/Sophus/LICENSE.txt",
+    "libraries/spectra/LICENSE",
+    "libraries/cereal/LICENSE",
+    "libraries/cereal/include/cereal/external/LICENSE",
+    "libraries/cereal/include/cereal/external/rapidjson/LICENSE",
+    "libraries/cereal/include/cereal/external/rapidjson/msinttypes/LICENSE",
+    "libraries/cereal/include/cereal/external/rapidxml/license.txt",
+]
 authors = [
     { name = "Steffen Urban", email = "urbste@googlemail.com" },
     { name = "Shengyu Yin", email = "shengyu952014@outlook.com" },
@@ -56,6 +68,8 @@ wheel.py-api = "cp312"
 wheel.exclude = ["**.cc", "**.h", "pytheia/CMakeLists.txt", "pytheia/stubs.pat"]
 # Only the extension: not the C++ headers and static library of Theia.
 install.components = ["python"]
+# Wins over sdist.exclude: a build from the sdist needs the licences too.
+sdist.include = ["/docs/licenses/*.txt"]
 sdist.exclude = [
     "/.github", "/dev", "/docs", "/examples", "/pyexamples", "/scripts",
     "/libraries/gtest", "/AGENTS.md",
@@ -88,6 +102,7 @@ test-requires = ["pytest", "nanobind==3.1.0", "scipy", "pillow", "opencv-python-
 # Copied into an empty folder, so the tests import the installed wheel.
 test-sources = [
     "pytests",
+    "README.md",
     "dev/check_wheel.py",
     "dev/stubs.py",
     "src/pytheia/eigen_caster.h",

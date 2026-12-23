@@ -3,7 +3,9 @@
 # CMake and the compiler are part of the image.
 set -eu
 
-dnf install -y ccache
+# ccache is in EPEL and needs nothing else, so skip the large indexes of the other
+# repositories.
+dnf install -y --disablerepo='*' --enablerepo=epel ccache
 
 EIGEN_VERSION=5.0.1
 curl -fsSL "https://gitlab.com/libeigen/eigen/-/archive/${EIGEN_VERSION}/eigen-${EIGEN_VERSION}.tar.gz" \
