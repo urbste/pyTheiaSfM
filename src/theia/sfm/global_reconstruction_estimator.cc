@@ -65,10 +65,12 @@
 #include "theia/sfm/set_camera_intrinsics_from_priors.h"
 #include "theia/sfm/set_outlier_tracks_to_unestimated.h"
 #include "theia/sfm/twoview_info.h"
+#include "theia/sfm/view_graph/is_view_graph_parallel_rigid.h"
 #include "theia/sfm/view_graph/orientations_from_maximum_spanning_tree.h"
 #include "theia/sfm/view_graph/remove_disconnected_view_pairs.h"
 #include "theia/sfm/view_graph/view_graph.h"
 #include "theia/solvers/sample_consensus_estimator.h"
+#include "theia/util/map_util.h"
 #include "theia/util/random.h"
 #include "theia/util/timer.h"
 
@@ -504,8 +506,70 @@ bool GlobalReconstructionEstimator::EstimatePosition() {
     }
   }
 
+  // Directions alone cannot determine the positions of a view graph which is
+  // not parallel rigid; the tracks can.
+  const GlobalPositionEstimatorType type =
+      options_.global_position_estimator_type;
+  const bool directions_only =
+      (type == GlobalPositionEstimatorType::LEAST_UNSQUARED_DEVIATION &&
+       !options_.least_unsquared_deviation_position_estimator_options
+            .use_scale_estimates) ||
+      type == GlobalPositionEstimatorType::NONLINEAR;
+  if (options_.use_tracks_for_non_rigid_view_graph && directions_only &&
+      EstimatePositionsOfNonRigidViewGraph()) {
+    return true;
+  }
+
   return position_estimator->EstimatePositions(
       view_pairs, orientations_, &positions_);
+}
+
+bool GlobalReconstructionEstimator::EstimatePositionsOfNonRigidViewGraph() {
+  // A view with a single view pair is never determined by the directions, but it
+  // does not affect the other views and bundle adjustment corrects its
+  // distance. Only the rest of the view graph is tested.
+  const auto& view_pairs = view_graph_->GetAllEdges();
+  std::unordered_map<ViewIdPair, TwoViewInfo> core = view_pairs;
+  std::unordered_map<ViewId, int> degree;
+  size_t num_edges;
+  do {
+    num_edges = core.size();
+    degree.clear();
+    for (const auto& view_pair : core) {
+      ++degree[view_pair.first.first];
+      ++degree[view_pair.first.second];
+    }
+    for (auto it = core.begin(); it != core.end();) {
+      if (degree[it->first.first] < 2 || degree[it->first.second] < 2) {
+        it = core.erase(it);
+      } else {
+        ++it;
+      }
+    }
+  } while (core.size() < num_edges);
+  if (IsViewGraphParallelRigid(core)) {
+    return false;
+  }
+
+  LOG(INFO) << "The view graph is not parallel rigid. Estimating the "
+               "positions with ART from the tracks.";
+  ARTPositionEstimator position_estimator(
+      options_.art_position_estimator_options, *reconstruction_);
+  std::unordered_map<ViewId, Eigen::Vector3d> positions;
+  bool success = position_estimator.EstimatePositions(
+      view_pairs, orientations_, &positions);
+  // The tracks do not always reach all views either.
+  for (const auto& view_pair : core) {
+    success = success && ContainsKey(positions, view_pair.first.first) &&
+              ContainsKey(positions, view_pair.first.second);
+  }
+  if (success) {
+    positions_.swap(positions);
+  } else {
+    LOG(INFO) << "ART could not estimate all positions; using the chosen "
+                 "position estimator.";
+  }
+  return success;
 }
 
 void GlobalReconstructionEstimator::EstimateStructure() {

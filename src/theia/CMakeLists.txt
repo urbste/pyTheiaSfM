@@ -244,6 +244,7 @@ set(THEIA_SRC
   sfm/two_view_match_geometric_verification.cc
   sfm/twoview_info.cc
   sfm/view_graph/orientations_from_maximum_spanning_tree.cc
+  sfm/view_graph/is_view_graph_parallel_rigid.cc
   sfm/view_graph/remove_disconnected_view_pairs.cc
   sfm/view_graph/view_graph.cc
   sfm/view_graph/view_graph_from_reconstruction.cc

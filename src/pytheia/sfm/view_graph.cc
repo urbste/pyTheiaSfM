@@ -34,6 +34,7 @@
 
 #include "pytheia/sfm/sfm.h"
 
+#include "theia/sfm/view_graph/is_view_graph_parallel_rigid.h"
 #include "theia/sfm/extract_maximally_parallel_rigid_subgraph.h"
 #include "theia/sfm/filter_view_graph_by_relative_inliers.h"
 #include "theia/sfm/filter_view_graph_cycles_by_rotation.h"
@@ -65,6 +66,9 @@ void BindViewGraph(nb::module_& m) {
         theia::ExtractMaximallyParallelRigidSubgraph,
         nb::arg("orientations"),
         nb::arg("view_graph"), ReleaseGil());
+  m.def("IsViewGraphParallelRigid",
+        theia::IsViewGraphParallelRigid,
+        nb::arg("view_pairs"), ReleaseGil());
   m.def("FilterViewGraphCyclesByRotation",
         theia::FilterViewGraphCyclesByRotation,
         nb::arg("max_loop_error_degrees"),

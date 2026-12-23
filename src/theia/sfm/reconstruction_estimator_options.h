@@ -222,6 +222,16 @@ struct ReconstructionEstimatorOptions {
   LeastUnsquaredDeviationPositionEstimator::Options
       least_unsquared_deviation_position_estimator_options;
 
+  // The LEAST_UNSQUARED_DEVIATION and NONLINEAR position estimators use only
+  // the directions of the relative translations. If these do not determine all
+  // positions, i.e. the view graph is not parallel rigid (see
+  // IsViewGraphParallelRigid), e.g. because two groups of views share only one
+  // view, the global estimator uses the track-based ART position estimator
+  // instead, if ART estimates all these views. Views with a single view pair do
+  // not count. Has no effect for the other position estimators or if relative
+  // scale estimates are used.
+  bool use_tracks_for_non_rigid_view_graph = true;
+
   // For global SfM it may be advantageous to run a partial bundle adjustment
   // optimizing only the camera positions and 3d points while holding camera
   // orientation and intrinsics constant.

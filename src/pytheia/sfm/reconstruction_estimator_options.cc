@@ -118,6 +118,12 @@ void BindReconstructionEstimatorOptions(nb::module_& m) {
                                   refine_relative_translations_after_rotation_estimation),
                    BoolSetter(&theia::ReconstructionEstimatorOptions::
                                   refine_relative_translations_after_rotation_estimation))
+      .def_prop_rw(
+          "use_tracks_for_non_rigid_view_graph",
+          BoolGetter(&theia::ReconstructionEstimatorOptions::
+                         use_tracks_for_non_rigid_view_graph),
+          BoolSetter(&theia::ReconstructionEstimatorOptions::
+                         use_tracks_for_non_rigid_view_graph))
       .def_prop_rw("extract_maximal_rigid_subgraph",
                    BoolGetter(&theia::ReconstructionEstimatorOptions::
                                   extract_maximal_rigid_subgraph),

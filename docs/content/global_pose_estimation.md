@@ -86,6 +86,10 @@ Implementations derive from `PositionEstimator`. **`GlobalPositionEstimatorType`
 | [`ARTPositionEstimator`](https://github.com/urbste/pyTheiaSfM/blob/master/src/theia/sfm/global_pose_estimation/art_position_estimator.h) | `ART` | Analytical Rotation-guided Translation: closed-form LiGT-based triplet translations (Theorem 1) registered by one sparse weighted least-squares solve with per-triplet scales and Huber IRLS (Li, Cai, Wu, arXiv:2611.11770). Requires `Reconstruction`. Screening/IRLS parameters are pyTheia choices (the paper defers them to an unpublished supplement). See [ART view coverage](#art-coverage). |
 | [`GlomapPositionEstimator`](https://github.com/urbste/pyTheiaSfM/blob/master/src/theia/sfm/global_pose_estimation/glomap_position_estimator.h) | `GLOMAP` | Track-based global positioning following GLOMAP (Pan et al., ECCV 2024). Requires `Reconstruction` with tracks and fixed global rotations. |
 
+### View graphs which are not parallel rigid {#parallel-rigidity}
+
+`LEAST_UNSQUARED_DEVIATION` (the default) and `NONLINEAR` use only the directions of the relative translations. These do not determine all camera positions if the view graph is not *parallel rigid*: a view with a single edge, or two groups of views which share only one view, can be moved or scaled without changing any direction. `GlobalReconstructionEstimator` tests the view graph with `IsViewGraphParallelRigid(view_pairs)` after filtering, without the views with a single edge (they do not affect the others and bundle adjustment corrects their distance). If it is not rigid, the positions are estimated with `ART`, which uses the tracks, provided it estimates all these views. Set `ReconstructionEstimatorOptions.use_tracks_for_non_rigid_view_graph = False` to keep the chosen estimator.
+
 ### ART view coverage {#art-coverage}
 
 ART solves for one scale per triplet, so a triplet only fixes positions relative to others if they share at least two views. The paper keeps the triplets that are edge-connected to the reference. pyTheia keeps more views, with these steps (all pyTheia additions):
