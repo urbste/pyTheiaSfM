@@ -37,6 +37,7 @@
 #include <Eigen/Core>
 #include <algorithm>
 #include <glog/logging.h>
+#include <limits>
 #include <vector>
 
 #include "theia/math/rotation_utils.h"
@@ -65,13 +66,15 @@ void CreateConstraintMatrix(
   theia::AngleAxisToRotationMatrix(
       rotation2.data(), theia::ColumnMajorAdapter3x3(rotation_matrix2.data()));
 
+  // Unit bearing vectors, so that every correspondence has the same leverage
+  // regardless of where it lies in the image.
   for (int i = 0; i < correspondences.size(); i++) {
     const Eigen::Vector3d rotated_feature1 =
         rotation_matrix1.transpose() *
-        correspondences[i].feature1.point_.homogeneous();
+        correspondences[i].feature1.point_.homogeneous().normalized();
     const Eigen::Vector3d rotated_feature2 =
         rotation_matrix2.transpose() *
-        correspondences[i].feature2.point_.homogeneous();
+        correspondences[i].feature2.point_.homogeneous().normalized();
 
     constraint_matrix->col(i) =
         rotated_feature2.cross(rotated_feature1).transpose() *
@@ -109,76 +112,113 @@ bool MajorityOfPointsInFrontOfCameras(
   return num_points_in_front_of_cameras > (correspondences.size() / 2);
 }
 
+// Residuals larger than this multiple of the median residual are treated as
+// outliers (about 3.4 standard deviations for Gaussian noise).
+constexpr double kOutlierResidualRatio = 5.0;
+
+double MedianResidual(const Eigen::VectorXd& residuals) {
+  std::vector<double> values(residuals.data(),
+                             residuals.data() + residuals.size());
+  std::nth_element(
+      values.begin(), values.begin() + values.size() / 2, values.end());
+  return values[values.size() / 2];
+}
+
+// Returns the unit vector t that minimizes the sum of weights * (a_i * t)^2.
+Eigen::Vector3d WeightedNullVector(const Eigen::Matrix3Xd& constraint_matrix,
+                                   const Eigen::VectorXd& weights) {
+  const Eigen::Matrix3d lhs = constraint_matrix * weights.asDiagonal() *
+                              constraint_matrix.transpose();
+  return lhs.jacobiSvd<Eigen::ComputeFullU>().matrixU().rightCols<1>();
+}
+
+// Trimmed L1 minimization of |a_i * t| with IRLS, starting from the given
+// direction. Gross outliers get no weight.
+Eigen::Vector3d RefineDirection(const Eigen::Matrix3Xd& constraint_matrix,
+                                const Eigen::Vector3d& initial_direction) {
+  static const int kMaxIterations = 100;
+  static const double kMinResidual = 1e-7;
+  static const double kConvergence = 1e-12;
+
+  Eigen::Vector3d direction = initial_direction;
+  Eigen::VectorXd weights(constraint_matrix.cols());
+  for (int i = 0; i < kMaxIterations; i++) {
+    const Eigen::VectorXd residuals =
+        (constraint_matrix.transpose() * direction).cwiseAbs();
+    const double max_residual = std::max(
+        kOutlierResidualRatio * MedianResidual(residuals), kMinResidual);
+    for (int j = 0; j < weights.size(); j++) {
+      weights[j] = residuals[j] > max_residual
+                       ? 0.0
+                       : 1.0 / std::max(residuals[j], kMinResidual);
+    }
+    const Eigen::Vector3d new_direction =
+        WeightedNullVector(constraint_matrix, weights);
+    const double change = 1.0 - std::abs(new_direction.dot(direction));
+    direction = new_direction;
+    if (change < kConvergence) {
+      break;
+    }
+  }
+  return direction;
+}
+
 }  // namespace
 
 // Given known camera rotations and feature correspondences, this method solves
 // for the relative translation that optimizes the epipolar error
 // f_i * E * f_j^t = 0.
+//
+// The correspondences may contain outliers, e.g. when they are collected from
+// tracks, and the cost has local minima. IRLS is therefore started both from the
+// least squares solution and from the incoming estimate in relative_position
+// (ignored if zero or not finite), and the solution with the smaller truncated
+// L1 cost is kept.
 bool OptimizeRelativePositionWithKnownRotation(
     const std::vector<FeatureCorrespondence>& correspondences,
     const Eigen::Vector3d& rotation1,
     const Eigen::Vector3d& rotation2,
     Eigen::Vector3d* relative_position) {
   CHECK_NOTNULL(relative_position);
-
-  // Set the initial relative position to random. This helps avoid a bad local
-  // minima that is achieved from poor initialization.
-  relative_position->setRandom();
-
-  // Constants used for the IRLS solving.
-  const double eps = 1e-5;
-  const int kMaxIterations = 100;
-  const int kMaxInnerIterations = 10;
-  const double kMinWeight = 1e-7;
+  if (correspondences.empty()) {
+    return false;
+  }
 
   // Create the constraint matrix from the known correspondences and rotations.
-  Eigen::MatrixXd constraint_matrix;
+  Eigen::MatrixXd dynamic_constraint_matrix;
   CreateConstraintMatrix(
-      correspondences, rotation1, rotation2, &constraint_matrix);
+      correspondences, rotation1, rotation2, &dynamic_constraint_matrix);
+  const Eigen::Matrix3Xd constraint_matrix = dynamic_constraint_matrix;
 
-  // Initialize the weighting terms for each correspondence.
-  Eigen::VectorXd weights(correspondences.size());
-  weights.setConstant(1.0);
+  std::vector<Eigen::Vector3d> candidates;
+  candidates.push_back(RefineDirection(
+      constraint_matrix,
+      WeightedNullVector(constraint_matrix,
+                         Eigen::VectorXd::Ones(constraint_matrix.cols()))));
+  if (relative_position->allFinite() && relative_position->norm() > 1e-12) {
+    candidates.push_back(RefineDirection(constraint_matrix,
+                                         relative_position->normalized()));
+  }
 
-  // Solve for the relative positions using a robust IRLS.
-  double cost = 0;
-  int num_inner_iterations = 0;
-  for (int i = 0;
-       i < kMaxIterations && num_inner_iterations < kMaxInnerIterations;
-       i++) {
-    // Limit the minimum weight at kMinWeight.
-    weights = (weights.array() < kMinWeight).select(kMinWeight, weights);
-
-    // Apply the weights to the constraint matrix.
-    const Eigen::Matrix3d lhs = constraint_matrix *
-                                weights.asDiagonal().inverse() *
-                                constraint_matrix.transpose();
-
-    // Solve for the relative position which is the null vector of the weighted
-    // constraints.
-    const Eigen::Vector3d new_relative_position =
-        lhs.jacobiSvd<Eigen::ComputeFullU>().matrixU().rightCols<1>();
-
-    // Update the weights based on the current errors.
-    weights =
-        (new_relative_position.transpose() * constraint_matrix).array().abs();
-
-    // Compute the new cost.
-    const double new_cost = weights.sum();
-
-    // Check for convergence.
-    const double delta = std::max(std::abs(cost - new_cost),
-                                  1 - new_relative_position.squaredNorm());
-
-    // If we have good convergence, attempt an inner iteration.
-    if (delta <= eps) {
-      ++num_inner_iterations;
-    } else {
-      num_inner_iterations = 0;
+  // Compare the candidates with a common truncation threshold.
+  double min_median = std::numeric_limits<double>::max();
+  for (const Eigen::Vector3d& candidate : candidates) {
+    min_median = std::min(
+        min_median,
+        MedianResidual(
+            (constraint_matrix.transpose() * candidate).cwiseAbs()));
+  }
+  const double max_residual = kOutlierResidualRatio * min_median;
+  double best_cost = std::numeric_limits<double>::max();
+  for (const Eigen::Vector3d& candidate : candidates) {
+    const double cost = (constraint_matrix.transpose() * candidate)
+                            .cwiseAbs()
+                            .cwiseMin(max_residual)
+                            .sum();
+    if (cost < best_cost) {
+      best_cost = cost;
+      *relative_position = candidate;
     }
-
-    cost = new_cost;
-    *relative_position = new_relative_position;
   }
 
   // The position solver above does not consider the sign of the relative

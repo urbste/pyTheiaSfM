@@ -60,6 +60,7 @@ class TwoViewInfo {
         rotation_2(Eigen::Vector3d::Zero()),
         num_verified_matches(0),
         num_homography_inliers(0),
+        visibility_score(0),
         scale_estimate(-1.0) {}
 
   double focal_length_1;

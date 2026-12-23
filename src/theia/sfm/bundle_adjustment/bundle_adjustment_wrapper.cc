@@ -186,7 +186,8 @@ OptimizeRelativePositionWithKnownRotationWrapper(
     const std::vector<FeatureCorrespondence>& correspondences,
     const Eigen::Vector3d& rotation1,
     const Eigen::Vector3d& rotation2){
-    Eigen::Vector3d relative_position;
+    // Zero: no initial estimate.
+    Eigen::Vector3d relative_position = Eigen::Vector3d::Zero();
     const bool success =
     OptimizeRelativePositionWithKnownRotation(correspondences, rotation1,
     rotation2, &relative_position); return std::make_tuple(success,

@@ -74,6 +74,9 @@ RansacParameters SetRansacParameters(
 std::unordered_map<ViewIdPair, Eigen::Vector3d> RelativeRotationsFromViewGraph(
     const ViewGraph& view_graph);
 
+// Marks all views and tracks as unestimated, to reconstruct from scratch.
+void SetReconstructionAsUnestimated(Reconstruction* reconstruction);
+
 // Each view that has a rotation and position estimated has the Camera pose set.
 void SetReconstructionFromEstimatedPoses(
     const std::unordered_map<ViewId, Eigen::Vector3d>& orientations,

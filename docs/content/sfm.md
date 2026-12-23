@@ -466,7 +466,7 @@ DEFAULT: `4.0`
 
 - int ReconstructionEstimatorOptions::min_num_absolute_pose_inliers
 
-DEFAULT: `30`
+DEFAULT: `15`
 
 **Used for incremental SfM only.** Minimum number of inliers for absolute pose estimation to be considered successful.
 

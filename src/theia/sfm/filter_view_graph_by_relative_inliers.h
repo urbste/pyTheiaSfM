@@ -25,6 +25,15 @@ int FilterViewGraphByRelativeInliers(const double min_relative_inliers,
 int PruneTracksToViewGraph(const ViewGraph& view_graph,
                            Reconstruction* reconstruction);
 
+// Removes the view pairs with fewer than min_num_inliers verified matches. If a
+// reconstruction is given, the track observations that only those view pairs
+// supported are removed too (see PruneTracksToViewGraph): weak pairs are often
+// wrong, and their matches would corrupt the tracks. Returns the number of
+// removed view pairs.
+int FilterViewGraphByNumInliers(const int min_num_inliers,
+                                ViewGraph* view_graph,
+                                Reconstruction* reconstruction = nullptr);
+
 // Convenience used by the reconstruction estimators: applies the optional
 // view graph consistency filters configured in ReconstructionEstimatorOptions
 // (relative inlier support first, then the triplet rotation-loop filter). If a

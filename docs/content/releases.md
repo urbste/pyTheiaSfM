@@ -57,6 +57,9 @@ Position estimators and `TrackEstimator` now keep the `Reconstruction` they were
 
 - **`View.GetFeature(track_id)` returns a copy** (or `None`) in Python, not a reference into the view. Features are now stored in a packed array, so a reference could dangle after a feature is added or removed. Use `View.UpdateFeature` to change a stored feature.
 - **C++: feature pointers are no longer stable.** A pointer from `View::GetFeature` is invalid after `AddFeature` or `RemoveFeature` on the same view.
+- **`min_num_two_view_inliers` (default 30) applies to the incremental estimator** as well, and both the incremental and the global estimator now remove the track observations that only the dropped view pairs supported. The incremental estimator therefore needs `TwoViewInfo.num_verified_matches` to be set: pairs below the minimum (including those where it was left at 0) are dropped. Before, the incremental estimator used every view pair, and the matches of weak (often wrong) pairs stayed in the tracks.
+- **`min_num_absolute_pose_inliers` defaults to 15** (was 30), used by the incremental and hybrid estimators. With 30, views that observe few triangulated points were never added: on one 14-view ETH3D scene the incremental estimator registered 9 views with 30 and all 14 with 15. Set it to 30 for the old behaviour.
+- **The incremental estimator ends with a retriangulation of all tracks and a full bundle adjustment**, and then tries the remaining views again. Before, tracks that had failed or been removed were not retried while the model grew by less than `full_bundle_adjustment_growth_percent`, so views could be left out and the last views never got a full bundle adjustment.
 
 ### Performance & Memory
 
@@ -82,6 +85,7 @@ Position estimators and `TrackEstimator` now keep the `Reconstruction` they were
 ### Fixes
 
 - **`SevenPointFundamentalMatrix`**: fixed ascending vs. descending polynomial coefficient ordering in the cubic determinant constraint `det(x * F1 + F2) = 0`.
+- **`LocalizeViewToReconstruction`** (and therefore the incremental and hybrid estimators) refines the pose from the RANSAC inliers only. Before, the refinement used every 2D-3D correspondence of the view. A few wrong ones, e.g. with a point next to the camera plane, could move a correct pose by tens of degrees even with the robust loss, after which the incremental reconstruction drifted and could not add further views.
 - **`LocalizeViewToReconstruction`**: fixed variable shadowing in `DoesViewHaveKnownIntrinsics` that checked `view_id` instead of `shared_intrinsics_view_id`, allowing shared-intrinsics views without EXIF priors to be recognized as calibrated once another view in the group is estimated.
 - **`SelectGoodTracksForBundleAdjustment`**: removed `static const` caching on `inv_grid_cell_size`, which previously locked the cell size to the first call's value.
 - **`RansacParameters.use_Tdd_test`**: the option raised the number of iterations without applying the test, so it made RANSAC slower. The $T_{1,1}$ pre-test (Chum & Matas, 2002) is now implemented.
@@ -90,6 +94,10 @@ Position estimators and `TrackEstimator` now keep the `Reconstruction` they were
 - **Small view graphs & Lagrange dual error bound**: `LagrangeDualRotationEstimator` threw for fewer than 5 views, and `NormalizedGraphCut` for fewer than 10 nodes; both now work on small graphs. Also fixed `LagrangeDualRotationEstimator::ComputeErrorBound`, which previously summed duplicate diagonal degree triplets (producing $d_i^2$ instead of $d_i$ on the Laplacian diagonal) and used too few Lanczos vectors (`ncv = 5`) on large graphs.
 - **`View.UpdateFeature`** ignored changes that left the point unchanged (covariance, depth prior and its variance). The feature is now always written.
 - **`ParallelFor` after `fork()`**: a forked process (`os.fork`, or `multiprocessing` with the `fork` start method) hung in the first multi-threaded call, or crashed on exit, if the parent had already started the worker pool. The child now starts its own pool.
+- **Global estimator, relative translations**: refining the pairwise translations with the known rotations (`OptimizeRelativePositionWithKnownRotation`) could turn a good two-view estimate into one more than 90 degrees off, when a few of the correspondences collected from the tracks were wrong. It now works on unit bearing vectors, ignores gross outliers and also starts from the two-view estimate. On a scene with repeated structure this took pose AUC@5 from 66-98, depending on the random seed, to 98.
+- **Estimating a reconstruction again**: the global and hybrid estimators aborted the process (failed CHECK) on a reconstruction that already had estimated views; they now reconstruct it from scratch. The incremental estimator registered only two views when it was given estimated views without enough estimated points, and did not take already estimated views into account in bundle adjustment.
+- **`TwoViewInfo.visibility_score`** was computed from an empty inlier set by `EstimateTwoViewInfo` (so it was 0 whenever the image size was known), and was not initialized by the constructor.
+- **Incremental estimator**: `min_num_absolute_pose_inliers` below 30 had little effect, because a view was only tried once it observed 30 points. The option now sets that limit too.
 
 ---
 
