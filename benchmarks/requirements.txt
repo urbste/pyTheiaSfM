@@ -1,0 +1,9 @@
+# Harness environment (CPython 3.12, matching the pyTheia extension under test).
+numpy==2.5.5
+scipy==1.18.1
+pycolmap==4.2.1
+pyarrow==27.0.0
+pillow==13.0.0
+psutil==7.2.2
+py7zr==1.1.4
+pytest==9.2.0
