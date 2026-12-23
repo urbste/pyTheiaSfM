@@ -206,7 +206,9 @@ def parse_args():
     ap.add_argument("--openmvg-bin", type=Path, help="openmvg-sfm, "
                     "default WORK/rust/target/release/openmvg-sfm")
     ap.add_argument("--scenes", nargs="+")
-    ap.add_argument("--tracks", nargs="+", choices=["a", "b"], default=["a", "b"])
+    ap.add_argument("--tracks", nargs="+", choices=["a", "b"], default=["a"],
+                    help="a: same features and matches for all (default); "
+                    "b: each tool with its own front end")
     ap.add_argument("--tools", nargs="+", choices=ALL_TOOLS)
     ap.add_argument("--repetitions", type=int)
     ap.add_argument("--threads", type=int)

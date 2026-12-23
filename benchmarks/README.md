@@ -6,14 +6,14 @@ OpenMVG-rs, on the ETH3D high-resolution multi-view training scenes.
 No results are checked in yet. Files named `*-smoke.json`, and everything
 `report.py` labels **PRELIMINARY**, test the harness and are not results.
 
-## Two tracks, never in one table
+## Same features and matches for every tool
 
-**A. Same matches.** pycolmap extracts SIFT features and matches all pairs on
+The benchmark compares the SfM pipelines, not feature extractors. pycolmap extracts SIFT features and matches all pairs on
 the CPU, once per scene and repetition. In each repetition every tool receives
 the same keypoints, the same verified inlier matches and the same intrinsics.
 The repetitions use different (recorded) seeds for the geometric verification,
-so their spread includes the variation of the input, not only of the mapper. Timed: from matches to poses and
-points. Reading files and converting them to the tool's input are separate
+so their spread includes the variation of the input, not only of the mapper.
+Timed: from matches to poses and points. Reading files and converting them to the tool's input are separate
 columns.
 
 | tool | input | two-view geometry it re-estimates |
@@ -28,12 +28,14 @@ end, which pyTheia and OpenMVG-rs partly repeat inside their timed part. The
 "two-view" column shows how much. The match set is also COLMAP's own: it may suit
 COLMAP's mappers best.
 
-**B. Images to poses.** Each tool with its default front end, from the same
-images and intrinsics. pyTheia has no feature extractor, so it uses the pycolmap
+**Optional: images to poses** (`--tracks b`, track "b" in the result files). It is
+not part of the published comparison, because it mostly measures the feature
+extractor. Each tool runs with its default front end, from the same images and intrinsics. pyTheia has no feature extractor, so it uses the pycolmap
 SIFT front end. One front-end run per scene and repetition is shared by pyTheia
 and both COLMAP mappers; its time and memory count for each of them. OpenMVG-rs
 uses its own ALP detector and HNSW matcher.
-Both tracks run its command line program `openmvg-sfm`, built from the tagged
+
+OpenMVG-rs always runs as its command line program `openmvg-sfm`, built from the tagged
 source with the repository's release profile, not the PyPI wheel: the Python
 `reconstruct()` call accepts no external matches and reports no phase timings.
 
