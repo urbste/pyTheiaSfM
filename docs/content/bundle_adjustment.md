@@ -337,7 +337,8 @@ When you use **incremental / global / hybrid** reconstruction, bundle adjustment
 **Scheduling / quality trade-offs** (do not map 1:1 to a single `BundleAdjustmentOptions` field):
 
 - **`full_bundle_adjustment_growth_percent`** — how much the model grows before a **full** BA (incremental/hybrid).
-- **`partial_bundle_adjustment_num_views`** — window size for **partial** BA.
+- **`partial_bundle_adjustment_num_views`** — number of views in a **partial** BA: the newest view and the views which share the most estimated tracks with it.
+- **`intermediate_bundle_adjustment_function_tolerance`** (default **1e-3**) and **`intermediate_bundle_adjustment_max_num_iterations`** (default **50**) — termination of the adjustments which run while views are added (initial pair, partial, growth-triggered full BA; incremental/hybrid). The adjustments which finish the reconstruction use the `BundleAdjustmentOptions` default `function_tolerance = 1e-6`. Set the tolerance to `1e-6` to converge every adjustment fully.
 - **`subsample_tracks_for_bundle_adjustment`** and related **track selection** thresholds — reduce the number of 3D points in BA.
 - **`bundle_adjust_tracks`** — BA immediately after triangulating a track (triangulation path).
 - **`num_retriangulation_iterations`** — global pipeline: retriangulation + **full** BA rounds.

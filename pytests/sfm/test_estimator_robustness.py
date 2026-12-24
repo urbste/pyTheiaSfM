@@ -218,3 +218,22 @@ def test_localize_view_from_python():
         ids[-1], pt.sfm.LocalizeViewToReconstructionOptions(), recon, summary)
     assert len(summary.inliers) == 200
     np.testing.assert_allclose(view.Camera().GetPosition(), expected, atol=1e-3)
+
+
+@pytest.mark.parametrize("num_partial_views", [1, 3, 20])
+def test_incremental_with_partial_bundle_adjustments_only(num_partial_views):
+    # The partial adjustments optimize the newest view and the views which share
+    # the most tracks with it.
+    graph, recon, _ = _scene(num_views=8, noise=0.5)
+    options = pt.sfm.ReconstructionEstimatorOptions()
+    options.intrinsics_to_optimize = pt.sfm.OptimizeIntrinsicsType.NONE
+    options.full_bundle_adjustment_growth_percent = 1e9
+    options.partial_bundle_adjustment_num_views = num_partial_views
+    summary = pt.sfm.IncrementalReconstructionEstimator(options).Estimate(graph, recon)
+    assert summary.success
+    assert len(summary.estimated_views) == 8
+    assert len(summary.estimated_tracks) == 200
+
+
+def test_localization_uses_p3p_by_default():
+    assert pt.sfm.ReconstructionEstimatorOptions().localization_pnp_type == pt.sfm.PnPType.KNEIP

@@ -189,6 +189,12 @@ void BindReconstructionEstimatorOptions(nb::module_& m) {
       .def_rw("partial_bundle_adjustment_num_views",
                      &theia::ReconstructionEstimatorOptions::
                          partial_bundle_adjustment_num_views)
+      .def_rw("intermediate_bundle_adjustment_function_tolerance",
+              &theia::ReconstructionEstimatorOptions::
+                  intermediate_bundle_adjustment_function_tolerance)
+      .def_rw("intermediate_bundle_adjustment_max_num_iterations",
+              &theia::ReconstructionEstimatorOptions::
+                  intermediate_bundle_adjustment_max_num_iterations)
       .def_rw("relative_position_estimation_max_sampson_error_pixels",
                      &theia::ReconstructionEstimatorOptions::
                          relative_position_estimation_max_sampson_error_pixels)

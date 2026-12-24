@@ -513,6 +513,10 @@ Fields BuildFields(ReconstructionEstimatorOptions* o) {
   AddDouble(&f, "full_bundle_adjustment_growth_percent",
             &o->full_bundle_adjustment_growth_percent);
   AddInt(&f, "partial_bundle_adjustment_num_views", &o->partial_bundle_adjustment_num_views);
+  AddDouble(&f, "intermediate_bundle_adjustment_function_tolerance",
+            &o->intermediate_bundle_adjustment_function_tolerance);
+  AddInt(&f, "intermediate_bundle_adjustment_max_num_iterations",
+         &o->intermediate_bundle_adjustment_max_num_iterations);
   AddDouble(&f, "relative_position_estimation_max_sampson_error_pixels",
             &o->relative_position_estimation_max_sampson_error_pixels);
 

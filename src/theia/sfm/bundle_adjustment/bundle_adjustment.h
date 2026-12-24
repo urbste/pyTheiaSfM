@@ -253,6 +253,9 @@ struct BundleAdjustmentSummary {
   double final_cost = 0.0;
   double setup_time_in_seconds = 0.0;
   double solve_time_in_seconds = 0.0;
+  // Number of Levenberg-Marquardt iterations (accepted and rejected steps). 0
+  // where one call solves many independent problems, e.g. BundleAdjustTracks.
+  int num_iterations = 0;
 };
 
 // Bundle adjust all views and tracks in the reconstruction.

@@ -255,12 +255,27 @@ struct ReconstructionEstimatorOptions {
   // then G = (N - K) / K is the percent that the model has grown. We run bundle
   // adjustment only if G is greater than this variable. This variable is
   // indicated in percent so e.g., 5.0 = 5%.
-  double full_bundle_adjustment_growth_percent = 5.0;
+  double full_bundle_adjustment_growth_percent = 10.0;
 
-  // During incremental SfM we run "partial" bundle adjustment on the most
-  // recent views that have been added to the 3D reconstruction. This parameter
-  // controls how many views should be part of the partial BA.
-  int partial_bundle_adjustment_num_views = 20;
+  // During incremental SfM we run "partial" bundle adjustment after each new
+  // view. It optimizes the newest view and the views which share the most
+  // estimated tracks with it. This parameter is the total number of these
+  // views. Used by incremental and hybrid SfM.
+  int partial_bundle_adjustment_num_views = 6;
+
+  // Termination of the bundle adjustments which run while views are added: the
+  // one of the initial pair, the partial ones and the full ones triggered by
+  // full_bundle_adjustment_growth_percent. Their result is refined again by the
+  // next bundle adjustment, so they need not converge as far as the last one. A
+  // solve ends when a step lowers the cost by less than this fraction of it.
+  // The bundle adjustments which finish the reconstruction use the default of
+  // BundleAdjustmentOptions::function_tolerance. Used by incremental and hybrid
+  // SfM.
+  double intermediate_bundle_adjustment_function_tolerance = 1e-3;
+
+  // Iteration limit of the same bundle adjustments. max_num_iterations applies
+  // as well.
+  int intermediate_bundle_adjustment_max_num_iterations = 50;
 
   // --------------------- Hybrid SfM Options --------------------- //
 
@@ -412,7 +427,7 @@ struct ReconstructionEstimatorOptions {
   // --------------- Reconstruction Localization Options --------------- //
 
   // The PnP type that is used in the calibrated camera case
-  PnPType localization_pnp_type = PnPType::DLS;
+  PnPType localization_pnp_type = PnPType::KNEIP;
 
 };
 

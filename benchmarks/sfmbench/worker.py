@@ -226,15 +226,12 @@ def pytheia_job(job, phase):
     with phase("convert_s"):
         view_graph = pt.sfm.ViewGraph()
         builder = pt.sfm.TrackBuilder(job["min_track_length"], job["max_track_length"])
-        features = [None] * len(names)
-        for i, kp in enumerate(keypoints):
-            features[i] = [pt.sfm.Feature(p) for p in kp.astype(np.float64)]
         for k, info in infos:
             i, j = pairs[k]
             view_graph.AddEdge(view_ids[i], view_ids[j], info)
-            for a, b in matches[offsets[k]:offsets[k + 1]]:
-                builder.AddFeatureCorrespondence(view_ids[i], features[i][a],
-                                                 view_ids[j], features[j][b])
+            a, b = offsets[k], offsets[k + 1]
+            builder.AddFeatureCorrespondences(view_ids[i], view_ids[j],
+                                              pts1[a:b], pts2[a:b])
 
     options = pt.sfm.ReconstructionEstimatorOptions()
     options.num_threads = threads

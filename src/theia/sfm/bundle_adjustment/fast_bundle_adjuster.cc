@@ -29,6 +29,7 @@
 // POSSIBILITY OF SUCH DAMAGE.
 
 #include "theia/sfm/bundle_adjustment/fast_bundle_adjuster.h"
+#include "theia/sfm/bundle_adjustment/fast_lm_termination.h"
 
 #include <Eigen/Cholesky>
 #include <Eigen/Core>
@@ -55,6 +56,7 @@
 #include "theia/sfm/camera/camera.h"
 #include "theia/sfm/camera/camera_intrinsics_model.h"
 #include "theia/sfm/camera/camera_intrinsics_model_type.h"
+#include "theia/sfm/camera/pinhole_camera_model.h"
 #include "theia/sfm/feature.h"
 #include "theia/sfm/init_free/parallel_for.h"
 #include "theia/sfm/reconstruction.h"
@@ -341,6 +343,50 @@ inline bool ProjectDivisionScalar(const double* K,
   return true;
 }
 
+// Inline PINHOLE projection. It gives the same results as
+// analytic::AnalyticModel<PinholeCameraModel> without computing the intrinsics
+// Jacobian, which this solver does not need.
+inline bool ProjectPinholeScalar(const double* K,
+                                 const double qx,
+                                 const double qy,
+                                 const double qz,
+                                 double* px,
+                                 double* py,
+                                 double Jq[6]) {
+  const double f = K[PinholeCameraModel::FOCAL_LENGTH];
+  const double fy = f * K[PinholeCameraModel::ASPECT_RATIO];
+  const double skew = K[PinholeCameraModel::SKEW];
+  const double k1 = K[PinholeCameraModel::RADIAL_DISTORTION_1];
+  const double k2 = K[PinholeCameraModel::RADIAL_DISTORTION_2];
+  const double inv_z = 1.0 / qz;
+  const double u = qx * inv_z;
+  const double v = qy * inv_z;
+  const double r2 = u * u + v * v;
+  const double d = 1.0 + r2 * (k1 + k2 * r2);
+  const double du = u * d;
+  const double dv = v * d;
+  *px = f * du + skew * dv + K[PinholeCameraModel::PRINCIPAL_POINT_X];
+  *py = fy * dv + K[PinholeCameraModel::PRINCIPAL_POINT_Y];
+  if (Jq != nullptr) {
+    // d(distorted) / d(normalized), then the calibration matrix.
+    const double dr = k1 + 2.0 * k2 * r2;
+    const double d00 = d + 2.0 * u * u * dr;
+    const double d01 = 2.0 * u * v * dr;
+    const double d11 = d + 2.0 * v * v * dr;
+    const double a00 = f * d00 + skew * d01;
+    const double a01 = f * d01 + skew * d11;
+    const double a10 = fy * d01;
+    const double a11 = fy * d11;
+    Jq[0] = a00 * inv_z;
+    Jq[1] = a01 * inv_z;
+    Jq[2] = -(a00 * u + a01 * v) * inv_z;
+    Jq[3] = a10 * inv_z;
+    Jq[4] = a11 * inv_z;
+    Jq[5] = -(a10 * u + a11 * v) * inv_z;
+  }
+  return true;
+}
+
 inline bool ProjectGenericCamera(const CameraIntrinsicsModelType model_type,
                                  const double* K,
                                  const double qx,
@@ -351,6 +397,10 @@ inline bool ProjectGenericCamera(const CameraIntrinsicsModelType model_type,
                                  double Jq_out[6]) {
   if (model_type == CameraIntrinsicsModelType::DIVISION_UNDISTORTION) {
     return ProjectDivisionScalar(K, qx, qy, qz, px, py, Jq_out);
+  }
+
+  if (model_type == CameraIntrinsicsModelType::PINHOLE) {
+    return ProjectPinholeScalar(K, qx, qy, qz, px, py, Jq_out);
   }
 
   const double q[3] = {qx, qy, qz};
@@ -366,9 +416,6 @@ inline bool ProjectGenericCamera(const CameraIntrinsicsModelType model_type,
   };
 
   switch (model_type) {
-    case CameraIntrinsicsModelType::PINHOLE:
-      dispatch(PinholeCameraModel{});
-      break;
     case CameraIntrinsicsModelType::PINHOLE_RADIAL_TANGENTIAL:
       dispatch(PinholeRadialTangentialCameraModel{});
       break;
@@ -485,6 +532,8 @@ struct FastProblem {
   double shared_K[5] = {0};
 
   std::vector<CamData> cams;
+  // Track ranges of the parallel residual loops, set by the solver.
+  std::vector<int> residual_bounds;
 
   // Variable tracks (sorted by min free camera index)
   std::vector<TrackId> var_track_ids;
@@ -1402,13 +1451,16 @@ double EvaluateCost(const FastProblem& P,
   const double depth_loss_w = opts.robust_loss_width_depth_prior;
   const double pt_loss_w = opts.robust_loss_width_point_prior;
 
-  const int num_chunks = NumParallelChunks(num_threads, P.num_var_tracks, 512);
-  std::vector<double> chunk_costs(std::max(1, num_chunks), 0.0);
+  const int num_chunks = static_cast<int>(P.residual_bounds.size()) - 1;
+  std::vector<double> chunk_costs(num_chunks, 0.0);
 
   if (P.num_var_tracks > 0) {
     ParallelFor(
-        num_threads, P.num_var_tracks, 512,
-        [&](const int begin, const int end, const int chunk) {
+        num_threads, num_chunks, 1,
+        [&](const int first_chunk, const int end_chunk, const int) {
+          for (int chunk = first_chunk; chunk < end_chunk; ++chunk) {
+          const int begin = P.residual_bounds[chunk];
+          const int end = P.residual_bounds[chunk + 1];
           double local_cost = 0.0;
           const bool div_shared = P.all_division_shared;
           const bool id_cov = P.all_identity_cov;
@@ -1482,6 +1534,7 @@ double EvaluateCost(const FastProblem& P,
             }
           }
           chunk_costs[chunk] = local_cost;
+          }
         });
   }
 
@@ -1597,6 +1650,32 @@ double EvaluateCost(const FastProblem& P,
   }
 
   return total_cost;
+}
+
+// Boundaries of num_chunks contiguous ranges of tracks with about the same
+// work, where the work of a track with m observations is
+// linear * m + pairs * m * (m + 1) / 2. Ranges of equal track counts are badly
+// unbalanced here because the tracks are sorted by their first camera and those
+// of the first cameras are the longest.
+std::vector<int> BalancedTrackBounds(const std::vector<int32_t>& track_obs_off,
+                                     const int num_tracks,
+                                     const int num_chunks,
+                                     const double linear,
+                                     const double pairs) {
+  std::vector<double> work(num_tracks + 1, 0.0);
+  for (int t = 0; t < num_tracks; ++t) {
+    const double m = track_obs_off[t + 1] - track_obs_off[t];
+    work[t + 1] = work[t] + linear * m + pairs * 0.5 * m * (m + 1.0);
+  }
+  std::vector<int> bounds(num_chunks + 1, num_tracks);
+  bounds[0] = 0;
+  for (int ch = 1; ch < num_chunks; ++ch) {
+    const double target = work[num_tracks] * ch / num_chunks;
+    bounds[ch] = static_cast<int>(
+        std::lower_bound(work.begin(), work.end(), target) - work.begin());
+    bounds[ch] = std::clamp(bounds[ch], bounds[ch - 1], num_tracks);
+  }
+  return bounds;
 }
 
 // ============================================================================
@@ -2577,26 +2656,30 @@ void RunLevenbergMarquardt(
   std::vector<SparseChunkAccum<SchurScalar>> sparse_chunks;
   std::vector<DiagOnlyChunkAccum<SchurScalar>> diag_chunks;
 
+  // Cost of the Schur outer products relative to the projection and the camera
+  // block of one observation.
+  constexpr double kLinearWork = 3.0;
+  constexpr double kPairWork = 1.0;
+  if (num_chunks > 1) {
+    t_beg = BalancedTrackBounds(P.track_obs_off, T, num_chunks, kLinearWork,
+                                kPairWork);
+  } else {
+    t_beg = {0, T};
+  }
+
   if (solver_mode == FastLinearSolverMode::kSkyline) {
-    for (int ch = 0; ch <= num_chunks; ++ch) {
-      c_beg[ch] = static_cast<int>(static_cast<long long>(N) * ch / num_chunks);
+    // A chunk writes the columns below the first camera of the next chunk
+    // directly into S, the others into its halo buffer. Every block a later
+    // chunk touches has both cameras at or above that camera, so no two chunks
+    // write the same block.
+    for (int ch = 1; ch < num_chunks; ++ch) {
+      const int t = t_beg[ch];
+      c_beg[ch] = (t < T && P.track_obs_off[t] < P.track_obs_off[t + 1])
+                      ? std::min(N, static_cast<int>(
+                                        P.obs_cam[P.track_obs_off[t]]))
+                      : N;
     }
-    for (int ch = 0; ch < num_chunks; ++ch) {
-      const int target_c = c_beg[ch];
-      int lo = 0, hi = T;
-      while (lo < hi) {
-        const int mid = (lo + hi) >> 1;
-        const int oa = P.track_obs_off[mid];
-        const int mc = (oa < P.track_obs_off[mid + 1]) ? P.obs_cam[oa] : N;
-        if (mc < target_c) {
-          lo = mid + 1;
-        } else {
-          hi = mid;
-        }
-      }
-      t_beg[ch] = lo;
-    }
-    t_beg[num_chunks] = T;
+    c_beg[num_chunks] = N;
 
     halos.resize(num_chunks);
     for (int ch = 0; ch < num_chunks; ++ch) {
@@ -2624,17 +2707,11 @@ void RunLevenbergMarquardt(
       }
     }
   } else if (solver_mode == FastLinearSolverMode::kBlockSparse) {
-    for (int ch = 0; ch <= num_chunks; ++ch) {
-      t_beg[ch] = static_cast<int>(static_cast<long long>(T) * ch / num_chunks);
-    }
     sparse_chunks.resize(num_chunks);
     for (int ch = 0; ch < num_chunks; ++ch) {
       sparse_chunks[ch].Init(N);
     }
   } else {
-    for (int ch = 0; ch <= num_chunks; ++ch) {
-      t_beg[ch] = static_cast<int>(static_cast<long long>(T) * ch / num_chunks);
-    }
     diag_chunks.resize(num_chunks);
     for (int ch = 0; ch < num_chunks; ++ch) {
       diag_chunks[ch].Init(N);
@@ -2649,6 +2726,11 @@ void RunLevenbergMarquardt(
   };
 
   std::vector<std::tuple<int, int, Eigen::Matrix<double, 6, 6>>> pcg_rel_off;
+  // For the residual loops, whose work is linear in the observations.
+  P.residual_bounds = BalancedTrackBounds(
+      P.track_obs_off, T, std::max(1, NumParallelChunks(num_threads, T, 512)),
+      1.0, 0.0);
+
   std::vector<CamData> trial_cams(P.num_cams);
   std::vector<double> trial_px(T), trial_py(T), trial_pz(T);
 
@@ -2668,6 +2750,7 @@ void RunLevenbergMarquardt(
     if (solve_timer.ElapsedTimeInSeconds() > opts.max_solver_time_in_seconds) {
       break;
     }
+    summary->num_iterations = iter + 1;
 
     if (solver_mode == FastLinearSolverMode::kSkyline) {
       S.data.Zero();
@@ -3245,12 +3328,15 @@ void RunLevenbergMarquardt(
       }
     }
 
-    const int bsub_chunks = NumParallelChunks(num_threads, T, 512);
-    std::vector<double> pred_pt_chunks(std::max(1, bsub_chunks), 0.0);
+    const int bsub_chunks = static_cast<int>(P.residual_bounds.size()) - 1;
+    std::vector<double> pred_pt_chunks(bsub_chunks, 0.0);
     if (T > 0) {
       ParallelFor(
-          num_threads, T, 512,
-          [&](const int begin, const int end, const int chunk) {
+          num_threads, bsub_chunks, 1,
+          [&](const int first_chunk, const int end_chunk, const int) {
+            for (int chunk = first_chunk; chunk < end_chunk; ++chunk) {
+            const int begin = P.residual_bounds[chunk];
+            const int end = P.residual_bounds[chunk + 1];
             double local_pred = 0.0;
             for (int t = begin; t < end; ++t) {
               const double* Hinv = Hpp_inv_all.data() + 6 * t;
@@ -3307,6 +3393,7 @@ void RunLevenbergMarquardt(
               trial_pz[t] = P.pt_z[t] + dx2;
             }
             pred_pt_chunks[chunk] = local_pred;
+            }
           });
     }
     double pred_red_pt = 0.0;
@@ -3335,6 +3422,10 @@ void RunLevenbergMarquardt(
         break;
       }
     } else {
+      if (RejectedLmStepHasConverged(cur_cost, trial_cost, pred_red,
+                                     opts.function_tolerance)) {
+        break;
+      }
       lambda = std::min(1e10, lambda * nu);
       nu *= 2.0;
     }
@@ -3452,7 +3543,6 @@ bool TryFastBundleAdjust(
   std::vector<Eigen::Vector3d> raw_pts;
   raw_pts.reserve(var_track_ids.size());
   std::vector<RawObs> raw_obs;
-  raw_obs.reserve(var_track_ids.size() * 8);
 
   bool all_identity_cov = true;
   bool has_any_depth_prior = false;
@@ -3460,47 +3550,117 @@ bool TryFastBundleAdjust(
 
   std::vector<FastProblem::ConstObs> const_obs;
 
-  for (const TrackId tid : var_track_ids) {
-    if (const_track_ids.count(tid) != 0) continue;
-    const Track* tr = reconstruction->Track(tid);
-    if (tr == nullptr || !tr->IsEstimated()) continue;
-    const Eigen::Vector4d& hpt = tr->Point();
-    if (!hpt.allFinite() || std::abs(hpt[3]) < 1e-12) {
-      // Point at/near infinity: let Ceres SphereManifold<4> handle it.
-      return false;
-    }
-    const Eigen::Vector3d pt3 = hpt.head<3>() / hpt[3];
+  // The lookups of tracks, views and features only read the reconstruction, so
+  // they run in parallel. Each chunk fills its own buffer; the buffers are
+  // concatenated in order, so the problem does not depend on the thread count.
+  const int gather_threads = std::max(1, options.num_threads);
+  struct GatheredObs {
+    ViewId view_id;
+    const Feature* feature;
+  };
+  struct TrackChunk {
+    std::vector<TrackId> track_ids;
+    std::vector<Eigen::Vector3d> points;
+    std::vector<int> num_obs;
+    std::vector<GatheredObs> obs;
+    bool unsupported = false;
+  };
+  const std::vector<TrackId> candidates(var_track_ids.begin(),
+                                        var_track_ids.end());
+  const int num_candidates = static_cast<int>(candidates.size());
+  std::vector<TrackChunk> chunks(
+      std::max(1, NumParallelChunks(gather_threads, num_candidates, 1024)));
+  ParallelFor(
+      gather_threads, num_candidates, 1024,
+      [&](const int begin, const int end, const int chunk) {
+        TrackChunk& out = chunks[chunk];
+        out.track_ids.reserve(end - begin);
+        out.points.reserve(end - begin);
+        out.num_obs.reserve(end - begin);
+        out.obs.reserve(static_cast<size_t>(end - begin) * 8);
+        for (int i = begin; i < end; ++i) {
+          const TrackId tid = candidates[i];
+          if (const_track_ids.count(tid) != 0) continue;
+          const Track* tr = reconstruction->Track(tid);
+          if (tr == nullptr || !tr->IsEstimated()) continue;
+          const Eigen::Vector4d& hpt = tr->Point();
+          if (!hpt.allFinite() || std::abs(hpt[3]) < 1e-12) {
+            // Point at/near infinity: let Ceres SphereManifold<4> handle it.
+            out.unsupported = true;
+            return;
+          }
+          int num_obs = 0;
+          for (const ViewId vid : tr->ViewIds()) {
+            const View* v = reconstruction->View(vid);
+            if (v == nullptr || !v->IsEstimated()) continue;
+            const Feature* feat = v->GetFeature(tid);
+            // A view without the feature still has to be checked for the
+            // camera model below.
+            out.obs.push_back({vid, feat});
+            ++num_obs;
+          }
+          out.track_ids.push_back(tid);
+          out.points.push_back(hpt.head<3>() / hpt[3]);
+          out.num_obs.push_back(num_obs);
+        }
+      });
 
-    const int t_idx = static_cast<int>(active_var_tids.size());
-    const size_t obs_start = raw_obs.size();
-    for (const ViewId vid : tr->ViewIds()) {
-      const int c_idx = ensure_fixed_view(vid);
-      if (c_idx == -2) return false;
-      if (c_idx < 0) continue;
-      const Feature* feat = all_view_ptrs[c_idx]->GetFeature(tid);
-      if (feat == nullptr) continue;
-      double si00 = 1.0, si01 = 0.0, si10 = 0.0, si11 = 1.0;
-      if (!IsIdentityCov2x2(feat->covariance_)) {
-        const Eigen::Matrix2d si = feat->SqrtInformation();
-        si00 = si(0, 0); si01 = si(0, 1); si10 = si(1, 0); si11 = si(1, 1);
-        all_identity_cov = false;
-      }
-      double dp = 0.0;
-      double dsi = 0.0;
-      if (options.use_depth_priors && feat->depth_prior() != 0.0 &&
-          feat->depth_prior_variance() > 0.0) {
-        dp = feat->depth_prior();
-        dsi = 1.0 / std::sqrt(feat->depth_prior_variance());
-        has_any_depth_prior = true;
-      }
-      raw_obs.push_back({c_idx, t_idx, feat->point_.x(), feat->point_.y(),
-                         si00, si01, si10, si11, dp, dsi});
+  // Camera indices in the order of the first observation. Most observations hit
+  // the small cache.
+  constexpr int kCacheSize = 256;
+  ViewId cached_view[kCacheSize];
+  int cached_index[kCacheSize];
+  std::fill(cached_view, cached_view + kCacheSize, kInvalidViewId);
+  auto camera_index = [&](const ViewId vid) {
+    const int slot = static_cast<int>(vid % kCacheSize);
+    if (cached_view[slot] != vid) {
+      cached_index[slot] = ensure_fixed_view(vid);
+      cached_view[slot] = vid;
     }
-    if (raw_obs.size() == obs_start) continue;
-    active_var_tids.push_back(tid);
-    raw_pts.push_back(pt3);
-    if (options.use_point_priors && tr->HasPositionPrior()) {
-      has_any_point_prior = true;
+    return cached_index[slot];
+  };
+
+  size_t num_gathered = 0;
+  for (const TrackChunk& chunk : chunks) {
+    if (chunk.unsupported) return false;
+    num_gathered += chunk.obs.size();
+  }
+  raw_obs.reserve(num_gathered);
+  for (const TrackChunk& chunk : chunks) {
+    size_t next = 0;
+    for (size_t i = 0; i < chunk.track_ids.size(); ++i) {
+      const int t_idx = static_cast<int>(active_var_tids.size());
+      const size_t obs_start = raw_obs.size();
+      for (int k = 0; k < chunk.num_obs[i]; ++k, ++next) {
+        const int c_idx = camera_index(chunk.obs[next].view_id);
+        if (c_idx == -2) return false;
+        const Feature* feat = chunk.obs[next].feature;
+        if (c_idx < 0 || feat == nullptr) continue;
+        double si00 = 1.0, si01 = 0.0, si10 = 0.0, si11 = 1.0;
+        if (!IsIdentityCov2x2(feat->covariance_)) {
+          const Eigen::Matrix2d si = feat->SqrtInformation();
+          si00 = si(0, 0); si01 = si(0, 1); si10 = si(1, 0); si11 = si(1, 1);
+          all_identity_cov = false;
+        }
+        double dp = 0.0;
+        double dsi = 0.0;
+        if (options.use_depth_priors && feat->depth_prior() != 0.0 &&
+            feat->depth_prior_variance() > 0.0) {
+          dp = feat->depth_prior();
+          dsi = 1.0 / std::sqrt(feat->depth_prior_variance());
+          has_any_depth_prior = true;
+        }
+        raw_obs.push_back({c_idx, t_idx, feat->point_.x(), feat->point_.y(),
+                           si00, si01, si10, si11, dp, dsi});
+      }
+      if (raw_obs.size() == obs_start) continue;
+      const TrackId tid = chunk.track_ids[i];
+      active_var_tids.push_back(tid);
+      raw_pts.push_back(chunk.points[i]);
+      if (options.use_point_priors &&
+          reconstruction->Track(tid)->HasPositionPrior()) {
+        has_any_point_prior = true;
+      }
     }
   }
 
@@ -3534,34 +3694,43 @@ bool TryFastBundleAdjust(
   // adds those tracks as constant!). Skip when all tracks are already covered.
   if (var_track_ids.size() + const_track_ids.size() <
       static_cast<size_t>(reconstruction->NumTracks())) {
-    for (int i = 0; i < num_free; ++i) {
-      const View* v = all_view_ptrs[i];
-      for (const TrackId tid : v->TrackIds()) {
-        if (var_track_ids.count(tid) != 0 || const_track_ids.count(tid) != 0) {
-          continue;
-        }
-        const Track* tr = reconstruction->Track(tid);
-        if (tr == nullptr || !tr->IsEstimated()) continue;
-        const Eigen::Vector4d& hpt = tr->Point();
-        if (!hpt.allFinite() || std::abs(hpt[3]) < 1e-12) continue;
-        const Eigen::Vector3d pt3 = hpt.head<3>() / hpt[3];
-        const Feature* feat = v->GetFeature(tid);
-        if (feat == nullptr) continue;
-        double si00 = 1.0, si01 = 0.0, si10 = 0.0, si11 = 1.0;
-        if (!IsIdentityCov2x2(feat->covariance_)) {
-          const Eigen::Matrix2d si = feat->SqrtInformation();
-          si00 = si(0, 0); si01 = si(0, 1); si10 = si(1, 0); si11 = si(1, 1);
-        }
-        double dp = 0.0, dsi = 0.0;
-        if (options.use_depth_priors && feat->depth_prior() != 0.0 &&
-            feat->depth_prior_variance() > 0.0) {
-          dp = feat->depth_prior();
-          dsi = 1.0 / std::sqrt(feat->depth_prior_variance());
-        }
-        const_obs.push_back({i, pt3[0], pt3[1], pt3[2], feat->point_.x(),
-                             feat->point_.y(), si00, si01, si10, si11, dp,
-                             dsi});
-      }
+    std::vector<std::vector<FastProblem::ConstObs>> view_obs(num_free);
+    ParallelFor(
+        gather_threads, num_free, 1,
+        [&](const int begin, const int end, const int) {
+          for (int i = begin; i < end; ++i) {
+            const View* v = all_view_ptrs[i];
+            for (const auto& track_and_feature : v->Features()) {
+              const TrackId tid = track_and_feature.first;
+              const Track* tr = reconstruction->Track(tid);
+              if (tr == nullptr || !tr->IsEstimated()) continue;
+              if (var_track_ids.count(tid) != 0 ||
+                  const_track_ids.count(tid) != 0) {
+                continue;
+              }
+              const Eigen::Vector4d& hpt = tr->Point();
+              if (!hpt.allFinite() || std::abs(hpt[3]) < 1e-12) continue;
+              const Eigen::Vector3d pt3 = hpt.head<3>() / hpt[3];
+              const Feature* feat = &track_and_feature.second;
+              double si00 = 1.0, si01 = 0.0, si10 = 0.0, si11 = 1.0;
+              if (!IsIdentityCov2x2(feat->covariance_)) {
+                const Eigen::Matrix2d si = feat->SqrtInformation();
+                si00 = si(0, 0); si01 = si(0, 1); si10 = si(1, 0); si11 = si(1, 1);
+              }
+              double dp = 0.0, dsi = 0.0;
+              if (options.use_depth_priors && feat->depth_prior() != 0.0 &&
+                  feat->depth_prior_variance() > 0.0) {
+                dp = feat->depth_prior();
+                dsi = 1.0 / std::sqrt(feat->depth_prior_variance());
+              }
+              view_obs[i].push_back({i, pt3[0], pt3[1], pt3[2],
+                                     feat->point_.x(), feat->point_.y(), si00,
+                                     si01, si10, si11, dp, dsi});
+            }
+          }
+        });
+    for (const auto& obs : view_obs) {
+      const_obs.insert(const_obs.end(), obs.begin(), obs.end());
     }
   }
 

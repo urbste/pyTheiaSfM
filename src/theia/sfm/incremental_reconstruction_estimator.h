@@ -121,12 +121,13 @@ class IncrementalReconstructionEstimator : public ReconstructionEstimator {
   // The current percentage of cameras that have not been optimized by full BA.
   double UnoptimizedGrowthPercentage();
 
-  // Performs partial bundle adjustment on the model. Only the k most recent
-  // cameras (and the tracks observed in those views) are optimized.
+  // Performs partial bundle adjustment on the model. Only the newest camera, the
+  // k - 1 cameras sharing the most estimated tracks with it and the tracks
+  // observed in those views are optimized.
   bool PartialBundleAdjustment();
 
   // Performs full bundle adjustment on the model.
-  bool FullBundleAdjustment();
+  bool FullBundleAdjustment(bool is_final = false);
 
   // Chooses the next cameras to be localized according to which camera observes
   // the highest number of 3D points in the scene. This view is then localized

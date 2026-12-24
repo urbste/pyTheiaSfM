@@ -64,6 +64,22 @@ double ComputeResolutionScaledThreshold(const double threshold_pixels,
 BundleAdjustmentOptions SetBundleAdjustmentOptions(
     const ReconstructionEstimatorOptions& options, const int num_views);
 
+// The views of a partial bundle adjustment: the last view of
+// reconstructed_views, which was added most recently, and the num_views - 1
+// other views which share the most estimated tracks with it. Among views which
+// share equally many tracks, the ones added later come first.
+std::unordered_set<ViewId> SelectViewsForPartialBundleAdjustment(
+    const Reconstruction& reconstruction,
+    const std::vector<ViewId>& reconstructed_views,
+    const int num_views);
+
+// Loosens the termination criteria of a bundle adjustment whose result is
+// refined again later, see
+// ReconstructionEstimatorOptions::intermediate_bundle_adjustment_function_tolerance.
+void SetIntermediateBundleAdjustmentTermination(
+    const ReconstructionEstimatorOptions& options,
+    BundleAdjustmentOptions* ba_options);
+
 // Sets the ransac parameters from the reconstruction estimator options.
 // NOTE: This does not set the error threshold since that is application
 // specific. The caller must set this threshold.

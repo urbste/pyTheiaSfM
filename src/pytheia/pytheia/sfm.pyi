@@ -2249,6 +2249,11 @@ class TrackBuilder:
 
     def AddFeatureCorrespondence(self, view_id1: int, feature1: Feature, view_id2: int, feature2: Feature) -> None: ...
 
+    def AddFeatureCorrespondences(self, view_id1: int, view_id2: int, points1: Annotated[NDArray[numpy.float64], dict(shape=(None, 2), order='C', device='cpu', writable=False)], points2: Annotated[NDArray[numpy.float64], dict(shape=(None, 2), order='C', device='cpu', writable=False)]) -> None:
+        """
+        Adds one correspondence per row of two (N, 2) arrays of pixel coordinates: points1[i] in view_id1 matches points2[i] in view_id2. The same as AddFeatureCorrespondence with Feature(points1[i]) and Feature(points2[i]) for every i, in one call.
+        """
+
     def BuildTracks(self, reconstruction: Reconstruction) -> None: ...
 
     def BuildTracksIncremental(self, reconstruction: Reconstruction) -> None: ...
@@ -3034,6 +3039,12 @@ class BundleAdjustmentSummary:
 
     @solve_time_in_seconds.setter
     def solve_time_in_seconds(self, arg: float, /) -> None: ...
+
+    @property
+    def num_iterations(self) -> int: ...
+
+    @num_iterations.setter
+    def num_iterations(self, arg: int, /) -> None: ...
 
 def BundleAdjustPartialReconstruction(options: BundleAdjustmentOptions, views_to_optimize: Set[int], tracks_to_optimize: Set[int], reconstruction: Reconstruction) -> BundleAdjustmentSummary: ...
 
@@ -3854,6 +3865,18 @@ class ReconstructionEstimatorOptions:
 
     @partial_bundle_adjustment_num_views.setter
     def partial_bundle_adjustment_num_views(self, arg: int, /) -> None: ...
+
+    @property
+    def intermediate_bundle_adjustment_function_tolerance(self) -> float: ...
+
+    @intermediate_bundle_adjustment_function_tolerance.setter
+    def intermediate_bundle_adjustment_function_tolerance(self, arg: float, /) -> None: ...
+
+    @property
+    def intermediate_bundle_adjustment_max_num_iterations(self) -> int: ...
+
+    @intermediate_bundle_adjustment_max_num_iterations.setter
+    def intermediate_bundle_adjustment_max_num_iterations(self, arg: int, /) -> None: ...
 
     @property
     def relative_position_estimation_max_sampson_error_pixels(self) -> float: ...

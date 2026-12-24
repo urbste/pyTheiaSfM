@@ -181,6 +181,10 @@ Putative matches (OpenCV BF/FLANN, LightGlue, vismatch, …) → `FeatureCorresp
             view_id1, corr.feature1, view_id2, corr.feature2)
     ```
 
+    With many matches, pass the pixel coordinates of all inliers of a view pair
+    as two (N, 2) arrays instead:
+    `track_builder.AddFeatureCorrespondences(view_id1, view_id2, points1, points2)`.
+
 === "C++"
 
     ```cpp

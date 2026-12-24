@@ -312,7 +312,8 @@ ReconstructionEstimatorSummary GlobalReconstructionEstimator::Estimate(
     int num_points_removed =
         SetOutlierTracksToUnestimated(options_.max_reprojection_error_in_pixels,
                                       options_.min_triangulation_angle_degrees,
-                                      reconstruction_);
+                                      reconstruction_,
+                                      options_.num_threads);
     LOG(INFO) << num_points_removed << " outlier points were removed.";
   }
 

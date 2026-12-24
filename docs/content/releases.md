@@ -10,6 +10,28 @@ Native optimization backend (Ceres Solver removed), SIMD fast bundle adjustment,
 
 See [Migrating to 2.0](migrating.md) for what to change in existing code.
 
+### Track building from arrays
+
+- **`TrackBuilder.AddFeatureCorrespondences(view_id1, view_id2, points1, points2)`** takes two (N, 2) arrays of pixel coordinates and adds all matches of a view pair in one call, without the GIL.
+
+### Faster bundle adjustment of pinhole cameras
+
+- The native bundle adjuster projects `PINHOLE` cameras inline, without computing the intrinsics Jacobian it does not use.
+- The native bundle adjusters and the initialization-free solvers run their parallel loops on the shared thread pool instead of starting threads in every iteration.
+
+### Incremental and hybrid speed
+
+- **Partial bundle adjustment selects views by covisibility:** the newest view and the views sharing the most estimated tracks with it, instead of the most recently added ones.
+- **Smaller and rarer intermediate adjustments by default:** `partial_bundle_adjustment_num_views` is 6 (was 20) and `full_bundle_adjustment_growth_percent` is 10 (was 5).
+- **Localization uses P3P (`PnPType.KNEIP`) by default** instead of DLS, which is 100 times or more slower inside RANSAC. Set `localization_pnp_type` to select another solver.
+- Problem setup, outlier removal and the inverse-depth update of bundle adjustment run in parallel, and parallel chunks are balanced by their work.
+
+### Bundle adjustment termination
+
+- **The native solvers stop at the minimum.** Before, only an accepted step could end a solve (`function_tolerance`), so a converged problem, where most steps are rejected, often ran until `max_num_iterations`. A rejected step now ends the solve if both the change of the cost and the predicted reduction are within `function_tolerance`.
+- **Looser termination for intermediate adjustments** in incremental and hybrid SfM: `ReconstructionEstimatorOptions.intermediate_bundle_adjustment_function_tolerance` (1e-3) and `intermediate_bundle_adjustment_max_num_iterations` (50). The adjustments which finish the reconstruction, and `BundleAdjustReconstruction` called directly, converge as before.
+- **`BundleAdjustmentSummary.num_iterations`** reports the number of Levenberg-Marquardt iterations.
+
 ### Packaging
 
 - **scikit-build-core replaces `setup.py`.** `pip install .` and `pip install -e .` work as before; builds no longer write into the source tree. `build_and_install.sh`, the scripts in `pypackage/`, the `Dockerfile` and the `GENERATE_STUBS` variable are gone. See [Building](building.md#section-python-package).

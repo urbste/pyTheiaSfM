@@ -4,6 +4,7 @@
 // BSD-style license (see LICENSE).
 
 #include "theia/sfm/bundle_adjustment/fast_bal_solver.h"
+#include "theia/sfm/bundle_adjustment/fast_lm_termination.h"
 
 #include <Eigen/Cholesky>
 #include <Eigen/Core>
@@ -709,6 +710,7 @@ void RunBALSchurLM(BALProblem& P,
     if (solve_timer.ElapsedTimeInSeconds() > opts.max_solver_time_in_seconds) {
       break;
     }
+    summary->num_iterations = iter + 1;
 
     std::fill(g_vec.begin(), g_vec.end(), 0.0);
     std::fill(raw_b_diag.begin(), raw_b_diag.end(), 0.0);
@@ -1535,6 +1537,10 @@ void RunBALSchurLM(BALProblem& P,
       nu = 2.0;
       if (rel_dec < opts.function_tolerance) break;
     } else {
+      if (RejectedLmStepHasConverged(cur_cost, trial_cost, pred_red,
+                                     opts.function_tolerance)) {
+        break;
+      }
       if (lambda >= 1e10 && nu > 1e6) break;
       lambda = std::min(1e10, lambda * nu);
       nu *= 2.0;

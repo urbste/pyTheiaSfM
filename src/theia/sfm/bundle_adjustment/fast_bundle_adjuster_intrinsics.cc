@@ -4,6 +4,7 @@
 // BSD-style license (see LICENSE).
 
 #include "theia/sfm/bundle_adjustment/fast_bundle_adjuster_intrinsics.h"
+#include "theia/sfm/bundle_adjustment/fast_lm_termination.h"
 
 #include <Eigen/Cholesky>
 #include <Eigen/Core>
@@ -1589,6 +1590,7 @@ void RunPerCameraFusedLM(VarProblem& P,
     if (solve_timer.ElapsedTimeInSeconds() > opts.max_solver_time_in_seconds) {
       break;
     }
+    summary->num_iterations = iter + 1;
 
     std::fill(g_vec.begin(), g_vec.end(), 0.0);
     std::fill(raw_b_diag.begin(), raw_b_diag.end(), 0.0);
@@ -2530,6 +2532,10 @@ void RunPerCameraFusedLM(VarProblem& P,
       nu = 2.0;
       if (rel_dec < opts.function_tolerance) break;
     } else {
+      if (RejectedLmStepHasConverged(cur_cost, trial_cost, pred_red,
+                                     opts.function_tolerance)) {
+        break;
+      }
       lambda = std::min(1e10, lambda * nu);
       nu *= 2.0;
     }
@@ -2686,6 +2692,7 @@ void RunSharedBorderLM(VarProblem& P,
     if (solve_timer.ElapsedTimeInSeconds() > opts.max_solver_time_in_seconds) {
       break;
     }
+    summary->num_iterations = iter + 1;
 
     std::fill(g_c.begin(), g_c.end(), 0.0);
     std::fill(g_k.begin(), g_k.end(), 0.0);
@@ -3637,6 +3644,10 @@ void RunSharedBorderLM(VarProblem& P,
       nu = 2.0;
       if (rel_dec < opts.function_tolerance) break;
     } else {
+      if (RejectedLmStepHasConverged(cur_cost, trial_cost, pred_red,
+                                     opts.function_tolerance)) {
+        break;
+      }
       lambda = std::min(1e10, lambda * nu);
       nu *= 2.0;
     }

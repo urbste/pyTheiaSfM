@@ -616,6 +616,8 @@ BundleAdjustmentSummary BundleAdjuster::Optimize() {
   summary.setup_time_in_seconds =
       internal_setup_time + solver_summary.preprocessor_time_in_seconds;
   summary.solve_time_in_seconds = solver_summary.total_time_in_seconds;
+  summary.num_iterations = solver_summary.num_successful_steps +
+                           solver_summary.num_unsuccessful_steps;
   summary.initial_cost = solver_summary.initial_cost;
   summary.final_cost = solver_summary.final_cost;
 

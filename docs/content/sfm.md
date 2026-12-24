@@ -472,15 +472,27 @@ DEFAULT: `15`
 
 - double ReconstructionEstimatorOptions::full_bundle_adjustment_growth_percent
 
-DEFAULT: `5.0`
+DEFAULT: `10.0`
 
-**Used for incremental SfM only.** Bundle adjustment of the entire reconstruction is triggered when the reconstruction has grown by more than this percent. That is, if we last ran BA when there were K views in the reconstruction and there are now N views, then G = (N - K) / K is the percent that the model has grown. We run bundle adjustment only if G is greater than this variable. This variable is indicated in percent so e.g., 5.0 = 5%.
+**Used for incremental SfM only.** Bundle adjustment of the entire reconstruction is triggered when the reconstruction has grown by more than this percent. That is, if we last ran BA when there were K views in the reconstruction and there are now N views, then G = (N - K) / K is the percent that the model has grown. We run bundle adjustment only if G is greater than this variable. This variable is indicated in percent so e.g., 10.0 = 10%.
 
 - int ReconstructionEstimatorOptions::partial_bundle_adjustment_num_views
 
-DEFAULT: `20`
+DEFAULT: `6`
 
-**Used for incremental SfM only.** During incremental SfM we run "partial" bundle adjustment on the most recent views that have been added to the 3D reconstruction. This parameter controls how many views should be part of the partial BA.
+**Used for incremental SfM only.** During incremental SfM we run "partial" bundle adjustment after each new view. It optimizes the newest view and the views which share the most estimated tracks with it (incremental and hybrid). This parameter is the total number of views in the partial BA.
+
+- double ReconstructionEstimatorOptions::intermediate_bundle_adjustment_function_tolerance
+
+DEFAULT: `1e-3`
+
+**Used for incremental and hybrid SfM.** The bundle adjustments which run while views are added (initial pair, partial and growth-triggered full ones) end when a step lowers the cost by less than this fraction of it. Their result is refined again later. The adjustments which finish the reconstruction use `BundleAdjustmentOptions::function_tolerance` (`1e-6`).
+
+- int ReconstructionEstimatorOptions::intermediate_bundle_adjustment_max_num_iterations
+
+DEFAULT: `50`
+
+**Used for incremental and hybrid SfM.** Iteration limit of the same bundle adjustments; `max_num_iterations` applies as well.
 
 - double ReconstructorEstimatorOptions::min_triangulation_angle_degrees
 
@@ -537,7 +549,7 @@ The incremental SfM pipeline is as follows:
     3.  Bundle adjustment on the 2-view reconstruction.
     4.  Localize a new camera to the current 3D points. Choose the camera that observes the most 3D points currently in the scene.
     5.  Estimate new 3D structure.
-    6.  Bundle adjustment if the model has grown by more than 5% since the last bundle adjustment.
+    6.  Bundle adjustment if the model has grown by more than 10% since the last bundle adjustment.
     7.  Repeat steps 4-6 until all cameras have been added.
 
 Incremental SfM is generally considered to be more robust than global SfM methods; however, it requires many more instances of bundle adjustment (which is very costly) and so incremental SfM is not as efficient or scalable.

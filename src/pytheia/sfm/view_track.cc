@@ -51,6 +51,16 @@
 namespace pytheia {
 namespace sfm {
 
+namespace {
+
+// An (N, 2) array of pixel coordinates.
+using PointArray = nb::ndarray<const double,
+                               nb::shape<-1, 2>,
+                               nb::c_contig,
+                               nb::device::cpu>;
+
+}  // namespace
+
 void BindViewTrack(nb::module_& m) {
   nb::class_<theia::Feature>(m, "Feature")
       .def(nb::init<>())
@@ -249,6 +259,40 @@ void BindViewTrack(nb::module_& m) {
            nb::arg("feature1"),
            nb::arg("view_id2"),
            nb::arg("feature2"))
+      .def(
+          "AddFeatureCorrespondences",
+          [](theia::TrackBuilder& builder,
+             const theia::ViewId view_id1,
+             const theia::ViewId view_id2,
+             PointArray points1,
+             PointArray points2) {
+            if (view_id1 == view_id2) {
+              throw nb::value_error("view_id1 and view_id2 must differ");
+            }
+            if (points1.shape(0) != points2.shape(0)) {
+              throw nb::value_error(
+                  "points1 and points2 must have the same number of rows");
+            }
+            const double* p1 = points1.data();
+            const double* p2 = points2.data();
+            const size_t n = points1.shape(0);
+            nb::gil_scoped_release release;
+            for (size_t i = 0; i < n; ++i) {
+              builder.AddFeatureCorrespondence(
+                  view_id1,
+                  theia::Feature(p1[2 * i], p1[2 * i + 1]),
+                  view_id2,
+                  theia::Feature(p2[2 * i], p2[2 * i + 1]));
+            }
+          },
+          nb::arg("view_id1"),
+          nb::arg("view_id2"),
+          nb::arg("points1"),
+          nb::arg("points2"),
+          "Adds one correspondence per row of two (N, 2) arrays of pixel "
+          "coordinates: points1[i] in view_id1 matches points2[i] in view_id2. "
+          "The same as AddFeatureCorrespondence with Feature(points1[i]) and "
+          "Feature(points2[i]) for every i, in one call.")
       .def("BuildTracks",
            &theia::TrackBuilder::BuildTracks,
            nb::arg("reconstruction"), ReleaseGil())

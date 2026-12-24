@@ -29,6 +29,7 @@
 // POSSIBILITY OF SUCH DAMAGE.
 
 #include "theia/sfm/bundle_adjustment/fast_rig_bundle_adjuster.h"
+#include "theia/sfm/bundle_adjustment/fast_lm_termination.h"
 
 #include <Eigen/Cholesky>
 #include <Eigen/Core>
@@ -2291,6 +2292,7 @@ void RunLevenbergMarquardt(
     if (solve_timer.ElapsedTimeInSeconds() > opts.max_solver_time_in_seconds) {
       break;
     }
+    summary->num_iterations = iter + 1;
 
     if (solver_mode == FastLinearSolverMode::kSkyline) {
       S.data.Zero();
@@ -2744,6 +2746,10 @@ void RunLevenbergMarquardt(
         break;
       }
     } else {
+      if (RejectedLmStepHasConverged(cur_cost, trial_cost, pred_red,
+                                     opts.function_tolerance)) {
+        break;
+      }
       lambda = std::min(1e10, lambda * nu);
       nu *= 2.0;
       if (lambda >= 1e10 && nu > 1e4) break;

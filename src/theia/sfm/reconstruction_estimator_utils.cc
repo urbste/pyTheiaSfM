@@ -38,11 +38,16 @@
 #include <Eigen/LU>
 
 #include <algorithm>
+#include <utility>
+#include <unordered_set>
+#include <functional>
 #include <unordered_map>
 #include <vector>
 
 #include "theia/matching/feature_correspondence.h"
 #include "theia/sfm/bundle_adjustment/bundle_adjustment.h"
+#include "theia/sfm/view.h"
+#include "theia/sfm/track.h"
 #include "theia/sfm/bundle_adjustment/optimize_relative_position_with_known_rotation.h"
 #include "theia/sfm/camera/reprojection_error.h"
 #include "theia/sfm/global_pose_estimation/nonlinear_position_estimator.h"
@@ -150,6 +155,61 @@ BundleAdjustmentOptions SetBundleAdjustmentOptions(
 
   ba_options.verbose = VLOG_IS_ON(1);
   return ba_options;
+}
+
+std::unordered_set<ViewId> SelectViewsForPartialBundleAdjustment(
+    const Reconstruction& reconstruction,
+    const std::vector<ViewId>& reconstructed_views,
+    const int num_views) {
+  if (num_views <= 0 || reconstructed_views.empty()) {
+    return {};
+  }
+  if (static_cast<size_t>(num_views) >= reconstructed_views.size()) {
+    return std::unordered_set<ViewId>(reconstructed_views.begin(),
+                                      reconstructed_views.end());
+  }
+
+  const ViewId newest_view_id = reconstructed_views.back();
+  std::unordered_map<ViewId, int> num_shared_tracks;
+  const View* newest_view = reconstruction.View(newest_view_id);
+  for (const TrackId track_id : newest_view->TrackIds()) {
+    const Track* track = reconstruction.Track(track_id);
+    if (track == nullptr || !track->IsEstimated()) {
+      continue;
+    }
+    for (const ViewId view_id : track->ViewIds()) {
+      ++num_shared_tracks[view_id];
+    }
+  }
+
+  // (number of shared tracks, position in reconstructed_views).
+  std::vector<std::pair<int, int>> candidates;
+  candidates.reserve(reconstructed_views.size() - 1);
+  for (int i = 0; i + 1 < static_cast<int>(reconstructed_views.size()); ++i) {
+    const auto it = num_shared_tracks.find(reconstructed_views[i]);
+    candidates.emplace_back(
+        it == num_shared_tracks.end() ? 0 : it->second, i);
+  }
+  std::partial_sort(candidates.begin(),
+                    candidates.begin() + (num_views - 1),
+                    candidates.end(),
+                    std::greater<std::pair<int, int>>());
+
+  std::unordered_set<ViewId> views = {newest_view_id};
+  for (int i = 0; i < num_views - 1; ++i) {
+    views.insert(reconstructed_views[candidates[i].second]);
+  }
+  return views;
+}
+
+void SetIntermediateBundleAdjustmentTermination(
+    const ReconstructionEstimatorOptions& options,
+    BundleAdjustmentOptions* ba_options) {
+  ba_options->function_tolerance =
+      options.intermediate_bundle_adjustment_function_tolerance;
+  ba_options->max_num_iterations =
+      std::min(options.max_num_iterations,
+               options.intermediate_bundle_adjustment_max_num_iterations);
 }
 
 // Sets the ransac parameters from the reconstruction estimator options.

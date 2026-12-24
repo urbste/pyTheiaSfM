@@ -257,7 +257,9 @@ void BindBundleAdjustment(nb::module_& m) {
       .def_rw("setup_time_in_seconds",
                      &theia::BundleAdjustmentSummary::setup_time_in_seconds)
       .def_rw("solve_time_in_seconds",
-                     &theia::BundleAdjustmentSummary::solve_time_in_seconds);
+                     &theia::BundleAdjustmentSummary::solve_time_in_seconds)
+      .def_rw("num_iterations",
+              &theia::BundleAdjustmentSummary::num_iterations);
 
   m.def("BundleAdjustPartialReconstruction",
         theia::BundleAdjustPartialReconstructionWrapper,

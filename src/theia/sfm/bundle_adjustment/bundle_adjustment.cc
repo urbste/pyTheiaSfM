@@ -32,6 +32,7 @@
 // Please contact the author of this library if you have any questions.
 // Author: Chris Sweeney (cmsweeney@cs.ucsb.edu)
 
+#include "theia/sfm/init_free/parallel_for.h"
 #include "theia/sfm/bundle_adjustment/bundle_adjustment.h"
 
 #include <glog/logging.h>
@@ -89,16 +90,22 @@ void UpdateHomogeneousPoint(
 
 // Refreshes the reference bearing vector and the inverse depth from the 3D
 // points. Tracks that can not be represented keep their previous values.
+// The tracks must be distinct: each one is written by one thread only.
 void UpdateInverseDepth(
   const std::vector<theia::TrackId>& track_ids,
-  theia::Reconstruction& recon) {
-  for (const auto& track_id : track_ids) {
-    const theia::Track* track = recon.Track(track_id);
-    if (track == nullptr || !track->IsEstimated()) {
-      continue;
-    }
-    recon.InitializeTrackInverseDepth(track_id);
-  }
+  theia::Reconstruction& recon,
+  const int num_threads = 1) {
+  ParallelFor(
+      std::max(1, num_threads), static_cast<int>(track_ids.size()), 1024,
+      [&](const int begin, const int end, const int) {
+        for (int i = begin; i < end; ++i) {
+          const theia::Track* track = recon.Track(track_ids[i]);
+          if (track == nullptr || !track->IsEstimated()) {
+            continue;
+          }
+          recon.InitializeTrackInverseDepth(track_ids[i]);
+        }
+      });
 }
 
 // Same as UpdateInverseDepth for all tracks whose reference view is one of the
@@ -146,7 +153,7 @@ BundleAdjustmentSummary BundleAdjustPartialReconstruction(
                             empty_const_tracks, empty_rel, reconstruction,
                             &fast_summary)) {
       const std::vector<TrackId> tracks(track_ids.begin(), track_ids.end());
-      UpdateInverseDepth(tracks, *reconstruction);
+      UpdateInverseDepth(tracks, *reconstruction, options.num_threads);
       return fast_summary;
     }
   }
@@ -174,7 +181,7 @@ BundleAdjustmentSummary BundleAdjustPartialReconstruction(
     UpdateHomogeneousPoint(OptimizedTrackIdVector(bundle_adjuster),
                            *reconstruction);
   } else {
-    UpdateInverseDepth(tracks, *reconstruction);
+    UpdateInverseDepth(tracks, *reconstruction, options.num_threads);
   }
 
   return summary;

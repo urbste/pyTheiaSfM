@@ -338,7 +338,9 @@ ReconstructionEstimatorSummary IncrementalReconstructionEstimator::Estimate(
     summary_.triangulation_time += timer.ElapsedTimeInSeconds();
 
     timer.Reset();
-    const bool ba_success = FullBundleAdjustment();
+    // No view is left or none can be localized: this may be the last bundle
+    // adjustment, so it has to converge.
+    const bool ba_success = FullBundleAdjustment(/*is_final=*/true);
     summary_.bundle_adjustment_time += timer.ElapsedTimeInSeconds();
     SetUnderconstrainedAsUnestimated();
     num_views_at_last_refinement = reconstructed_views_.size();
@@ -694,13 +696,18 @@ double IncrementalReconstructionEstimator::UnoptimizedGrowthPercentage() {
          static_cast<double>(num_optimized_views_);
 }
 
-bool IncrementalReconstructionEstimator::FullBundleAdjustment() {
+bool IncrementalReconstructionEstimator::FullBundleAdjustment(
+    const bool is_final) {
   // Full bundle adjustment.
   LOG(INFO) << "Running full bundle adjustment on the entire reconstruction.";
 
   // Set up the BA options.
   bundle_adjustment_options_ =
       SetBundleAdjustmentOptions(options_, reconstructed_views_.size());
+  if (!is_final) {
+    SetIntermediateBundleAdjustmentTermination(options_,
+                                               &bundle_adjustment_options_);
+  }
 
   // Inner iterations are not really needed for incremental SfM because we are
   // *hopefully* already starting at a good local minima. Inner iterations are
@@ -739,10 +746,9 @@ bool IncrementalReconstructionEstimator::FullBundleAdjustment() {
                                         reconstruction_);
   num_optimized_views_ = reconstructed_views_.size();
 
-  const auto& track_ids = reconstruction_->TrackIds();
-  const std::unordered_set<TrackId> all_tracks(track_ids.begin(),
-                                               track_ids.end());
-  RemoveOutlierTracks(all_tracks, options_.max_reprojection_error_in_pixels);
+  // These are all estimated tracks, or those kept by the track subsampling.
+  RemoveOutlierTracks(tracks_to_optimize,
+                      options_.max_reprojection_error_in_pixels);
 
   return ba_summary.success;
 }
@@ -759,6 +765,8 @@ bool IncrementalReconstructionEstimator::PartialBundleAdjustment() {
   // Set up the BA options.
   bundle_adjustment_options_ =
       SetBundleAdjustmentOptions(options_, partial_ba_size);
+  SetIntermediateBundleAdjustmentTermination(options_,
+                                             &bundle_adjustment_options_);
 
   // Inner iterations are not really needed for incremental SfM because we are
   // *hopefully* already starting at a good local minima. Inner iterations are
@@ -771,8 +779,9 @@ bool IncrementalReconstructionEstimator::PartialBundleAdjustment() {
   BundleAdjustmentSummary ba_summary;
 
   // Get the views to optimize for partial BA.
-  std::unordered_set<ViewId> views_to_optimize(
-      reconstructed_views_.end() - partial_ba_size, reconstructed_views_.end());
+  const std::unordered_set<ViewId> views_to_optimize =
+      SelectViewsForPartialBundleAdjustment(
+          *reconstruction_, reconstructed_views_, partial_ba_size);
 
   // If desired, select good tracks to optimize for BA. This dramatically
   // reduces the number of parameters in bundle adjustment, and does a decent
@@ -845,7 +854,8 @@ void IncrementalReconstructionEstimator::RemoveOutlierTracks(
       SetOutlierTracksToUnestimated(tracks_to_check,
                                     max_reprojection_error_in_pixels,
                                     options_.min_triangulation_angle_degrees,
-                                    reconstruction_);
+                                    reconstruction_,
+                                    options_.num_threads);
   LOG(INFO) << num_points_removed << " outlier points were removed.";
   if (num_points_removed > 0 && visibility_pyramids_initialized_) {
     if (tracks_to_check.size() <= pyramid_estimated_tracks_.size()) {

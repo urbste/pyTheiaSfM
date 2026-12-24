@@ -75,7 +75,7 @@ struct LocalizeViewToReconstructionOptions {
   int min_num_inliers = 30;
 
   // PNPType is the type of PnP algorithm to use for calibrated localization.
-  PnPType pnp_type = PnPType::DLS;
+  PnPType pnp_type = PnPType::KNEIP;
 };
 
 // Localizes a view to the reconstruction using 2D-3D correspondences to
