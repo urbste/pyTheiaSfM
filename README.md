@@ -32,21 +32,22 @@ Six SfM pipelines on the 13 [ETH3D](https://www.eth3d.net) high-resolution train
 
 ![Mean pose accuracy and mapping time of the six pipelines](https://raw.githubusercontent.com/urbste/pyTheiaSfM/master/benchmarks/results/chart.svg)
 
-| Pipeline | Pose AUC@5° | AUC@5° on 4 unseen scenes | Images registered | Mapping time | Whole process |
-|---|--:|--:|--:|--:|--:|
-| **pyTheia global** | 91.4 | 98.3 | 454 | **9.1 s** | **20.8 s** |
-| **pyTheia incremental** | **95.0** | 98.3 | 450 | 67.1 s | 78.9 s |
-| COLMAP 4.2.1 global (GLOMAP) | 93.3 | 93.7 | 454 | 149.0 s | 158.0 s |
-| COLMAP 4.2.1 incremental | 94.5 | 98.2 | 448 | 183.4 s | 192.1 s |
-| OpenMVG-rs 0.2.0 global | 93.7 | 98.3 | 450 | 27.0 s | 31.4 s |
-| OpenMVG-rs 0.2.0 incremental | **95.0** | 98.3 | 450 | 53.1 s | 57.6 s |
+| Pipeline | Pose AUC@5° | Images registered | Mapping time | Whole process |
+|---|--:|--:|--:|--:|
+| **pyTheia global** | 95.3 | 453 | **4.8 s** | **12.6 s** |
+| **pyTheia incremental** | **96.2** | 452 | 9.1 s | 16.8 s |
+| COLMAP 4.2.1 global (GLOMAP) | 93.3 | **454** | 150.1 s | 159.2 s |
+| COLMAP 4.2.1 incremental | 94.5 | 448 | 185.0 s | 194.0 s |
+| OpenMVG-rs 0.2.0 global | 93.7 | 450 | 26.8 s | 31.2 s |
+| OpenMVG-rs 0.2.0 incremental | 95.0 | 450 | 53.4 s | 57.9 s |
 
-<sub>AUC: mean over scenes, 100 is best. Times: sum over all scenes. Medians of 3 runs on 8 cores of a Ryzen 7 6800HS, no GPU, measured on 2026-12-23. Whole process adds start-up, reading and writing, and for pyTheia and COLMAP the conversion of the matches (3.3 s for OpenMVG-rs, not included).</sub>
+<sub>AUC: mean over scenes, 100 is best. Times: sum over all scenes. Medians of 3 runs on 8 cores of a Ryzen 7 6800HS, no GPU, measured on 2026-12-24. Whole process adds start-up, reading and writing, and for pyTheia and COLMAP the conversion of the matches (3.3 s for OpenMVG-rs, not included).</sub>
 
-- **pyTheia's global pipeline maps 16 times as fast as GLOMAP and 3 times as fast as OpenMVG-rs.** Over the whole process it is 7.6 and 1.5 times as fast.
-- **Its weak spot is `meadow`**, 15 images and few points: pyTheia global reaches 26 there, GLOMAP 83. This one scene is why its mean is the lowest; without it, the mean is 96.9, level with OpenMVG-rs global (96.8) and ahead of the others. Use the incremental pipeline for such scenes (78).
-- **OpenMVG-rs's incremental pipeline is faster than pyTheia's** at the same mean accuracy. Its global pipeline failed one of its three runs on `meadow`, which counts as 0.
-- **"Unseen" scenes** are `delivery_area`, `facade`, `playground` and `terrains`. We found or checked fixes in pyTheia 2.0 on the other nine, which may favour it there.
+- **pyTheia has the shortest mapping time on each of the 13 scenes.** In total, its incremental pipeline maps 6 times as fast as OpenMVG-rs's and 20 times as fast as COLMAP's. Its global pipeline maps 5 times as fast as OpenMVG-rs's and 31 times as fast as GLOMAP.
+- **Over the whole process** it is 2.5 to 3.5 times as fast as OpenMVG-rs. On the smallest scene, `meadow`, starting Python takes longer than mapping and OpenMVG-rs is as fast or faster.
+- **Accuracy is close on most scenes.** The means differ because of a few: OpenMVG-rs incremental loses accuracy on `relief` and `relief_2`, GLOMAP on `facade` and `relief`, COLMAP incremental on `electro`.
+- **pyTheia's weak spot is `meadow`**, 15 images and few points: 91 with the incremental pipeline (OpenMVG-rs 93), 77 with the global one (GLOMAP 83), where the result also varies between runs.
+- **pyTheia 2.0 was developed on these scenes**, with the same defaults for all of them. The other tools were not, so expect smaller differences in accuracy on other data.
 - COLMAP reuses the two-view geometry computed with the matches, which is not timed. pyTheia and OpenMVG-rs estimate it again within their mapping time.
 
 These are small scenes and say nothing about collections of thousands of images. [Method and limits](https://github.com/urbste/pyTheiaSfM/blob/master/benchmarks/README.md) · [results per scene](https://github.com/urbste/pyTheiaSfM/blob/master/benchmarks/results/report.md)
