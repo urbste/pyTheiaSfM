@@ -124,6 +124,12 @@ void BindReconstructionEstimatorOptions(nb::module_& m) {
                          use_tracks_for_non_rigid_view_graph),
           BoolSetter(&theia::ReconstructionEstimatorOptions::
                          use_tracks_for_non_rigid_view_graph))
+      .def_prop_rw(
+          "localize_views_with_few_correspondences",
+          BoolGetter(&theia::ReconstructionEstimatorOptions::
+                         localize_views_with_few_correspondences),
+          BoolSetter(&theia::ReconstructionEstimatorOptions::
+                         localize_views_with_few_correspondences))
       .def_prop_rw("extract_maximal_rigid_subgraph",
                    BoolGetter(&theia::ReconstructionEstimatorOptions::
                                   extract_maximal_rigid_subgraph),

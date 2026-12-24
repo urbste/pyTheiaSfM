@@ -237,3 +237,22 @@ def test_incremental_with_partial_bundle_adjustments_only(num_partial_views):
 
 def test_localization_uses_p3p_by_default():
     assert pt.sfm.ReconstructionEstimatorOptions().localization_pnp_type == pt.sfm.PnPType.KNEIP
+
+
+@pytest.mark.parametrize("enabled", [True, False])
+def test_incremental_localizes_views_with_very_few_points_at_the_end(enabled):
+    # The last view sees 10 points, fewer than min_num_absolute_pose_inliers.
+    graph, recon, ids = _scene(noise=0.5, last_view_points=10)
+    options = pt.sfm.ReconstructionEstimatorOptions()
+    assert options.min_num_absolute_pose_inliers > 10
+    options.localize_views_with_few_correspondences = enabled
+    summary = pt.sfm.IncrementalReconstructionEstimator(options).Estimate(graph, recon)
+    assert summary.success
+    assert len(summary.estimated_views) == (6 if enabled else 5)
+    if enabled:
+        # Cameras on a line, 1 apart.
+        positions = [recon.View(i).Camera().GetPosition() for i in ids]
+        step = np.linalg.norm(positions[1] - positions[0])
+        np.testing.assert_allclose(
+            np.linalg.norm(positions[5] - positions[4]) / step, 1.0, atol=0.3
+        )

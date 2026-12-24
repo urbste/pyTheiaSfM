@@ -324,7 +324,17 @@ ReconstructionEstimatorSummary IncrementalReconstructionEstimator::Estimate(
     if (static_cast<int>(reconstructed_views_.size()) ==
             num_views_at_last_refinement ||
         num_refinements >= max_num_refinements) {
-      break;
+      // The model is complete. Only views which share too few points with it
+      // for the criterion above are left.
+      timer.Reset();
+      const bool localized = num_refinements < max_num_refinements &&
+                             LocalizeViewWithFewCorrespondences();
+      summary_.pose_estimation_time += timer.ElapsedTimeInSeconds();
+      if (!localized) {
+        break;
+      }
+      // Views which see the new points may now be localized as usual.
+      continue;
     }
     ++num_refinements;
 
@@ -365,6 +375,69 @@ ReconstructionEstimatorSummary IncrementalReconstructionEstimator::Estimate(
                 << time_to_find_initial_seed;
   summary_.message = string_stream.str();
   return summary_;
+}
+
+bool IncrementalReconstructionEstimator::LocalizeViewWithFewCorrespondences() {
+  // Three matches determine the pose (up to four solutions), so half of the
+  // inliers verify it independently.
+  static const int kMinNumInliers = 6;
+  // With few correspondences, only a pose which explains most of them is
+  // trusted.
+  static const double kMinInlierRatio = 0.5;
+  if (!options_.localize_views_with_few_correspondences ||
+      options_.min_num_absolute_pose_inliers <= kMinNumInliers) {
+    return false;
+  }
+
+  LocalizeViewToReconstructionOptions localization_options =
+      localization_options_;
+  localization_options.min_num_inliers = kMinNumInliers;
+  // A few points must not change the intrinsics, which other views may share.
+  localization_options.ba_options.intrinsics_to_optimize =
+      OptimizeIntrinsicsType::NONE;
+
+  // The views with the most and best spread correspondences first.
+  std::vector<std::pair<int, ViewId>> candidates;
+  for (const auto& [view_id, pyramid] : unlocalized_view_pyramids_) {
+    const View* view = reconstruction_->View(view_id);
+    if (pyramid.NumPoints() >= kMinNumInliers &&
+        view->CameraIntrinsicsPrior().focal_length.is_set) {
+      candidates.emplace_back(pyramid.ComputeScore(), view_id);
+    }
+  }
+  std::sort(candidates.begin(),
+            candidates.end(),
+            std::greater<std::pair<int, ViewId>>());
+
+  for (const auto& candidate : candidates) {
+    const ViewId view_id = candidate.second;
+    RansacSummary summary;
+    if (!LocalizeViewToReconstruction(
+            view_id, localization_options, reconstruction_, &summary)) {
+      reconstruction_->MutableView(view_id)->SetEstimated(false);
+      continue;
+    }
+    if (summary.inliers.size() <=
+        kMinInlierRatio * summary.num_input_data_points) {
+      reconstruction_->MutableView(view_id)->SetEstimated(false);
+      continue;
+    }
+
+    reconstructed_views_.push_back(view_id);
+    unlocalized_views_.erase(view_id);
+    unlocalized_view_pyramids_.erase(view_id);
+    const View* new_view = reconstruction_->View(view_id);
+    std::unordered_set<TrackId> tracks_in_new_view;
+    for (const auto& track_and_feature : new_view->Features()) {
+      tracks_in_new_view.insert(track_and_feature.first);
+    }
+    RemoveOutlierTracks(
+        tracks_in_new_view,
+        triangulation_options_.max_acceptable_reprojection_error_pixels);
+    EstimateStructure(view_id);
+    return true;
+  }
+  return false;
 }
 
 void IncrementalReconstructionEstimator::InitializeCamerasFromTwoViewInfo(

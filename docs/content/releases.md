@@ -78,6 +78,7 @@ Position estimators and `TrackEstimator` now keep the `Reconstruction` they were
 ### Behaviour changes
 
 - **Two-view geometry is scored with MAGSAC++** (`EstimateTwoViewInfoOptions.use_magsac`, default `True`). `max_sampson_error_pixels` still decides which matches are inliers, but no longer how the models are ranked and refined: matches close to the threshold count less than accurate ones. Poses are more accurate, so results differ from before; set it to `False` for the previous scoring. `RansacParameters.use_magsac` (default `False`) does the same for other estimators.
+- **Incremental SfM adds weakly connected views at the end** (`localize_views_with_few_correspondences`, default `True`): once no view can be added as usual, views with known intrinsics which see fewer than `min_num_absolute_pose_inliers` points are localized if at least 6 correspondences and more than half of them agree with the pose.
 - **The global estimator uses the tracks for view graphs which are not parallel rigid** (`use_tracks_for_non_rigid_view_graph`, default `True`): where the directions of the relative translations cannot determine all camera positions, ART replaces the least unsquared deviation or nonlinear position estimator. See [Global pose estimation](global_pose_estimation.md#parallel-rigidity).
 
 - **`View.GetFeature(track_id)` returns a copy** (or `None`) in Python, not a reference into the view. Features are now stored in a packed array, so a reference could dangle after a feature is added or removed. Use `View.UpdateFeature` to change a stored feature.

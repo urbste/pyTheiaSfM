@@ -134,6 +134,12 @@ class IncrementalReconstructionEstimator : public ReconstructionEstimator {
   // to using the calibrated or uncalibrated absolute pose algorithm.
   void FindViewsToLocalize(std::vector<ViewId>* views_to_localize);
 
+  // Once no view can be localized as usual: localizes one view with known
+  // intrinsics which has fewer than min_num_absolute_pose_inliers but at least
+  // 6 inlier correspondences, if more than half of its correspondences agree
+  // with the pose. Returns false if there is none.
+  bool LocalizeViewWithFewCorrespondences();
+
   // Remove any features that have too high of reprojection errors or are not
   // well-constrained. Only the input features are checked for outliers.
   void RemoveOutlierTracks(const std::unordered_set<TrackId>& tracks_to_check,

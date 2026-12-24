@@ -470,6 +470,12 @@ DEFAULT: `15`
 
 **Used for incremental SfM only.** Minimum number of inliers for absolute pose estimation to be considered successful.
 
+- bool ReconstructionEstimatorOptions::localize_views_with_few_correspondences
+
+DEFAULT: `true`
+
+**Used for incremental SfM only.** Once no view can be added as usual, views with known intrinsics which see fewer than `min_num_absolute_pose_inliers` points are localized if at least 6 correspondences, and more than half of them, agree with the pose.
+
 - double ReconstructionEstimatorOptions::full_bundle_adjustment_growth_percent
 
 DEFAULT: `10.0`

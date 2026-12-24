@@ -259,6 +259,12 @@ struct ReconstructionEstimatorOptions {
   // successful.
   int min_num_absolute_pose_inliers = 15;
 
+  // Incremental SfM: after all other views have been added, localize views with
+  // known intrinsics which see fewer than min_num_absolute_pose_inliers points,
+  // e.g. an image which overlaps a single other image and little of a third.
+  // At least 6 inliers, and more than half of the correspondences, are required.
+  bool localize_views_with_few_correspondences = true;
+
   // Bundle adjustment of the entire reconstruction is triggered when the
   // reconstruction has grown by more than this percent. That is, if we last ran
   // BA when there were K views in the reconstruction and there are now N views,
