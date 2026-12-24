@@ -101,12 +101,13 @@ One implementation (`evaluate.py`) for all tools, from COLMAP text models.
 
 ## Limits
 
-- **pyTheia was debugged on some of these scenes.** Before 2.0.0, errors in its global
-  and incremental estimators were found with pipes, courtyard and relief_2. Kicker,
-  office and terrace, then meadow, relief and electro, were used to check the fixes.
-  One default changed on that evidence (`min_num_absolute_pose_inliers`, 30 to 15).
-  Delivery_area, facade, playground and terrains were not looked at. The other tools
-  had no such treatment here, so read the results of those four scenes separately.
+- **pyTheia was developed on these scenes.** All 13 were used to find errors in pyTheia 2.0
+  and to choose its defaults: how often and how precisely incremental SfM adjusts,
+  the MAGSAC++ scoring, the fallback for view graphs which are not parallel
+  rigid (designed on meadow), and when weakly connected images are added
+  (values chosen on meadow). The defaults are the same for every scene. The
+  other tools had no such treatment here, so pyTheia may do relatively worse
+  on other data. None of these scenes is an independent test.
 - One dataset of 13 small scenes (14 to 76 images), indoor and outdoor, DSLR.
   Nothing here says how the tools scale to thousands of images, or behave on
   video or unordered internet photos.
