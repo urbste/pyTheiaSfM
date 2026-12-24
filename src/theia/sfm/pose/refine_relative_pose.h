@@ -176,7 +176,7 @@ bool RefineRelativePoseSampson(
     Eigen::Matrix3d* rotation,
     Eigen::Vector3d* position,
     LmStats* stats = nullptr,
-                               bool marginalized_loss = false);
+    bool marginalized_loss = false);
 
 }  // namespace theia
 
