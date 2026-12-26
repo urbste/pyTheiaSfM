@@ -42,6 +42,9 @@
 #define THEIA_SIMD_MATH_X86_AVX2 1
 #include <immintrin.h>
 
+#include <cstdlib>
+#include <cstring>
+
 #define THEIA_AVX2 __attribute__((target("avx2,fma")))
 #define THEIA_AVX2_INLINE \
   __attribute__((target("avx2,fma"), always_inline)) inline
@@ -49,9 +52,14 @@
 namespace theia {
 namespace avx2 {
 
+// Whether the AVX2 kernels of the bundle adjusters may be used. The environment
+// variable THEIA_DISABLE_AVX2_BA=1 turns them off. Both are checked only once.
 inline bool CpuSupportsAvx2Fma() {
-  static const bool supported =
-      __builtin_cpu_supports("avx2") && __builtin_cpu_supports("fma");
+  static const bool supported = [] {
+    const char* disable = std::getenv("THEIA_DISABLE_AVX2_BA");
+    if (disable != nullptr && std::strcmp(disable, "1") == 0) return false;
+    return __builtin_cpu_supports("avx2") && __builtin_cpu_supports("fma");
+  }();
   return supported;
 }
 
