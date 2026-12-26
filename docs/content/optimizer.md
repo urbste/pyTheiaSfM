@@ -147,7 +147,7 @@ They stop when
 
 The BAL solver also tests `gradient_tolerance`, and the BAL and rig solvers give up when \(\lambda\) stays at its maximum. `parameter_tolerance` and `max_trust_region_radius` are not used by these solvers, and only the BAL solver uses `gradient_tolerance`.
 
-In PCG the relative tolerance of the linear solve is adapted to the progress of the gradient norm (Eisenstat-Walker forcing term, between \(10^{-3}\) and \(10^{-1}\)), with at most 100 iterations.
+In the PCG of the fixed-intrinsics solver the relative tolerance of the linear solve is adapted to the progress of the gradient norm (Eisenstat-Walker forcing term, between \(10^{-3}\) and \(10^{-1}\)); the rig solver uses \(10^{-1}\). Both run at most 100 PCG iterations.
 
 ### Track refiner and small dense LM
 
