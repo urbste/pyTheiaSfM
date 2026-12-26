@@ -242,7 +242,7 @@ template <typename T>
 bool FisheyeCameraModel::DistortPoint(const T* intrinsic_parameters,
                                       const T* undistorted_point,
                                       T* distorted_point) {
-  static const T kVerySmallNumber = T(1e-8);
+  static const T kVerySmallNumber = T(1e-16);
   const T& radial_distortion1 =
       intrinsic_parameters[FisheyeCameraModel::RADIAL_DISTORTION_1];
   const T& radial_distortion2 =
@@ -255,12 +255,18 @@ bool FisheyeCameraModel::DistortPoint(const T* intrinsic_parameters,
   const T r_sq = undistorted_point[0] * undistorted_point[0] +
                  undistorted_point[1] * undistorted_point[1];
 
-  // If the radius of the undistorted is too small then the divide by r below is
-  // unstable. In this case, the point is very close to the center of distortion
-  // and so we can assume there is no distortion.
-  if (r_sq < kVerySmallNumber) {
-    distorted_point[0] = undistorted_point[0];
-    distorted_point[1] = undistorted_point[1];
+  // The divide by r below is unstable close to the optical axis. There is no
+  // distortion there, so only project with x/z, y/z, which is also right for
+  // z < 0. The camera center (z == 0) has no projection and is passed through.
+  const T& z = undistorted_point[2];
+  if (r_sq <= kVerySmallNumber * z * z) {
+    if (z == T(0.0)) {
+      distorted_point[0] = undistorted_point[0];
+      distorted_point[1] = undistorted_point[1];
+    } else {
+      distorted_point[0] = undistorted_point[0] / z;
+      distorted_point[1] = undistorted_point[1] / z;
+    }
     return true;
   }
 

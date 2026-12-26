@@ -14,8 +14,13 @@ See [Migrating to 2.0](migrating.md) for what to change in existing code.
 
 - **`TrackBuilder.AddFeatureCorrespondences(view_id1, view_id2, points1, points2)`** takes two (N, 2) arrays of pixel coordinates and adds all matches of a view pair in one call, without the GIL.
 
-### Faster bundle adjustment of pinhole cameras
+### Faster bundle adjustment for all camera models
 
+- **AVX2 kernels for the projection and its Jacobians**, for all 11 non-orthographic camera models. The native bundle adjusters evaluate four observations at once, in the cost, the Jacobians, the Schur complement and the back-substitution. The kernels are selected at run time, so the portable wheels use them as well. Before, a large part of these loops ran as SSE2 code even on processors with AVX2.
+- Time per iteration on one thread, compared with before: 1.3× faster for the standard solver with `PINHOLE` cameras and about 2× with `FISHEYE` and `FULL_OPENCV`, 1.8-1.9× with variable intrinsics, 1.8× for BAL files with 9 parameters per camera, and 2.2-2.8× for camera rigs. See the [measurements](performance.md#section-ba-simd).
+- Problems with several camera models gain less, since only observations of the same model are evaluated together.
+- Results agree with those of the scalar code up to rounding. ARM64 and x86-64 processors without AVX2 run the same code as before.
+- **`THEIA_DISABLE_AVX2_BA=1`** (environment variable) turns the kernels off, e.g. to compare results. See [Performance](performance.md#section-ba-simd).
 - The native bundle adjuster projects `PINHOLE` cameras inline, without computing the intrinsics Jacobian it does not use.
 - The native bundle adjusters and the initialization-free solvers run their parallel loops on the shared thread pool instead of starting threads in every iteration.
 
@@ -86,6 +91,7 @@ Position estimators and `TrackEstimator` now keep the `Reconstruction` they were
 - **`min_num_two_view_inliers` (default 30) applies to the incremental estimator** as well, and both the incremental and the global estimator now remove the track observations that only the dropped view pairs supported. The incremental estimator therefore needs `TwoViewInfo.num_verified_matches` to be set: pairs below the minimum (including those where it was left at 0) are dropped. Before, the incremental estimator used every view pair, and the matches of weak (often wrong) pairs stayed in the tracks.
 - **`min_num_absolute_pose_inliers` defaults to 15** (was 30), used by the incremental and hybrid estimators. With 30, views that observe few triangulated points were never added: on one 14-view ETH3D scene the incremental estimator registered 9 views with 30 and all 14 with 15. Set it to 30 for the old behaviour.
 - **The incremental estimator ends with a retriangulation of all tracks and a full bundle adjustment**, and then tries the remaining views again. Before, tracks that had failed or been removed were not retried while the model grew by less than `full_bundle_adjustment_growth_percent`, so views could be left out and the last views never got a full bundle adjustment.
+- **`FISHEYE` cameras project points close to the optical axis correctly.** Before, a point closer than 1e-4 to the axis (in scene units) was projected to `(X, Y)` instead of `(X/Z, Y/Z)`: at most about 0.1 px off at f = 1000 for depths above 1, but by large errors in scenes of very small scale. The projection, in the camera model and in the analytic Jacobians of bundle adjustment, no longer depends on the length of the ray.
 
 ### Performance & Memory
 

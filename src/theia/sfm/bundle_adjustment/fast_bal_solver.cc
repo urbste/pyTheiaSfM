@@ -4,6 +4,7 @@
 // BSD-style license (see LICENSE).
 
 #include "theia/sfm/bundle_adjustment/fast_bal_solver.h"
+#include "theia/sfm/bundle_adjustment/fast_bal_solver_kernels.h"
 #include "theia/sfm/bundle_adjustment/fast_lm_termination.h"
 
 #include <Eigen/Cholesky>
@@ -28,6 +29,15 @@
 namespace theia {
 namespace {
 
+using bal_internal::BALCam;
+using bal_internal::BALProblem;
+using bal_internal::CachedBALObsJ;
+using bal_internal::EvaluateLoss;
+using bal_internal::InvSym3x3;
+using bal_internal::LocalObsJ;
+
+// Above this number of observations the Jacobians are recomputed in every PCG
+// iteration. THEIA_BAL_MAX_CACHED_OBS overrides it (for tests).
 constexpr int kMaxCachedObs = 8000000;
 constexpr int kDenseMaxCams = 160;
 
@@ -173,133 +183,6 @@ inline void LeftExpMulRot(const double dth[3],
   }
 }
 
-inline bool InvSym3x3(const double H[6], double inv[6]) {
-  const double a00 = H[0], a01 = H[1], a02 = H[2];
-  const double a11 = H[3], a12 = H[4], a22 = H[5];
-  const double c00 = a11 * a22 - a12 * a12;
-  const double c01 = a02 * a12 - a01 * a22;
-  const double c02 = a01 * a12 - a02 * a11;
-  const double det = a00 * c00 + a01 * c01 + a02 * c02;
-  if (!(det > 1e-24) || !std::isfinite(det)) return false;
-  const double id = 1.0 / det;
-  inv[0] = c00 * id;
-  inv[1] = c01 * id;
-  inv[2] = c02 * id;
-  inv[3] = (a00 * a22 - a02 * a02) * id;
-  inv[4] = (a01 * a02 - a00 * a12) * id;
-  inv[5] = (a00 * a11 - a01 * a01) * id;
-  return true;
-}
-
-// ============================================================================
-// Robust loss functions matching create_loss_function.cc.
-// ============================================================================
-struct LossEval {
-  double rho;
-  double sqrt_weight;
-};
-
-inline LossEval EvaluateLoss(const LossFunctionType type,
-                             const double a,
-                             const double s) {
-  if (type == LossFunctionType::TRIVIAL || a <= 0.0) {
-    return {s, 1.0};
-  }
-  const double a2 = a * a;
-  switch (type) {
-    case LossFunctionType::HUBER: {
-      if (s <= a2) return {s, 1.0};
-      const double r = std::sqrt(s);
-      return {2.0 * a * r - a2, std::sqrt(a / r)};
-    }
-    case LossFunctionType::SOFTLONE: {
-      const double sq = std::sqrt(1.0 + s / a2);
-      return {2.0 * a2 * (sq - 1.0), 1.0 / std::sqrt(sq)};
-    }
-    case LossFunctionType::CAUCHY: {
-      const double sum = 1.0 + s / a2;
-      return {a2 * std::log(sum), 1.0 / std::sqrt(sum)};
-    }
-    case LossFunctionType::ARCTAN:
-      return {a * std::atan(s / a), 1.0 / std::sqrt(1.0 + s * s / a2)};
-    case LossFunctionType::TUKEY: {
-      if (s <= a2) {
-        const double w = 1.0 - s / a2;
-        return {(a2 / 3.0) * (1.0 - w * w * w), w};
-      }
-      return {a2 / 3.0, 0.0};
-    }
-    case LossFunctionType::TRUNCATED:
-      return (s < a2) ? LossEval{s, 1.0} : LossEval{a2, 0.0};
-    default:
-      return {s, 1.0};
-  }
-}
-
-// ============================================================================
-// Compact flat SoA BAL Problem representation.
-// ============================================================================
-struct BALCam {
-  double c[3] = {0.0, 0.0, 0.0};
-  double R[9] = {1.0, 0.0, 0.0, 0.0, 1.0, 0.0, 0.0, 0.0, 1.0};
-  double f = 1.0;
-  double k1 = 0.0;
-  double k2 = 0.0;
-  double f_lb = 1.0;
-};
-
-struct BALProblem {
-  int num_cams = 0;
-  int num_pts = 0;
-  int num_obs = 0;
-  std::vector<BALCam> cams;
-  std::vector<double> pt_x;
-  std::vector<double> pt_y;
-  std::vector<double> pt_z;
-  std::vector<int32_t> track_obs_off;
-  std::vector<int32_t> obs_cam;
-  std::vector<double> obs_u;
-  std::vector<double> obs_v;
-};
-
-template <int D>
-struct CachedBALObsJ;
-
-template <>
-struct CachedBALObsJ<6> {
-  float j00, j01, j02;
-  float j10, j11, j12;
-  float qx, qy, qz;
-};
-
-template <>
-struct CachedBALObsJ<9> {
-  float j00, j01, j02;
-  float j10, j11, j12;
-  float qx, qy, qz;
-  float jk[6];
-};
-
-template <int D>
-struct LocalObsJ;
-
-template <>
-struct LocalObsJ<6> {
-  int32_t cid;
-  double j00, j01, j02;
-  double j10, j11, j12;
-  double qx, qy, qz;
-};
-
-template <>
-struct LocalObsJ<9> {
-  int32_t cid;
-  double j00, j01, j02;
-  double j10, j11, j12;
-  double qx, qy, qz;
-  double jk[6];
-};
-
 // ============================================================================
 // Exact Theia PINHOLE + S-rotated BAL projection and analytic Jacobians.
 // ============================================================================
@@ -375,6 +258,15 @@ inline bool EvalBALObs(const BALCam& cam,
   return true;
 }
 
+int MaxTrackLength(const BALProblem& P) {
+  int max_length = 0;
+  for (int t = 0; t < P.num_pts; ++t) {
+    max_length =
+        std::max(max_length, P.track_obs_off[t + 1] - P.track_obs_off[t]);
+  }
+  return max_length;
+}
+
 double EvaluateBALCost(const BALProblem& P,
                        const BundleAdjustmentOptions& opts,
                        const std::vector<BALCam>& cams,
@@ -388,10 +280,24 @@ double EvaluateBALCost(const BALProblem& P,
   const double loss_w = opts.robust_loss_width;
   const int n_chunks = NumParallelChunks(num_threads, T, 512);
   std::vector<double> chunk_cost(n_chunks, 0.0);
+#ifdef THEIA_SIMD_MATH_X86_AVX2
+  const bool use_avx2 = avx2::CpuSupportsAvx2Fma();
+  const int max_track_length = use_avx2 ? MaxTrackLength(P) : 0;
+#endif
 
   ParallelFor(
       num_threads, T, 512,
       [&](const int begin, const int end, const int chunk) {
+#ifdef THEIA_SIMD_MATH_X86_AVX2
+        if (use_avx2) {
+          bal_internal::BlockScratch scratch;
+          scratch.Resize(max_track_length);
+          chunk_cost[chunk] = bal_internal::CostRange(
+              P, {loss_type, loss_w}, cams.data(), px.data(), py.data(),
+              pz.data(), begin, end, &scratch);
+          return;
+        }
+#endif
         double local = 0.0;
         for (int t = begin; t < end; ++t) {
           const double X = px[t], Y = py[t], Z = pz[t];
@@ -620,7 +526,12 @@ void RunBALSchurLM(BALProblem& P,
   const bool use_pcg =
       (opts.linear_solver_type == theia::opt::ITERATIVE_SCHUR) ||
       (N > kDenseMaxCams);
-  const bool cache_obs_j = use_pcg && (P.num_obs <= kMaxCachedObs);
+  const char* max_cached_env = std::getenv("THEIA_BAL_MAX_CACHED_OBS");
+  const int max_cached_obs =
+      max_cached_env ? std::atoi(max_cached_env) : kMaxCachedObs;
+  const bool cache_obs_j = use_pcg && (P.num_obs <= max_cached_obs);
+  int num_pcg_iterations = 0;
+  double pcg_time_s = 0.0;
 
   double cur_cost =
       EvaluateBALCost(P, opts, P.cams, P.pt_x, P.pt_y, P.pt_z, num_threads);
@@ -703,6 +614,28 @@ void RunBALSchurLM(BALProblem& P,
   std::vector<BALCam> trial_cams(N);
   std::vector<double> trial_px(T), trial_py(T), trial_pz(T);
 
+#ifdef THEIA_SIMD_MATH_X86_AVX2
+  // Buffers of the AVX2 kernels.
+  const bool use_avx2 = avx2::CpuSupportsAvx2Fma();
+  std::vector<bal_internal::BlockScratch> scratch(use_avx2 ? n_chunks : 0);
+  std::vector<std::vector<double>> Et_bufs(scratch.size());
+  std::vector<std::vector<double>> W_bufs(scratch.size());
+  std::vector<std::vector<int32_t>> cam_bufs(scratch.size());
+  std::vector<std::vector<bal_internal::CamSums>> cam_sums(scratch.size());
+  std::vector<bal_internal::CamOperand> cam_operands;
+  if (use_avx2) {
+    const int max_track_length = MaxTrackLength(P);
+    for (int ch = 0; ch < n_chunks; ++ch) {
+      scratch[ch].Resize(max_track_length);
+      Et_bufs[ch].resize(static_cast<size_t>(max_track_length) * 3 * D);
+      W_bufs[ch].resize(static_cast<size_t>(max_track_length) * 3 * D);
+      cam_bufs[ch].resize(max_track_length);
+      if (use_pcg) cam_sums[ch].resize(N);
+    }
+    cam_operands.resize(N);
+  }
+#endif
+
   double lambda = 1e-4;
   double nu = 2.0;
 
@@ -749,6 +682,32 @@ void RunBALSchurLM(BALProblem& P,
             }
             double* chunk_g = !use_pcg ? dense_chunks[ch].g.data()
                                        : diag_chunks[ch].g.data();
+
+#ifdef THEIA_SIMD_MATH_X86_AVX2
+            if (use_avx2) {
+              bal_internal::AccumulateArgs<D, SchurScalar> args{
+                  &P,
+                  {loss_type, loss_w},
+                  fix_pos,
+                  fix_ori,
+                  lambda,
+                  cache_obs_j ? obs_j.data() : nullptr,
+                  Hpp_inv_all.data(),
+                  gp_all.data(),
+                  pt_diag.data(),
+                  chunk_g,
+                  chunk_b_diag[ch].data(),
+                  use_pcg ? diag_chunks[ch].bcc_diag.data() : nullptr,
+                  use_pcg ? diag_chunks[ch].s_diag.data() : nullptr,
+                  use_pcg ? nullptr : dense_chunks[ch].S.data(),
+                  Et_bufs[ch].data(),
+                  W_bufs[ch].data(),
+                  cam_bufs[ch].data()};
+              bal_internal::AccumulateRange<D, SchurScalar>(
+                  args, t_beg[ch], t_beg[ch + 1], &scratch[ch]);
+              continue;
+            }
+#endif
 
             for (int t = t_beg[ch]; t < t_beg[ch + 1]; ++t) {
               const double X = P.pt_x[t], Y = P.pt_y[t], Z = P.pt_z[t];
@@ -1151,10 +1110,30 @@ void RunBALSchurLM(BALProblem& P,
           }
         }
 
+#ifdef THEIA_SIMD_MATH_X86_AVX2
+        if (use_avx2) {
+          bal_internal::BuildCamOperands(P.cams.data(), v.data(), N, D,
+                                         fix_pos, fix_ori,
+                                         cam_operands.data());
+        }
+#endif
+
         ParallelFor(
             num_threads, T, 512,
             [&](const int begin, const int end, const int chunk) {
               auto& ly = pcg_ty[chunk];
+#ifdef THEIA_SIMD_MATH_X86_AVX2
+              if (use_avx2) {
+                const bal_internal::OperatorArgs args{
+                    &P,      cam_operands.data(), Hpp_inv_all.data(),
+                    {loss_type, loss_w},          fix_pos,
+                    fix_ori};
+                bal_internal::OperatorRange<D>(
+                    args, begin, end, cache_obs_j ? obs_j.data() : nullptr,
+                    &scratch[chunk], cam_sums[chunk].data(), ly.data());
+                return;
+              }
+#endif
               std::fill(ly.begin(), ly.end(), 0.0);
               std::vector<LocalObsJ<D>> local_obs;
               if (!cache_obs_j) local_obs.reserve(64);
@@ -1371,8 +1350,10 @@ void RunBALSchurLM(BALProblem& P,
           spd = false;
         } else {
           const int max_cg = 150;
+          Timer pcg_timer;
           for (int cg = 0; cg < max_cg; ++cg) {
             apply_S(p, Ap);
+            ++num_pcg_iterations;
             double pAp = 0.0;
             for (int i = 0; i < P_dim; ++i) pAp += p[i] * Ap[i];
             if (!(pAp > 0.0) || !std::isfinite(pAp)) break;
@@ -1392,6 +1373,7 @@ void RunBALSchurLM(BALProblem& P,
             for (int i = 0; i < P_dim; ++i) p[i] = z[i] + beta * p[i];
             rz = rz_new;
           }
+          pcg_time_s += pcg_timer.ElapsedTimeInSeconds();
         }
         for (int i = 0; i < P_dim; ++i) {
           if (!std::isfinite(dx_vec[i])) spd = false;
@@ -1431,9 +1413,32 @@ void RunBALSchurLM(BALProblem& P,
     }
 
     std::vector<double> pred_pt_chunks(n_chunks, 0.0);
+#ifdef THEIA_SIMD_MATH_X86_AVX2
+    if (use_avx2) {
+      bal_internal::BuildCamOperands(P.cams.data(), dx_vec.data(), N, D,
+                                     fix_pos, fix_ori, cam_operands.data());
+    }
+#endif
     ParallelFor(
         num_threads, T, 512,
         [&](const int begin, const int end, const int chunk) {
+#ifdef THEIA_SIMD_MATH_X86_AVX2
+          if (use_avx2) {
+            const bal_internal::BackSubstitutionArgs args{
+                {&P, cam_operands.data(), Hpp_inv_all.data(),
+                 {loss_type, loss_w}, fix_pos, fix_ori},
+                gp_all.data(),
+                pt_diag.data(),
+                lambda,
+                trial_px.data(),
+                trial_py.data(),
+                trial_pz.data()};
+            pred_pt_chunks[chunk] = bal_internal::BackSubstituteRange<D>(
+                args, begin, end, cache_obs_j ? obs_j.data() : nullptr,
+                &scratch[chunk]);
+            return;
+          }
+#endif
           double local_pred = 0.0;
           for (int t = begin; t < end; ++t) {
             const double* Hinv = Hpp_inv_all.data() + 6 * t;
@@ -1559,7 +1564,8 @@ void RunBALSchurLM(BALProblem& P,
       << ", " << num_threads << " thr): cams=" << N << " pts=" << T
       << " obs=" << P.num_obs << " setup=" << setup_time_s
       << "s solve=" << summary->solve_time_in_seconds
-      << "s cost=" << summary->initial_cost << " -> " << summary->final_cost;
+      << "s cost=" << summary->initial_cost << " -> " << summary->final_cost
+      << " pcg_iters=" << num_pcg_iterations << " pcg_s=" << pcg_time_s;
 }
 
 }  // namespace
