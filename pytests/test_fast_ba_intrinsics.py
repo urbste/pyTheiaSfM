@@ -344,9 +344,7 @@ def _simd_cases():
         cases[f"{groups}-chunks"] = dict(
             models=["FISHEYE"], groups=groups, per_start=90
         )
-    # An unprojectable observation drops the cost of its whole chunk of tracks,
-    # in both paths. With a second chunk, the solver still moves and the
-    # linearization with the invalid lanes is compared.
+    # Unprojectable observations in more than one chunk of tracks.
     for groups in ("camera", "model"):
         cases[f"{groups}-invalid-chunks"] = dict(
             models=["DOUBLE_SPHERE", "DIVISION_UNDISTORTION"],
@@ -591,8 +589,7 @@ def test_fast_native_var_intrinsics_avx2_matches_scalar(simd_results, name):
     cost_a, cost_s = avx2[f"{name}/cost"], scalar[f"{name}/cost"]
     case = _simd_cases()[name]
     mixed = case.get("mixed", False)
-    if not case.get("invalid") or name.endswith("invalid-chunks"):
-        assert 0.0 < cost_s[1] < cost_s[0]
+    assert 0.0 < cost_s[1] < cost_s[0]
     np.testing.assert_allclose(cost_a[0], cost_s[0], rtol=1e-11)
     # Rounding differences grow where the step is badly determined: in float,
     # with TUKEY, which gives rejected observations no weight, and with the
@@ -606,5 +603,291 @@ def test_fast_native_var_intrinsics_avx2_matches_scalar(simd_results, name):
         )
 
 
+# ---------------------------------------------------------------------------
+# Unprojectable observations. Each is skipped by itself, and the solver takes
+# no step which adds one. Run in both modes, like the comparison above.
+# ---------------------------------------------------------------------------
+
+_GROUPS = ["camera", "model"]  # intrinsics per camera, shared
+_THREADS = [1, 2, 4]
+_PRIOR_OFFSET = 0.1
+_PRIOR_SQRT_INFO = 3.0
+
+
+def _ds_radius(q, xi, alpha):
+    """Normalized radius of the double sphere projection, and whether the
+    model can project the camera point q."""
+    d1 = np.linalg.norm(q)
+    w1 = (1.0 - alpha) / alpha if alpha > 0.5 else alpha / (1.0 - alpha)
+    w2 = (w1 + xi) / np.sqrt(2.0 * w1 * xi + xi * xi + 1.0)
+    k = xi * d1 + q[2]
+    d2 = np.sqrt(q[0] ** 2 + q[1] ** 2 + k * k)
+    radius = np.hypot(q[0], q[1]) / (alpha * d2 + (1.0 - alpha) * k)
+    return radius, bool(q[2] > -w2 * d1)
+
+
+def _to_camera(camera, point):
+    R = camera.GetOrientationAsRotationMatrix()
+    return R @ (point - camera.GetPosition())
+
+
+def _point(recon, tid):
+    point = recon.Track(tid).Point()
+    return point[:3] / point[3]
+
+
+def _invalid_scene(groups, bad, edge=False, per_start=180):
+    """A DOUBLE_SPHERE scene, the same for every value of bad and edge apart
+    from what they add:
+    bad: tracks behind a camera, and observations of a camera which looks
+    backwards added to tracks of the scene.
+    edge: tracks close to the limit of the projection, observed beyond it.
+    """
+    recon, vids, add_track = _simd_scene(
+        ["DOUBLE_SPHERE"], groups, per_start=per_start, depth=True
+    )
+    rng = np.random.default_rng(3)
+    for vid in vids[2:]:
+        camera = recon.MutableView(vid).MutableCamera()
+        camera.SetPosition(camera.GetPosition() + rng.normal(0.0, 0.01, size=3))
+        camera.SetOrientationFromAngleAxis(
+            camera.GetOrientationAsAngleAxis() + rng.normal(0.0, 0.003, size=3)
+        )
+    tids = sorted(recon.TrackIds())
+    for tid in tids:
+        xyz = _point(recon, tid) + rng.normal(0.0, 0.03, size=3)
+        recon.MutableTrack(tid).SetPoint(np.append(xyz, 1.0))
+
+    # A further constant view, in the first intrinsics group.
+    gid = recon.CameraIntrinsicsGroupIdFromViewId(vids[0])
+    if groups == "camera":
+        gid = len(vids)
+    backwards = recon.AddView("backwards.jpg", gid, 100.0)
+    view = recon.MutableView(backwards)
+    view.SetIsEstimated(True)
+    camera = view.MutableCamera()
+    if groups == "camera":
+        camera.DeepCopy(recon.View(vids[0]).Camera())
+    camera.SetPosition(np.zeros(3))
+    camera.SetOrientationFromAngleAxis(np.array([0.0, np.pi, 0.0]))
+
+    xi, alpha = _DISTORTION["DOUBLE_SPHERE"][5], _DISTORTION["DOUBLE_SPHERE"][6]
+    bad_tids, edge_obs = [], []
+    if bad:
+        for j, vid in enumerate(vids):
+            camera = recon.View(vid).Camera()
+            R = camera.GetOrientationAsRotationMatrix()
+            behind = camera.GetPosition() + R.T @ np.array([0.1, 0.1, -5.0])
+            add_track(behind, [j], bad=True)
+            bad_tids.append(max(recon.TrackIds()))
+        camera = recon.View(backwards).Camera()
+        added = 0
+        for tid in tids[::7]:
+            q = _to_camera(camera, _point(recon, tid))
+            if not _ds_radius(q, xi, alpha)[1]:
+                feature = pt.sfm.Feature(np.array([1e5, 1e5]))
+                feature.depth_prior = 5.0
+                feature.depth_prior_variance = 0.25
+                recon.AddObservation(backwards, tid, feature)
+                added += 1
+        assert added > len(tids) // 20
+    if edge:
+        # 130 degrees from the optical axis, the limit is at 137. The observed
+        # radius is larger than the one at the limit.
+        theta = np.radians(130.0)
+        limit = np.radians(137.0)
+        radius = 1.3 * _ds_radius(
+            np.array([np.sin(limit), 0.0, np.cos(limit)]), xi, alpha
+        )[0]
+        for j in range(2, len(vids)):
+            camera = recon.View(vids[j]).Camera()
+            intr = camera.CameraIntrinsics()
+            phi = 0.5 * j
+            direction = np.array([np.cos(phi), np.sin(phi)])
+            q = 5.0 * np.append(np.sin(theta) * direction, np.cos(theta))
+            R = camera.GetOrientationAsRotationMatrix()
+            point = camera.GetPosition() + R.T @ q
+            tid = recon.AddTrack()
+            recon.MutableTrack(tid).SetIsEstimated(True)
+            recon.MutableTrack(tid).SetPoint(np.append(point, 1.0))
+            pixel = np.array([intr.GetParameter(3), intr.GetParameter(4)])
+            pixel += intr.GetParameter(0) * radius * direction
+            recon.AddObservation(vids[j], tid, pt.sfm.Feature(pixel))
+            edge_obs.append((vids[j], tid))
+    return recon, vids + [backwards], tids, bad_tids, edge_obs
+
+
+def _invalid_options(threads, intrinsics="FOCAL_LENGTH_RADIAL_DISTORTION"):
+    opts = pt.sfm.BundleAdjustmentOptions()
+    opts.backend = pt.sfm.BundleAdjustmentBackend.FAST_NATIVE
+    opts.loss_function_type = pt.sfm.LossFunctionType.HUBER
+    opts.robust_loss_width = 2.0
+    opts.intrinsics_to_optimize = getattr(pt.sfm.OptimizeIntrinsicsType, intrinsics)
+    opts.use_inner_iterations = False
+    opts.max_num_iterations = 10
+    opts.num_threads = threads
+    opts.use_depth_priors = True
+    opts.verbose = True
+    return opts
+
+
+def _summary(s):
+    return np.array([s.success, s.initial_cost, s.final_cost])
+
+
+def _solve_variable(groups, bad, threads):
+    recon, vids, _, _, _ = _invalid_scene(groups, bad)
+    constant = vids[:2] + vids[-1:]
+    return _summary(
+        pt.sfm.BundleAdjustPartialViewsConstant(
+            _invalid_options(threads), vids[2:-1], constant, recon
+        )
+    )
+
+
+def _solve_constant_tracks(groups, bad, how, prior=False):
+    """The tracks of bad are constant: "listed" passes them as such, "unlisted"
+    leaves them out of the tracks to optimize."""
+    recon, vids, tids, bad_tids, _ = _invalid_scene(groups, bad, per_start=8)
+    opts = _invalid_options(2)
+    if how == "listed":
+        return _summary(
+            pt.sfm.BundleAdjustReconstructionWithConstantTracks(
+                opts, bad_tids, recon
+            )
+        )
+    if prior:
+        # The point prior of a variable track counts without any projectable
+        # observation.
+        opts.use_point_priors = True
+        opts.robust_loss_width_point_prior = 1.0
+        tid = bad_tids[0]
+        offset = np.array([_PRIOR_OFFSET, 0.0, 0.0])
+        recon.MutableTrack(tid).SetPositionPrior(
+            _point(recon, tid) + offset, _PRIOR_SQRT_INFO * np.eye(3)
+        )
+        tids = tids + [tid]
+    return _summary(
+        pt.sfm.BundleAdjustPartialReconstruction(
+            opts, set(vids), set(tids), recon
+        )
+    )
+
+
+def _solve_edge(groups, threads):
+    recon, vids, _, _, edge_obs = _invalid_scene(
+        groups, bad=False, edge=True, per_start=8
+    )
+    # xi and alpha stay constant, and with them the limit of the projection.
+    opts = _invalid_options(threads, "FOCAL_LENGTH")
+    opts.use_depth_priors = False
+    opts.max_num_iterations = 30
+    constant = vids[:2] + vids[-1:]
+    summary = pt.sfm.BundleAdjustPartialViewsConstant(
+        opts, vids[2:-1], constant, recon
+    )
+    projectable = []
+    for vid, tid in edge_obs:
+        camera = recon.View(vid).Camera()
+        intr = camera.CameraIntrinsics()
+        q = _to_camera(camera, _point(recon, tid))
+        projectable.append(
+            _ds_radius(q, intr.GetParameter(5), intr.GetParameter(6))[1]
+        )
+    return np.append(_summary(summary), [sum(projectable), len(projectable)])
+
+
+def _invalid_worker(path):
+    out = {}
+    for groups in _GROUPS:
+        for bad in (False, True):
+            for threads in _THREADS:
+                out[f"{groups}/variable/{bad}/{threads}"] = _solve_variable(
+                    groups, bad, threads
+                )
+            for how in ("listed", "unlisted"):
+                out[f"{groups}/{how}/{bad}"] = _solve_constant_tracks(
+                    groups, bad, how
+                )
+        out[f"{groups}/prior"] = _solve_constant_tracks(
+            groups, True, "unlisted", prior=True
+        )
+        for threads in _THREADS:
+            out[f"{groups}/edge/{threads}"] = _solve_edge(groups, threads)
+    np.savez(path, **out)
+
+
+@pytest.fixture(scope="module", params=["0", "1"], ids=["avx2", "scalar"])
+def invalid_results(request, tmp_path_factory):
+    path = tmp_path_factory.mktemp("invalid") / "results.npz"
+    env = dict(os.environ, THEIA_DISABLE_AVX2_BA=request.param)
+    env["PYTHONPATH"] = os.pathsep.join(p for p in sys.path if p)
+    env.pop("THEIA_MINLOGLEVEL", None)
+    run = subprocess.run(
+        [sys.executable, __file__, "--invalid", str(path)],
+        env=env,
+        capture_output=True,
+        text=True,
+    )
+    assert run.returncode == 0, run.stderr[-4000:]
+    results = np.load(path)
+    solver = [l for l in run.stderr.splitlines() if "VarIntrinsics (" in l]
+    assert len(solver) == len(results.files)
+    if request.param == "1":
+        assert all("scalar" in line for line in solver)
+    return results
+
+
+@pytest.mark.parametrize("groups", _GROUPS)
+def test_unprojectable_observation_changes_nothing_else(invalid_results, groups):
+    clean = invalid_results[f"{groups}/variable/False/1"]
+    for threads in _THREADS:
+        success, initial, final = invalid_results[
+            f"{groups}/variable/True/{threads}"
+        ]
+        assert success
+        assert initial == pytest.approx(clean[1], rel=1e-12)
+        assert 0.0 < final < 0.5 * initial
+        assert final == pytest.approx(clean[2], rel=1e-6)
+
+
+@pytest.mark.parametrize("how", ["listed", "unlisted"])
+@pytest.mark.parametrize("groups", _GROUPS)
+def test_unprojectable_observation_of_constant_track(
+    invalid_results, groups, how
+):
+    success, initial, final = invalid_results[f"{groups}/{how}/True"]
+    clean = invalid_results[f"{groups}/{how}/False"]
+    assert success
+    assert initial == pytest.approx(clean[1], rel=1e-12)
+    if how == "unlisted":
+        assert final == pytest.approx(clean[2], rel=1e-6)
+    assert 0.0 < final < 0.5 * initial
+
+
+@pytest.mark.parametrize("groups", _GROUPS)
+def test_point_prior_without_projectable_observation(invalid_results, groups):
+    success, initial, _ = invalid_results[f"{groups}/prior"]
+    clean = invalid_results[f"{groups}/unlisted/False"]
+    assert success
+    # HUBER is the identity up to the loss width.
+    prior = 0.5 * (_PRIOR_SQRT_INFO * _PRIOR_OFFSET) ** 2
+    assert initial - clean[1] == pytest.approx(prior, rel=1e-6)
+
+
+@pytest.mark.parametrize("groups", _GROUPS)
+def test_no_step_makes_observations_unprojectable(invalid_results, groups):
+    for threads in _THREADS:
+        success, initial, final, projectable, total = invalid_results[
+            f"{groups}/edge/{threads}"
+        ]
+        assert success
+        assert 0.0 < final < initial
+        assert projectable == total
+
+
 if __name__ == "__main__":
-    _simd_worker(sys.argv[1])
+    if sys.argv[1] == "--invalid":
+        _invalid_worker(sys.argv[2])
+    else:
+        _simd_worker(sys.argv[1])

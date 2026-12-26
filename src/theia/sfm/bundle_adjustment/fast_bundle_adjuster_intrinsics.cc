@@ -1339,7 +1339,7 @@ inline bool FinishVarPoint(const VarProblem& P,
 }
 
 // Cost of the observations and point priors of the tracks [begin, end). Like
-// the scalar loop, stops without a result at the first invalid observation.
+// the scalar loop, skips and counts the observations which cannot be projected.
 THEIA_AVX2 __attribute__((flatten)) void VarCostChunk_Avx2(
     const VarProjector& projector,
     const BundleAdjustmentOptions& opts,
@@ -1348,12 +1348,14 @@ THEIA_AVX2 __attribute__((flatten)) void VarCostChunk_Avx2(
     const std::vector<double>& pz,
     const int begin,
     const int end,
-    double* cost) {
+    double* cost,
+    int* invalid_obs_count) {
   const VarProblem& P = projector.P;
   const LossFunctionType loss_type = opts.loss_function_type;
   const double pt_loss_w = opts.robust_loss_width_point_prior;
   VarBlock block;
   double local = 0.0;
+  int local_invalid = 0;
   for (int t0 = begin; t0 < end;) {
     const int t1 = NextBlockEnd(P.track_obs_off, t0, end);
     const int o0 = P.track_obs_off[t0];
@@ -1365,8 +1367,6 @@ THEIA_AVX2 __attribute__((flatten)) void VarCostChunk_Avx2(
     for (int i = 0; i < count; i += 4) {
       const VarProjGroup& proj = block.groups[i / 4];
       const int n = std::min(4, count - i);
-      const int lanes = (1 << n) - 1;
-      if ((proj.valid & lanes) != lanes) return;
       __m256d r0 = proj.ex, r1 = proj.ey;
       if (!P.all_identity_cov) {
         const double* ptr[4];
@@ -1386,6 +1386,10 @@ THEIA_AVX2 __attribute__((flatten)) void VarCostChunk_Avx2(
                                      avx2::SquaredNorm2(r0, r1)));
       _mm256_store_pd(qz, proj.q[2]);
       for (int l = 0; l < n; ++l) {
+        if (!(proj.valid & (1 << l))) {
+          ++local_invalid;
+          continue;
+        }
         local += 0.5 * rho[l];
         const int o = o0 + i + l;
         if (P.has_any_depth_prior && P.obs_depth_sqrt_info[o] > 0.0) {
@@ -1417,6 +1421,7 @@ THEIA_AVX2 __attribute__((flatten)) void VarCostChunk_Avx2(
     t0 = t1;
   }
   *cost = local;
+  *invalid_obs_count = local_invalid;
 }
 
 // Destination of a camera block of the Schur complement.
@@ -1740,7 +1745,9 @@ inline bool UseAvx2() {
 }
 
 // ============================================================================
-// Cost evaluation (exact match to BundleAdjuster / FastBundleAdjuster)
+// Cost evaluation (exact match to BundleAdjuster / FastBundleAdjuster).
+// Observations which cannot be projected add nothing and are counted in
+// invalid_obs_count, as the linearization skips them too.
 // ============================================================================
 double EvaluateVarCost(const VarProblem& P,
                        const BundleAdjustmentOptions& opts,
@@ -1749,7 +1756,8 @@ double EvaluateVarCost(const VarProblem& P,
                        const std::vector<double>& px,
                        const std::vector<double>& py,
                        const std::vector<double>& pz,
-                       const int num_threads) {
+                       const int num_threads,
+                       int* invalid_obs_count) {
   const int T = P.num_var_tracks;
   const int N = P.num_free_cams;
   const LossFunctionType loss_type = opts.loss_function_type;
@@ -1759,6 +1767,7 @@ double EvaluateVarCost(const VarProblem& P,
 
   const int n_chunks = (T > 0) ? NumParallelChunks(num_threads, T, 512) : 1;
   std::vector<double> chunk_cost(n_chunks, 0.0);
+  std::vector<int> chunk_invalid(n_chunks, 0);
 
   if (T > 0) {
 #ifdef THEIA_SIMD_MATH_X86_AVX2
@@ -1773,11 +1782,12 @@ double EvaluateVarCost(const VarProblem& P,
 #ifdef THEIA_SIMD_MATH_X86_AVX2
           if (projector) {
             VarCostChunk_Avx2(*projector, opts, px, py, pz, begin, end,
-                              &chunk_cost[chunk]);
+                              &chunk_cost[chunk], &chunk_invalid[chunk]);
             return;
           }
 #endif
           double local = 0.0;
+          int local_invalid = 0;
           for (int t = begin; t < end; ++t) {
             const double X = px[t], Y = py[t], Z = pz[t];
             const int oa = P.track_obs_off[t];
@@ -1794,7 +1804,8 @@ double EvaluateVarCost(const VarProblem& P,
               double u_pred = 0.0, v_pred = 0.0;
               if (!ProjectCameraWithJK(grp.model_type, grp.K, qx, qy, qz,
                                        &u_pred, &v_pred, nullptr, nullptr)) {
-                return;
+                ++local_invalid;
+                continue;
               }
               const double ex = u_pred - P.obs_u[o];
               const double ey = v_pred - P.obs_v[o];
@@ -1824,11 +1835,14 @@ double EvaluateVarCost(const VarProblem& P,
             }
           }
           chunk_cost[chunk] = local;
+          chunk_invalid[chunk] = local_invalid;
         });
   }
 
   double total = 0.0;
+  int total_invalid = 0;
   for (double c : chunk_cost) total += c;
+  for (int inv : chunk_invalid) total_invalid += inv;
 
   // Constant-track observations
   for (const auto& co : P.const_obs) {
@@ -1841,7 +1855,8 @@ double EvaluateVarCost(const VarProblem& P,
     double u_pred = 0.0, v_pred = 0.0;
     if (!ProjectCameraWithJK(grp.model_type, grp.K, qx, qy, qz,
                              &u_pred, &v_pred, nullptr, nullptr)) {
-      return std::numeric_limits<double>::infinity();
+      ++total_invalid;
+      continue;
     }
     const double ex = u_pred - co.u, ey = v_pred - co.v;
     const double r0 = co.si00 * ex + co.si01 * ey;
@@ -1923,6 +1938,7 @@ double EvaluateVarCost(const VarProblem& P,
     }
   }
 
+  *invalid_obs_count = total_invalid;
   return total;
 }
 
@@ -2577,8 +2593,9 @@ void RunPerCameraFusedLM(VarProblem& P,
   std::vector<IntGroupData> trial_groups(P.num_groups);
   std::vector<double> trial_px(T), trial_py(T), trial_pz(T);
 
+  int cur_invalid = 0;
   double cur_cost = EvaluateVarCost(P, opts, P.cams, P.groups, P.pt_x, P.pt_y,
-                                    P.pt_z, num_threads);
+                                    P.pt_z, num_threads, &cur_invalid);
   summary->initial_cost = cur_cost;
 
   double lambda = 1e-4;
@@ -3561,12 +3578,15 @@ void RunPerCameraFusedLM(VarProblem& P,
     double pred_red_pt = 0.0;
     for (double v : pred_pt_chunks) pred_red_pt += v;
 
+    int trial_invalid = 0;
     const double trial_cost = EvaluateVarCost(
-        P, opts, trial_cams, trial_groups, trial_px, trial_py, trial_pz, num_threads);
+        P, opts, trial_cams, trial_groups, trial_px, trial_py, trial_pz, num_threads,
+        &trial_invalid);
     const double pred_red = std::max(pred_red_cam + pred_red_pt, 1e-12);
     const double rho = (cur_cost - trial_cost) / pred_red;
 
-    if (std::isfinite(trial_cost) && trial_cost < cur_cost) {
+    if (trial_invalid <= cur_invalid && std::isfinite(trial_cost) &&
+        trial_cost < cur_cost) {
       const double rel_dec = (cur_cost - trial_cost) / std::max(cur_cost, 1e-12);
       P.cams.swap(trial_cams);
       P.groups.swap(trial_groups);
@@ -3574,6 +3594,7 @@ void RunPerCameraFusedLM(VarProblem& P,
       P.pt_y.swap(trial_py);
       P.pt_z.swap(trial_pz);
       cur_cost = trial_cost;
+      cur_invalid = trial_invalid;
       const double tmp = 2.0 * rho - 1.0;
       lambda = std::max(1e-9, lambda * std::max(1.0 / 3.0, 1.0 - tmp * tmp * tmp));
       nu = 2.0;
@@ -3731,8 +3752,9 @@ void RunSharedBorderLM(VarProblem& P,
   std::vector<IntGroupData> trial_groups(P.num_groups);
   std::vector<double> trial_px(T), trial_py(T), trial_pz(T);
 
+  int cur_invalid = 0;
   double cur_cost = EvaluateVarCost(P, opts, P.cams, P.groups, P.pt_x, P.pt_y,
-                                    P.pt_z, num_threads);
+                                    P.pt_z, num_threads, &cur_invalid);
   summary->initial_cost = cur_cost;
   double lambda = 1e-4, nu = 2.0;
 
@@ -4692,12 +4714,15 @@ void RunSharedBorderLM(VarProblem& P,
     double pred_red_pt = 0.0;
     for (double v : pred_pt_chunks) pred_red_pt += v;
 
+    int trial_invalid = 0;
     const double trial_cost = EvaluateVarCost(
-        P, opts, trial_cams, trial_groups, trial_px, trial_py, trial_pz, num_threads);
+        P, opts, trial_cams, trial_groups, trial_px, trial_py, trial_pz, num_threads,
+        &trial_invalid);
     const double pred_red = std::max(pred_red_cam + pred_red_pt, 1e-12);
     const double rho = (cur_cost - trial_cost) / pred_red;
 
-    if (std::isfinite(trial_cost) && trial_cost < cur_cost) {
+    if (trial_invalid <= cur_invalid && std::isfinite(trial_cost) &&
+        trial_cost < cur_cost) {
       const double rel_dec = (cur_cost - trial_cost) / std::max(cur_cost, 1e-12);
       P.cams.swap(trial_cams);
       P.groups.swap(trial_groups);
@@ -4705,6 +4730,7 @@ void RunSharedBorderLM(VarProblem& P,
       P.pt_y.swap(trial_py);
       P.pt_z.swap(trial_pz);
       cur_cost = trial_cost;
+      cur_invalid = trial_invalid;
       const double tmp = 2.0 * rho - 1.0;
       lambda = std::max(1e-9, lambda * std::max(1.0 / 3.0, 1.0 - tmp * tmp * tmp));
       nu = 2.0;
