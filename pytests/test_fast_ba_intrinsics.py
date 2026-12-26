@@ -1,5 +1,9 @@
 """Tests for native variable-intrinsics Schur BA across all 11 camera models."""
 
+import os
+import subprocess
+import sys
+
 import numpy as np
 import pytest
 
@@ -228,3 +232,379 @@ def test_native_var_intrinsics_iterative_schur_pcg(shared_group, mixed):
     s = pt.sfm.BundleAdjustReconstruction(opts, recon)
     assert s.success
     assert s.final_cost < 0.2 * s.initial_cost
+
+
+# ---------------------------------------------------------------------------
+# AVX2 against scalar. The solver reads THEIA_DISABLE_AVX2_BA once per process,
+# so this file runs itself twice as a script.
+# ---------------------------------------------------------------------------
+
+# Distortion parameters by their index in the intrinsics of the model.
+_DISTORTION = {
+    "PINHOLE": {5: -0.03, 6: 0.004},
+    "PINHOLE_RADIAL_TANGENTIAL": {5: -0.03, 6: 0.004, 7: -5e-4, 8: 1e-3, 9: -8e-4},
+    "FISHEYE": {5: 0.02, 6: -0.003, 7: 4e-4, 8: -5e-5},
+    "FOV": {4: 0.35},
+    "DIVISION_UNDISTORTION": {4: -1.3e-7},
+    "DOUBLE_SPHERE": {5: -0.2, 6: 0.55},
+    "EXTENDED_UNIFIED": {5: 0.55, 6: 1.1},
+    "FULL_OPENCV": dict(
+        zip(range(4, 12), [-0.03, 0.004, 1e-3, -8e-4, -5e-4, 0.01, -1e-3, 1e-4])
+    ),
+    "RADIAL_FISHEYE": {4: 0.02, 5: -0.003},
+    "THIN_PRISM_FISHEYE": dict(
+        zip(range(4, 12), [0.02, -0.003, 1e-3, -8e-4, 4e-4, -5e-5, 6e-4, -4e-4])
+    ),
+    "RAD_TAN_THIN_PRISM_FISHEYE": dict(
+        zip(
+            range(4, 16),
+            [0.02, -0.003, 4e-4, -5e-5, 6e-6, -1e-6]
+            + [1e-3, -8e-4, 6e-4, -1e-4, -4e-4, 1e-4],
+        )
+    ),
+}
+_MODELS = list(_DISTORTION)
+_LOSSES = ["TRIVIAL", "HUBER", "SOFTLONE", "CAUCHY", "ARCTAN", "TUKEY"]
+
+
+def _simd_cases():
+    cases = {}
+    # "camera": one intrinsics group per camera (per camera LM). "model": one
+    # group per model, "pairs": mixed group sizes (both shared border LM).
+    for model in _MODELS:
+        for groups in ("camera", "model"):
+            cases[f"{groups}-{model}"] = dict(models=[model], groups=groups)
+            cases[f"{groups}-all-{model}"] = dict(
+                models=[model], groups=groups, optimize="ALL"
+            )
+    for groups in ("camera", "model"):
+        for loss in _LOSSES:
+            cases[f"{groups}-loss-{loss}"] = dict(
+                models=["PINHOLE_RADIAL_TANGENTIAL"],
+                groups=groups,
+                loss=loss,
+                cov=True,
+                depth=True,
+            )
+        for optimize in (
+            "FOCAL_LENGTH",
+            "PRINCIPAL_POINTS",
+            "ASPECT_RATIO",
+            "RADIAL_DISTORTION",
+            "FOCAL_LENGTH_DISTORTION",
+        ):
+            cases[f"{groups}-optimize-{optimize}"] = dict(
+                models=["FULL_OPENCV"], groups=groups, optimize=optimize
+            )
+        cases[f"{groups}-mixed-models"] = dict(models=_MODELS, groups=groups)
+        cases[f"{groups}-mixed-model-runs"] = dict(
+            models=["PINHOLE"] * 7 + ["FISHEYE"] * 7, groups=groups
+        )
+        cases[f"{groups}-priors"] = dict(
+            models=_MODELS,
+            groups=groups,
+            cov=True,
+            depth=True,
+            point_prior=True,
+            camera_priors=True,
+        )
+        # Observations no model can project.
+        for name, models in (
+            ("division", ["DIVISION_UNDISTORTION"]),
+            ("double-sphere", ["DOUBLE_SPHERE"]),
+            ("mixed", ["DOUBLE_SPHERE", "DIVISION_UNDISTORTION"]),
+        ):
+            cases[f"{groups}-invalid-{name}"] = dict(
+                models=models, groups=groups, invalid=True, cov=True, depth=True
+            )
+        for fix in ("position", "orientation"):
+            cases[f"{groups}-fixed-{fix}"] = dict(
+                models=["FOV"], groups=groups, depth=True, fix=fix
+            )
+        cases[f"{groups}-float"] = dict(
+            models=["PINHOLE"], groups=groups, mixed=True, cov=True, depth=True
+        )
+        cases[f"{groups}-float-all-models"] = dict(
+            models=_MODELS, groups=groups, mixed=True, optimize="ALL"
+        )
+        cases[f"{groups}-iterative"] = dict(
+            models=["PINHOLE"],
+            groups=groups,
+            depth=True,
+            linear_solver="ITERATIVE_SCHUR",
+        )
+        cases[f"{groups}-long-tracks"] = dict(
+            models=["PINHOLE"],
+            groups=groups,
+            num_cams=90,
+            per_start=2,
+            long_tracks=True,
+        )
+        # More than one chunk of tracks.
+        cases[f"{groups}-chunks"] = dict(
+            models=["FISHEYE"], groups=groups, per_start=90
+        )
+    # An unprojectable observation drops the cost of its whole chunk of tracks,
+    # in both paths. With a second chunk, the solver still moves and the
+    # linearization with the invalid lanes is compared.
+    for groups in ("camera", "model"):
+        cases[f"{groups}-invalid-chunks"] = dict(
+            models=["DOUBLE_SPHERE", "DIVISION_UNDISTORTION"],
+            groups=groups,
+            invalid=True,
+            per_start=90,
+        )
+    cases["pairs"] = dict(models=_MODELS, groups="pairs", depth=True)
+    cases["camera-block-sparse"] = dict(
+        models=["DOUBLE_SPHERE"],
+        groups="camera",
+        num_cams=140,
+        per_start=3,
+        bandwidth=1,
+    )
+    cases["model-block-sparse"] = dict(
+        models=["PINHOLE"],
+        groups="model",
+        num_cams=140,
+        per_start=3,
+        bandwidth=1,
+    )
+    return cases
+
+
+def _simd_scene(
+    models,
+    groups,
+    cov=False,
+    depth=False,
+    invalid=False,
+    num_cams=14,
+    per_start=8,
+    long_tracks=False,
+    point_prior=False,
+    camera_priors=False,
+    seed=5,
+):
+    """Tracks of 2 to 9 observations (and some longer than a block)."""
+    rng = np.random.default_rng(seed)
+    recon = pt.sfm.Reconstruction()
+    vids = []
+    used_groups = set()
+    for i in range(num_cams):
+        model = models[i % len(models)]
+        gid = {"camera": i, "model": _MODELS.index(model), "pairs": i}[groups]
+        if groups == "pairs" and i % len(models) < 4:
+            gid = 100 + (i % len(models)) // 2
+            model = models[(i % len(models)) // 2 * 2]
+        vid = recon.AddView(f"{i}.jpg", gid, 0.1 * i)
+        vids.append(vid)
+        view = recon.MutableView(vid)
+        view.SetIsEstimated(True)
+        camera = view.MutableCamera()
+        if gid not in used_groups:
+            used_groups.add(gid)
+            template = pt.sfm.Camera(
+                getattr(pt.sfm.CameraIntrinsicsModelType, model)
+            )
+            template.SetImageSize(960, 720)
+            template.SetFocalLength(460.0 + 0.5 * i)
+            template.SetPrincipalPoint(481.0, 362.0)
+            for index, value in _DISTORTION[model].items():
+                template.CameraIntrinsics().SetParameter(index, value)
+            camera.DeepCopy(template)
+        step = 2.0 / num_cams
+        position = np.array([step * i, 0.1 * np.sin(i), 0.05 * np.cos(i)])
+        angle_axis = 0.04 * np.array([np.sin(i), np.cos(i), np.sin(0.5 * i)])
+        camera.SetPosition(position)
+        camera.SetOrientationFromAngleAxis(angle_axis)
+        if camera_priors:
+            view.SetPositionPrior(
+                position + rng.normal(0.0, 0.02, size=3), 20.0 * np.eye(3)
+            )
+            view.SetOrientationPrior(
+                angle_axis + rng.normal(0.0, 0.005, size=3), 50.0 * np.eye(3)
+            )
+            gravity = camera.GetOrientationAsRotationMatrix() @ [0.0, 0.0, -1.0]
+            view.SetGravityPrior(gravity, 30.0 * np.eye(3))
+
+    def add_track(point, observers, bad=False):
+        tid = recon.AddTrack()
+        recon.MutableTrack(tid).SetIsEstimated(True)
+        hom = np.append(point, 1.0)
+        recon.MutableTrack(tid).SetPoint(hom / np.linalg.norm(hom))
+        if point_prior and tid % 5 == 0:
+            recon.MutableTrack(tid).SetPositionPrior(
+                point + rng.normal(0.0, 0.01, size=3), 3.0 * np.eye(3)
+            )
+        for j in observers:
+            camera = recon.View(vids[j]).Camera()
+            d, px = camera.ProjectPoint(recon.Track(tid).Point())
+            if bad:
+                px = np.array([1e5, 1e5])
+            feat = pt.sfm.Feature(px + rng.normal(0.0, 0.7, size=2))
+            if cov:
+                a = rng.uniform(-0.5, 0.5, size=(2, 2))
+                feat.covariance = a @ a.T + 0.5 * np.eye(2)
+            if depth and (tid + j) % 3 == 0:
+                feat.depth_prior = abs(d) * rng.uniform(0.98, 1.02) + 1e-3
+                feat.depth_prior_variance = 0.25
+            recon.AddObservation(vids[j], tid, feat)
+
+    lengths = 0
+    for start in range(num_cams - 1):
+        for _ in range(per_start):
+            length = 2 + lengths % 8
+            lengths += 1
+            if long_tracks and lengths % 40 == 0:
+                length = 80  # longer than a block
+            first = min(start, max(0, num_cams - length))
+            point = np.array(
+                [first * 2.0 / num_cams + rng.uniform(-2, 2), rng.uniform(-2, 2), 0]
+            )
+            point[2] = rng.uniform(4, 10)
+            add_track(point, range(first, min(num_cams, first + length)))
+    return recon, vids, add_track
+
+
+def _simd_solve(name, case):
+    case = dict(case)
+    loss = case.pop("loss", "HUBER")
+    mixed = case.pop("mixed", False)
+    fix = case.pop("fix", None)
+    linear_solver = case.pop("linear_solver", None)
+    bandwidth = case.pop("bandwidth", None)
+    optimize = case.pop("optimize", "FOCAL_LENGTH_RADIAL_DISTORTION")
+    recon, vids, add_track = _simd_scene(**case)
+    rng = np.random.default_rng(3)
+    for vid in vids[2:]:
+        camera = recon.MutableView(vid).MutableCamera()
+        camera.SetPosition(camera.GetPosition() + rng.normal(0.0, 0.01, size=3))
+        camera.SetOrientationFromAngleAxis(
+            camera.GetOrientationAsAngleAxis() + rng.normal(0.0, 0.003, size=3)
+        )
+    for tid in recon.TrackIds():
+        point = recon.Track(tid).Point()
+        xyz = point[:3] / point[3] + rng.normal(0.0, 0.03, size=3)
+        recon.MutableTrack(tid).SetPoint(np.append(xyz, 1.0))
+    if case.get("invalid"):
+        # Behind a DOUBLE_SPHERE camera, exactly in the principal plane of a
+        # DIVISION_UNDISTORTION camera. The pixel is far off and the point has
+        # no other observer.
+        for j, vid in enumerate(vids):
+            model = case["models"][j % len(case["models"])]
+            camera = recon.MutableView(vid).MutableCamera()
+            if model == "DIVISION_UNDISTORTION" and j < 2:
+                camera.SetOrientationFromAngleAxis(np.zeros(3))
+            c = camera.GetPosition()
+            R = camera.GetOrientationAsRotationMatrix()
+            if model == "DOUBLE_SPHERE":
+                add_track(c + R.T @ np.array([0.1, 0.1, -5.0]), [j], bad=True)
+            elif j < 2:
+                add_track(c + np.array([1.5, 1.0, 0.0]), [j], bad=True)
+
+    opts = pt.sfm.BundleAdjustmentOptions()
+    opts.backend = pt.sfm.BundleAdjustmentBackend.FAST_NATIVE
+    opts.use_mixed_precision_solves = mixed
+    opts.loss_function_type = getattr(pt.sfm.LossFunctionType, loss)
+    opts.robust_loss_width = 2.0
+    opts.intrinsics_to_optimize = getattr(pt.sfm.OptimizeIntrinsicsType, optimize)
+    opts.use_inner_iterations = False
+    opts.max_num_iterations = 4
+    opts.function_tolerance = 0.0
+    opts.num_threads = 2
+    opts.verbose = True
+    opts.use_depth_priors = bool(case.get("depth"))
+    opts.use_point_priors = bool(case.get("point_prior"))
+    opts.robust_loss_width_point_prior = 1.0
+    opts.use_position_priors = bool(case.get("camera_priors"))
+    opts.use_orientation_priors = bool(case.get("camera_priors"))
+    opts.use_gravity_priors = bool(case.get("camera_priors"))
+    opts.constant_camera_position = fix == "position"
+    opts.constant_camera_orientation = fix == "orientation"
+    if linear_solver:
+        opts.linear_solver_type = getattr(pt.sfm.LinearSolverType, linear_solver)
+    if bandwidth is not None:
+        opts.fast_ba_max_avg_bandwidth = bandwidth
+    summary = pt.sfm.BundleAdjustPartialViewsConstant(opts, vids[2:], vids[:2], recon)
+    assert summary.success, name
+
+    params = []
+    intrinsics = []
+    for vid in vids:
+        camera = recon.View(vid).Camera()
+        params.extend(camera.GetPosition())
+        params.extend(camera.GetOrientationAsAngleAxis())
+        model = camera.CameraIntrinsics()
+        intrinsics.extend(
+            model.GetParameter(i) for i in range(model.NumParameters())
+        )
+    for tid in sorted(recon.TrackIds()):
+        point = recon.Track(tid).Point()
+        params.extend(point[:3] / point[3])
+    return (
+        np.array([summary.initial_cost, summary.final_cost]),
+        np.array(params),
+        np.array(intrinsics),
+    )
+
+
+def _simd_worker(path):
+    out = {}
+    for name, case in _simd_cases().items():
+        print(f"CASE {name}", file=sys.stderr, flush=True)
+        cost, params, intrinsics = _simd_solve(name, case)
+        out[f"{name}/cost"] = cost
+        out[f"{name}/params"] = params
+        out[f"{name}/intrinsics"] = intrinsics
+    np.savez(path, **out)
+
+
+@pytest.fixture(scope="module")
+def simd_results(tmp_path_factory):
+    results = []
+    for disable in ("0", "1"):
+        path = tmp_path_factory.mktemp("simd") / f"{disable}.npz"
+        env = dict(os.environ, THEIA_DISABLE_AVX2_BA=disable)
+        env["PYTHONPATH"] = os.pathsep.join(p for p in sys.path if p)
+        env.pop("THEIA_MINLOGLEVEL", None)
+        run = subprocess.run(
+            [sys.executable, __file__, str(path)],
+            env=env,
+            capture_output=True,
+            text=True,
+        )
+        assert run.returncode == 0, run.stderr[-4000:]
+        solver = [l for l in run.stderr.splitlines() if "VarIntrinsics (" in l]
+        assert len(solver) == len(_simd_cases())
+        if disable == "1":
+            assert all("scalar" in line for line in solver)
+        for path_name in ("PerCam-DenseLLT", "PerCam-BlockSparse", "PerCam-Schur"):
+            assert any(path_name in line for line in solver), path_name
+        assert any("shared_k=" in line for line in solver)
+        results.append(np.load(path))
+    return results
+
+
+@pytest.mark.parametrize("name", list(_simd_cases()))
+def test_fast_native_var_intrinsics_avx2_matches_scalar(simd_results, name):
+    avx2, scalar = simd_results
+    cost_a, cost_s = avx2[f"{name}/cost"], scalar[f"{name}/cost"]
+    case = _simd_cases()[name]
+    mixed = case.get("mixed", False)
+    if not case.get("invalid") or name.endswith("invalid-chunks"):
+        assert 0.0 < cost_s[1] < cost_s[0]
+    np.testing.assert_allclose(cost_a[0], cost_s[0], rtol=1e-11)
+    # Rounding differences grow where the step is badly determined: in float,
+    # with TUKEY, which gives rejected observations no weight, and with the
+    # truncated conjugate gradients of the shared border.
+    loose = mixed or name.endswith("loss-TUKEY") or name == "model-iterative"
+    np.testing.assert_allclose(cost_a[1], cost_s[1], rtol=1e-3 if loose else 1e-6)
+    for what in ("params", "intrinsics"):
+        a, s = avx2[f"{name}/{what}"], scalar[f"{name}/{what}"]
+        np.testing.assert_allclose(
+            a, s, rtol=1e-2 if loose else 1e-6, atol=2e-2 if loose else 1e-6
+        )
+
+
+if __name__ == "__main__":
+    _simd_worker(sys.argv[1])

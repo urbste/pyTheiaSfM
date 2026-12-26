@@ -18,6 +18,7 @@
 #include <cstdint>
 #include <cstring>
 #include <limits>
+#include <memory>
 #include <queue>
 #include <tuple>
 #include <unordered_map>
@@ -26,6 +27,10 @@
 
 #include "theia/opt/block_sparse_cholesky.h"
 #include "theia/sfm/bundle_adjustment/analytic_reprojection_error.h"
+#include "theia/sfm/bundle_adjustment/camera_projection_avx2.h"
+#include "theia/sfm/bundle_adjustment/fast_bundle_adjuster_intrinsics_kernels.h"
+#include "theia/sfm/bundle_adjustment/reprojection_batch_avx2.h"
+#include "theia/sfm/bundle_adjustment/simd_math_avx2.h"
 #include "theia/sfm/camera/camera.h"
 #include "theia/sfm/camera/camera_intrinsics_model.h"
 #include "theia/sfm/camera/camera_intrinsics_model_type.h"
@@ -755,6 +760,986 @@ struct CachedVarObsJ {
 };
 
 // ============================================================================
+// AVX2 linearization and cost evaluation. Observations are processed four at a
+// time, across track boundaries, with the accumulation order per track of the
+// scalar loops below, which stay the reference.
+// ============================================================================
+#ifdef THEIA_SIMD_MATH_X86_AVX2
+
+// Observations per block, rounded up to whole tracks.
+constexpr int kBlockObs = 64;
+
+inline int NextBlockEnd(const std::vector<int32_t>& track_obs_off,
+                        int t,
+                        const int t1) {
+  const int o0 = track_obs_off[t];
+  while (t < t1 && track_obs_off[t] - o0 < kBlockObs) ++t;
+  return t;
+}
+
+// The point of every observation of a block.
+struct VarBlockPoints {
+  std::vector<double> x, y, z;
+
+  void Gather(const VarProblem& P,
+              const std::vector<double>& px,
+              const std::vector<double>& py,
+              const std::vector<double>& pz,
+              const int t0,
+              const int t1) {
+    const int o0 = P.track_obs_off[t0];
+    const int count = P.track_obs_off[t1] - o0;
+    x.resize(count);
+    y.resize(count);
+    z.resize(count);
+    for (int t = t0; t < t1; ++t) {
+      for (int o = P.track_obs_off[t]; o < P.track_obs_off[t + 1]; ++o) {
+        x[o - o0] = px[t];
+        y[o - o0] = py[t];
+        z[o - o0] = pz[t];
+      }
+    }
+  }
+};
+
+THEIA_AVX2_INLINE __m256d LoadLanes(const double* v, const int index[4]) {
+  return _mm256_setr_pd(v[index[0]], v[index[1]], v[index[2]], v[index[3]]);
+}
+
+// Projection of four observations.
+struct alignas(32) VarProjGroup {
+  __m256d ex, ey;
+  __m256d jq[2][3];
+  __m256d jk[2][kMaxIntrinsics];
+  __m256d q[3];
+  __m256d R[9];
+  int valid;
+};
+
+struct VarProjector;
+using ProjectVarFn = void (*)(const VarProjector& projector,
+                              const VarBlockPoints& points,
+                              int first_obs,
+                              int offset,
+                              int count,
+                              VarProjGroup* out);
+
+// Projects the observations [first_obs + offset, first_obs + count) of a block,
+// whose cameras all have the model. Lanes past the end repeat the last one.
+struct VarProjector {
+  VarProjector(const VarProblem& problem,
+               const std::vector<VarCamData>& camera_data,
+               const std::vector<IntGroupData>& group_data);
+
+  const VarProblem& P;
+  const std::vector<VarCamData>& cams;
+  const std::vector<IntGroupData>& groups;
+  // FOV only; the intrinsics change between linearizations and trial steps.
+  std::vector<double> tan_half_omega;
+  // Kernels of the model if all groups share one, else chosen per four.
+  ProjectVarFn jacobians;
+  ProjectVarFn residuals;
+};
+
+template <class Model, bool kJacobian>
+THEIA_AVX2 __attribute__((flatten)) void ProjectVarModel(
+    const VarProjector& projector,
+    const VarBlockPoints& points,
+    const int first_obs,
+    const int offset,
+    const int count,
+    VarProjGroup* out) {
+  constexpr int kN = Model::kIntrinsicsSize;
+  constexpr avx2::ProjectionOutput kOutput =
+      kJacobian ? avx2::ProjectionOutput::kPixelJqJk
+                : avx2::ProjectionOutput::kPixel;
+  const VarProblem& P = projector.P;
+  const bool shared = projector.groups.size() == 1;
+  avx2::IntrinsicsAvx2<Model> K{};
+  avx2::ProjectionAvx2<kN> proj;
+  if (shared) avx2::BroadcastIntrinsics(projector.groups[0].K, &K);
+
+  for (int i = offset; i < count; i += 4, ++out) {
+    int lane_obs[4];
+    const double* R[4];
+    const double* c[4];
+    const double* intrinsics[4];
+    double tan_half_omega[4];
+    for (int l = 0; l < 4; ++l) {
+      lane_obs[l] = std::min(i + l, count - 1);
+      const VarCamData& cam =
+          projector.cams[P.obs_cam[first_obs + lane_obs[l]]];
+      R[l] = cam.R;
+      c[l] = cam.c;
+      intrinsics[l] = projector.groups[cam.group_idx].K;
+      tan_half_omega[l] = projector.tan_half_omega[cam.group_idx];
+    }
+    if (!shared) avx2::LoadIntrinsics(intrinsics, &K, tan_half_omega);
+
+    avx2::Poses4 poses;
+    avx2::LoadPoses(R, c, &poses);
+    __m256d q[3];
+    avx2::WorldToCamera(
+        poses,
+        LoadLanes(points.x.data(), lane_obs),
+        LoadLanes(points.y.data(), lane_obs),
+        LoadLanes(points.z.data(), lane_obs),
+        q);
+    out->valid = avx2::ProjectAvx2<
+        kOutput,
+        avx2::ProjectionGuard::kFastIntrinsicsBundleAdjuster>(
+        K, q[0], q[1], q[2], &proj);
+
+    out->ex = proj.px - LoadLanes(P.obs_u.data() + first_obs, lane_obs);
+    out->ey = proj.py - LoadLanes(P.obs_v.data() + first_obs, lane_obs);
+    for (int k = 0; k < 3; ++k) out->q[k] = q[k];
+    if constexpr (kJacobian) {
+      for (int r = 0; r < 2; ++r) {
+        for (int k = 0; k < 3; ++k) out->jq[r][k] = proj.jq[r][k];
+        for (int k = 0; k < kN; ++k) out->jk[r][k] = proj.jk[r][k];
+      }
+      for (int k = 0; k < 9; ++k) out->R[k] = poses.R[k];
+    }
+  }
+}
+
+template <bool kJacobian>
+ProjectVarFn VarModelKernel(const CameraIntrinsicsModelType type) {
+  ProjectVarFn fn = nullptr;
+  avx2::DispatchCameraModel(type, [&fn](auto tag) {
+    fn = &ProjectVarModel<typename decltype(tag)::type, kJacobian>;
+  });
+  return fn;
+}
+
+// Fours with one model use its kernel, others the scalar projection per lane.
+template <bool kJacobian>
+THEIA_AVX2 void ProjectVarMixed(const VarProjector& projector,
+                                const VarBlockPoints& points,
+                                const int first_obs,
+                                const int offset,
+                                const int count,
+                                VarProjGroup* out) {
+  const VarProblem& P = projector.P;
+  for (int i = offset; i < count; i += 4, ++out) {
+    const int end = std::min(i + 4, count);
+    const auto group_of = [&](const int j) -> const IntGroupData& {
+      return projector
+          .groups[projector.cams[P.obs_cam[first_obs + j]].group_idx];
+    };
+    const CameraIntrinsicsModelType model = group_of(i).model_type;
+    bool one_model = true;
+    for (int j = i + 1; j < end; ++j) {
+      one_model = one_model && group_of(j).model_type == model;
+    }
+    if (one_model) {
+      VarModelKernel<kJacobian>(model)(
+          projector, points, first_obs, i, end, out);
+      continue;
+    }
+
+    alignas(32) double ex[4] = {0}, ey[4] = {0}, q[3][4] = {{0}};
+    alignas(32) double jq[6][4] = {{0}}, jk[2][kMaxIntrinsics][4] = {{{0}}};
+    alignas(32) double R[9][4] = {{0}};
+    int valid = 0;
+    for (int l = 0; l < end - i; ++l) {
+      const int j = i + l;
+      const int o = first_obs + j;
+      const VarCamData& cam = projector.cams[P.obs_cam[o]];
+      const IntGroupData& grp = group_of(j);
+      const double dx = points.x[j] - cam.c[0];
+      const double dy = points.y[j] - cam.c[1];
+      const double dz = points.z[j] - cam.c[2];
+      for (int k = 0; k < 3; ++k) {
+        q[k][l] = cam.R[3 * k] * dx + cam.R[3 * k + 1] * dy +
+                  cam.R[3 * k + 2] * dz;
+      }
+      double u = 0.0, v = 0.0;
+      double Jq[6], JK[2 * kMaxIntrinsics] = {0};
+      if (!ProjectCameraWithJK(grp.model_type,
+                               grp.K,
+                               q[0][l],
+                               q[1][l],
+                               q[2][l],
+                               &u,
+                               &v,
+                               kJacobian ? Jq : nullptr,
+                               kJacobian ? JK : nullptr)) {
+        continue;
+      }
+      valid |= 1 << l;
+      ex[l] = u - P.obs_u[o];
+      ey[l] = v - P.obs_v[o];
+      if (kJacobian) {
+        for (int k = 0; k < 6; ++k) jq[k][l] = Jq[k];
+        for (int k = 0; k < kMaxIntrinsics; ++k) {
+          jk[0][k][l] = JK[k];
+          jk[1][k][l] = JK[kMaxIntrinsics + k];
+        }
+        for (int k = 0; k < 9; ++k) R[k][l] = cam.R[k];
+      }
+    }
+    out->valid = valid;
+    out->ex = _mm256_load_pd(ex);
+    out->ey = _mm256_load_pd(ey);
+    for (int k = 0; k < 3; ++k) out->q[k] = _mm256_load_pd(q[k]);
+    if (kJacobian) {
+      for (int r = 0; r < 2; ++r) {
+        for (int k = 0; k < 3; ++k) {
+          out->jq[r][k] = _mm256_load_pd(jq[3 * r + k]);
+        }
+        for (int k = 0; k < kMaxIntrinsics; ++k) {
+          out->jk[r][k] = _mm256_load_pd(jk[r][k]);
+        }
+      }
+      for (int k = 0; k < 9; ++k) out->R[k] = _mm256_load_pd(R[k]);
+    }
+  }
+}
+
+VarProjector::VarProjector(const VarProblem& problem,
+                           const std::vector<VarCamData>& camera_data,
+                           const std::vector<IntGroupData>& group_data)
+    : P(problem),
+      cams(camera_data),
+      groups(group_data),
+      tan_half_omega(group_data.size(), 0.0),
+      jacobians(&ProjectVarMixed<true>),
+      residuals(&ProjectVarMixed<false>) {
+  bool uniform = true;
+  for (size_t g = 0; g < groups.size(); ++g) {
+    uniform = uniform && groups[g].model_type == groups[0].model_type;
+    if (groups[g].model_type == CameraIntrinsicsModelType::FOV) {
+      tan_half_omega[g] =
+          std::tan(groups[g].K[analytic::FovPolicy::kExtra] / 2.0);
+    }
+  }
+  if (uniform && !groups.empty()) {
+    jacobians = VarModelKernel<true>(groups[0].model_type);
+    residuals = VarModelKernel<false>(groups[0].model_type);
+  }
+}
+
+// Weighted Jacobians and residual of one observation.
+struct alignas(32) VarObsLin {
+  // Columns 0 to 5 are the pose, from 6 on the active intrinsics.
+  double jc[2][avx2::kKernelRowWidth];
+  double jp[2][4];
+  double r[2];
+  double q[3];
+  double rd;
+  float depth_w;
+  bool valid;
+};
+
+struct VarBlock {
+  VarBlockPoints points;
+  std::vector<VarProjGroup> groups;
+  std::vector<VarObsLin> obs;
+};
+
+// Fills block->obs for the tracks [t0, t1) and writes obs_j and obs_jk.
+THEIA_AVX2 __attribute__((flatten)) void LinearizeVarBlock(
+    const VarProjector& projector,
+    const BundleAdjustmentOptions& opts,
+    const int t0,
+    const int t1,
+    const std::vector<int32_t>& obs_jk_off,
+    VarBlock* block,
+    std::vector<CachedVarObsJ>* obs_j,
+    std::vector<float>* obs_jk) {
+  const VarProblem& P = projector.P;
+  const bool fix_pos = opts.constant_camera_position;
+  const bool fix_ori = opts.constant_camera_orientation;
+  const LossFunctionType loss_type = opts.loss_function_type;
+  const int o0 = P.track_obs_off[t0];
+  const int count = P.track_obs_off[t1] - o0;
+  block->points.Gather(P, P.pt_x, P.pt_y, P.pt_z, t0, t1);
+  block->groups.resize((count + 3) / 4);
+  block->obs.resize(count);
+  projector.jacobians(
+      projector, block->points, o0, 0, count, block->groups.data());
+
+  constexpr int kStride = sizeof(VarObsLin) / sizeof(double);
+  for (int i = 0; i < count; i += 4) {
+    const VarProjGroup& proj = block->groups[i / 4];
+    const int n = std::min(4, count - i);
+    int lane_obs[4];
+    const IntGroupData* grp[4];
+    for (int l = 0; l < 4; ++l) {
+      lane_obs[l] = o0 + i + std::min(l, n - 1);
+      grp[l] = &projector.groups[projector.cams[P.obs_cam[lane_obs[l]]]
+                                     .group_idx];
+    }
+
+    __m256d r0 = proj.ex, r1 = proj.ey;
+    __m256d jq[2][3];
+    for (int r = 0; r < 2; ++r) {
+      for (int k = 0; k < 3; ++k) jq[r][k] = proj.jq[r][k];
+    }
+    __m256d si[4] = {
+        avx2::Set1(1.0), avx2::Zero(), avx2::Zero(), avx2::Set1(1.0)};
+    if (!P.all_identity_cov) {
+      const double* ptr[4];
+      for (int l = 0; l < 4; ++l) ptr[l] = P.obs_si.data() + 4 * lane_obs[l];
+      avx2::LoadTransposed<4>(ptr, si);
+      avx2::ApplySqrtInformation(si, &r0, &r1, jq);
+    }
+    const __m256d w = avx2::SqrtLossWeight4(
+        loss_type, opts.robust_loss_width, avx2::SquaredNorm2(r0, r1));
+    r0 = r0 * w;
+    r1 = r1 * w;
+    for (int r = 0; r < 2; ++r) {
+      for (int k = 0; k < 3; ++k) jq[r][k] = jq[r][k] * w;
+    }
+    __m256d jp[2][3], jc[2][6];
+    avx2::PointJacobian(jq, proj.R, jp);
+    avx2::PoseJacobian(jq, jp, proj.q, jc);
+    for (int r = 0; r < 2; ++r) {
+      for (int k = 0; k < 3; ++k) {
+        if (fix_pos) jc[r][k] = avx2::Zero();
+        if (fix_ori) jc[r][3 + k] = avx2::Zero();
+      }
+    }
+
+    VarObsLin* lin = block->obs.data() + i;
+    if (n == 4) {
+      for (int r = 0; r < 2; ++r) {
+        avx2::StoreTransposed6<double>(lin[0].jc[r], kStride, jc[r]);
+      }
+    } else {
+      for (int r = 0; r < 2; ++r) {
+        alignas(32) double tmp[4][8];
+        avx2::StoreTransposed6<double>(tmp[0], 8, jc[r]);
+        for (int l = 0; l < n; ++l) {
+          std::memcpy(lin[l].jc[r], tmp[l], sizeof(tmp[l]));
+        }
+      }
+    }
+
+    // Active intrinsics columns. The list of active parameters depends on the
+    // model and on whether the group is optimized at all.
+    bool same_active = true;
+    for (int l = 1; l < n; ++l) {
+      same_active = same_active && grp[l]->model_type == grp[0]->model_type &&
+                    grp[l]->num_active == grp[0]->num_active;
+    }
+    if (same_active) {
+      const int mk = grp[0]->num_active;
+      for (int b = 0; b < mk; b += 4) {
+        __m256d v[2][4];
+        for (int k = 0; k < 4; ++k) {
+          if (b + k < mk) {
+            const int ki = grp[0]->active_idx[b + k];
+            const __m256d j0 = proj.jk[0][ki], j1 = proj.jk[1][ki];
+            v[0][k] = (si[0] * j0 + si[1] * j1) * w;
+            v[1][k] = (si[2] * j0 + si[3] * j1) * w;
+          } else {
+            v[0][k] = v[1][k] = avx2::Zero();
+          }
+        }
+        for (int r = 0; r < 2; ++r) {
+          __m256d t[4];
+          avx2::Transpose4(v[r][0], v[r][1], v[r][2], v[r][3], t);
+          for (int l = 0; l < n; ++l) {
+            _mm256_storeu_pd(lin[l].jc[r] + 6 + b, t[l]);
+          }
+        }
+      }
+    } else {
+      alignas(32) double s[4][4], weight[4];
+      for (int k = 0; k < 4; ++k) _mm256_store_pd(s[k], si[k]);
+      _mm256_store_pd(weight, w);
+      for (int l = 0; l < n; ++l) {
+        for (int k = 0; k < grp[l]->num_active; ++k) {
+          const int ki = grp[l]->active_idx[k];
+          alignas(32) double j0[4], j1[4];
+          _mm256_store_pd(j0, proj.jk[0][ki]);
+          _mm256_store_pd(j1, proj.jk[1][ki]);
+          lin[l].jc[0][6 + k] =
+              (s[0][l] * j0[l] + s[1][l] * j1[l]) * weight[l];
+          lin[l].jc[1][6 + k] =
+              (s[2][l] * j0[l] + s[3][l] * j1[l]) * weight[l];
+        }
+      }
+    }
+
+    for (int r = 0; r < 2; ++r) {
+      for (int k = 0; k < 4; ++k) {
+        alignas(32) double v[4];
+        _mm256_store_pd(v, k < 3 ? jp[r][k] : avx2::Zero());
+        for (int l = 0; l < n; ++l) lin[l].jp[r][k] = v[l];
+      }
+    }
+    alignas(32) double res[2][4], q[3][4], j[6][4];
+    _mm256_store_pd(res[0], r0);
+    _mm256_store_pd(res[1], r1);
+    for (int k = 0; k < 3; ++k) {
+      _mm256_store_pd(q[k], proj.q[k]);
+      _mm256_store_pd(j[k], jq[0][k]);
+      _mm256_store_pd(j[3 + k], jq[1][k]);
+    }
+
+    for (int l = 0; l < n; ++l) {
+      const int o = o0 + i + l;
+      VarObsLin& out = lin[l];
+      out.valid = (proj.valid >> l) & 1;
+      if (!out.valid) {
+        (*obs_j)[o] = {0, 0, 0, 0, 0, 0, 0, 0, 0, 0};
+        continue;
+      }
+      out.r[0] = res[0][l];
+      out.r[1] = res[1][l];
+      for (int k = 0; k < 3; ++k) out.q[k] = q[k][l];
+      out.depth_w = 0.0f;
+      out.rd = 0.0;
+      if (P.has_any_depth_prior && P.obs_depth_sqrt_info[o] > 0.0) {
+        const double dsi = P.obs_depth_sqrt_info[o];
+        const double raw_rd = dsi * (q[2][l] - P.obs_depth[o]);
+        const double wd = EvaluateLoss(loss_type,
+                                       opts.robust_loss_width_depth_prior,
+                                       raw_rd * raw_rd)
+                              .sqrt_weight;
+        out.depth_w = static_cast<float>(wd * dsi);
+        out.rd = wd * raw_rd;
+      }
+      (*obs_j)[o] = {
+          static_cast<float>(j[0][l]), static_cast<float>(j[1][l]),
+          static_cast<float>(j[2][l]), static_cast<float>(j[3][l]),
+          static_cast<float>(j[4][l]), static_cast<float>(j[5][l]),
+          static_cast<float>(q[0][l]), static_cast<float>(q[1][l]),
+          static_cast<float>(q[2][l]), out.depth_w};
+      const int mk = (obs_jk_off[o + 1] - obs_jk_off[o]) / 2;
+      float* jk_dst = obs_jk->data() + obs_jk_off[o];
+      for (int k = 0; k < mk; ++k) {
+        jk_dst[k] = static_cast<float>(out.jc[0][6 + k]);
+        jk_dst[mk + k] = static_cast<float>(out.jc[1][6 + k]);
+      }
+    }
+  }
+}
+
+// Point block of one observation: Hpp += Jp^T Jp and gp -= Jp^T r, including
+// the depth prior.
+THEIA_AVX2_INLINE void AddPointBlock(const VarObsLin& lin,
+                                     const double* R,
+                                     double Hpp[6],
+                                     double gp[3]) {
+  const double* a = lin.jp[0];
+  const double* b = lin.jp[1];
+  Hpp[0] += a[0] * a[0] + b[0] * b[0];
+  Hpp[1] += a[0] * a[1] + b[0] * b[1];
+  Hpp[2] += a[0] * a[2] + b[0] * b[2];
+  Hpp[3] += a[1] * a[1] + b[1] * b[1];
+  Hpp[4] += a[1] * a[2] + b[1] * b[2];
+  Hpp[5] += a[2] * a[2] + b[2] * b[2];
+  for (int k = 0; k < 3; ++k) gp[k] -= a[k] * lin.r[0] + b[k] * lin.r[1];
+  if (lin.depth_w != 0.0f) {
+    const double jdp0 = lin.depth_w * R[6];
+    const double jdp1 = lin.depth_w * R[7];
+    const double jdp2 = lin.depth_w * R[8];
+    Hpp[0] += jdp0 * jdp0;
+    Hpp[1] += jdp0 * jdp1;
+    Hpp[2] += jdp0 * jdp2;
+    Hpp[3] += jdp1 * jdp1;
+    Hpp[4] += jdp1 * jdp2;
+    Hpp[5] += jdp2 * jdp2;
+    gp[0] -= jdp0 * lin.rd;
+    gp[1] -= jdp1 * lin.rd;
+    gp[2] -= jdp2 * lin.rd;
+  }
+}
+
+// Depth prior row of the pose Jacobian.
+inline void DepthPoseJacobian(const VarObsLin& lin,
+                              const double* R,
+                              const bool fix_pos,
+                              const bool fix_ori,
+                              double jdc[6]) {
+  for (int a = 0; a < 6; ++a) jdc[a] = 0.0;
+  if (!fix_pos) {
+    jdc[0] = -lin.depth_w * R[6];
+    jdc[1] = -lin.depth_w * R[7];
+    jdc[2] = -lin.depth_w * R[8];
+  }
+  if (!fix_ori) {
+    jdc[3] = lin.depth_w * lin.q[1];
+    jdc[4] = -lin.depth_w * lin.q[0];
+  }
+}
+
+// e += (depth Jacobian of the point) jdc^T.
+inline void AddDepthPointCamera(const VarObsLin& lin,
+                                const double* R,
+                                const double jdc[6],
+                                double* e) {
+  for (int k = 0; k < 3; ++k) {
+    const double jdp = lin.depth_w * R[6 + k];
+    for (int a = 0; a < 6; ++a) e[k * avx2::kKernelRowWidth + a] += jdp * jdc[a];
+  }
+}
+
+// Point prior and damping of track t, then stores the inverted point block and
+// gradient. Returns false if the block is singular.
+inline bool FinishVarPoint(const VarProblem& P,
+                           const BundleAdjustmentOptions& opts,
+                           const double lambda,
+                           const int t,
+                           double Hpp[6],
+                           double gp[3],
+                           double Hinv[6],
+                           std::vector<double>* Hpp_inv_all,
+                           std::vector<double>* gp_all,
+                           std::vector<double>* pt_diag) {
+  if (P.has_any_point_prior && P.pt_has_prior[t]) {
+    const double* pr = P.pt_prior_xyz.data() + 3 * t;
+    const double* si = P.pt_prior_si.data() + 9 * t;
+    const double d0 = P.pt_x[t] - pr[0], d1 = P.pt_y[t] - pr[1],
+                 d2 = P.pt_z[t] - pr[2];
+    const double r0 = si[0] * d0 + si[3] * d1 + si[6] * d2;
+    const double r1 = si[1] * d0 + si[4] * d1 + si[7] * d2;
+    const double r2 = si[2] * d0 + si[5] * d1 + si[8] * d2;
+    const double pt_loss_w = opts.robust_loss_width_point_prior;
+    const double w = pt_loss_w > 0.0
+                         ? EvaluateLoss(opts.loss_function_type,
+                                        pt_loss_w,
+                                        r0 * r0 + r1 * r1 + r2 * r2)
+                               .sqrt_weight
+                         : 1.0;
+    const double w2 = w * w;
+    Hpp[0] += w2 * (si[0] * si[0] + si[1] * si[1] + si[2] * si[2]);
+    Hpp[1] += w2 * (si[0] * si[3] + si[1] * si[4] + si[2] * si[5]);
+    Hpp[2] += w2 * (si[0] * si[6] + si[1] * si[7] + si[2] * si[8]);
+    Hpp[3] += w2 * (si[3] * si[3] + si[4] * si[4] + si[5] * si[5]);
+    Hpp[4] += w2 * (si[3] * si[6] + si[4] * si[7] + si[5] * si[8]);
+    Hpp[5] += w2 * (si[6] * si[6] + si[7] * si[7] + si[8] * si[8]);
+    gp[0] -= w2 * (si[0] * r0 + si[1] * r1 + si[2] * r2);
+    gp[1] -= w2 * (si[3] * r0 + si[4] * r1 + si[5] * r2);
+    gp[2] -= w2 * (si[6] * r0 + si[7] * r1 + si[8] * r2);
+  }
+
+  const double dp0 = std::max(Hpp[0], 1e-6);
+  const double dp1 = std::max(Hpp[3], 1e-6);
+  const double dp2 = std::max(Hpp[5], 1e-6);
+  (*pt_diag)[3 * t + 0] = dp0;
+  (*pt_diag)[3 * t + 1] = dp1;
+  (*pt_diag)[3 * t + 2] = dp2;
+  Hpp[0] += lambda * dp0 + 1e-9;
+  Hpp[3] += lambda * dp1 + 1e-9;
+  Hpp[5] += lambda * dp2 + 1e-9;
+
+  if (!InvSym3x3(Hpp, Hinv)) {
+    std::memset(Hpp_inv_all->data() + 6 * t, 0, sizeof(double) * 6);
+    (*gp_all)[3 * t + 0] = (*gp_all)[3 * t + 1] = (*gp_all)[3 * t + 2] = 0.0;
+    return false;
+  }
+  std::memcpy(Hpp_inv_all->data() + 6 * t, Hinv, sizeof(double) * 6);
+  for (int k = 0; k < 3; ++k) (*gp_all)[3 * t + k] = gp[k];
+  return true;
+}
+
+// Cost of the observations and point priors of the tracks [begin, end). Like
+// the scalar loop, stops without a result at the first invalid observation.
+THEIA_AVX2 __attribute__((flatten)) void VarCostChunk_Avx2(
+    const VarProjector& projector,
+    const BundleAdjustmentOptions& opts,
+    const std::vector<double>& px,
+    const std::vector<double>& py,
+    const std::vector<double>& pz,
+    const int begin,
+    const int end,
+    double* cost) {
+  const VarProblem& P = projector.P;
+  const LossFunctionType loss_type = opts.loss_function_type;
+  const double pt_loss_w = opts.robust_loss_width_point_prior;
+  VarBlock block;
+  double local = 0.0;
+  for (int t0 = begin; t0 < end;) {
+    const int t1 = NextBlockEnd(P.track_obs_off, t0, end);
+    const int o0 = P.track_obs_off[t0];
+    const int count = P.track_obs_off[t1] - o0;
+    block.points.Gather(P, px, py, pz, t0, t1);
+    block.groups.resize((count + 3) / 4);
+    projector.residuals(
+        projector, block.points, o0, 0, count, block.groups.data());
+    for (int i = 0; i < count; i += 4) {
+      const VarProjGroup& proj = block.groups[i / 4];
+      const int n = std::min(4, count - i);
+      const int lanes = (1 << n) - 1;
+      if ((proj.valid & lanes) != lanes) return;
+      __m256d r0 = proj.ex, r1 = proj.ey;
+      if (!P.all_identity_cov) {
+        const double* ptr[4];
+        for (int l = 0; l < 4; ++l) {
+          ptr[l] = P.obs_si.data() + 4 * (o0 + i + std::min(l, n - 1));
+        }
+        __m256d si[4];
+        avx2::LoadTransposed<4>(ptr, si);
+        __m256d jq[2][3] = {{avx2::Zero(), avx2::Zero(), avx2::Zero()},
+                            {avx2::Zero(), avx2::Zero(), avx2::Zero()}};
+        avx2::ApplySqrtInformation(si, &r0, &r1, jq);
+      }
+      alignas(32) double rho[4], qz[4];
+      _mm256_store_pd(rho,
+                      avx2::LossRho4(loss_type,
+                                     opts.robust_loss_width,
+                                     avx2::SquaredNorm2(r0, r1)));
+      _mm256_store_pd(qz, proj.q[2]);
+      for (int l = 0; l < n; ++l) {
+        local += 0.5 * rho[l];
+        const int o = o0 + i + l;
+        if (P.has_any_depth_prior && P.obs_depth_sqrt_info[o] > 0.0) {
+          const double rd =
+              P.obs_depth_sqrt_info[o] * (qz[l] - P.obs_depth[o]);
+          local += 0.5 * EvaluateLoss(loss_type,
+                                      opts.robust_loss_width_depth_prior,
+                                      rd * rd)
+                             .rho;
+        }
+      }
+    }
+    if (P.has_any_point_prior) {
+      for (int t = t0; t < t1; ++t) {
+        if (!P.pt_has_prior[t]) continue;
+        const double* pr = P.pt_prior_xyz.data() + 3 * t;
+        const double* si = P.pt_prior_si.data() + 9 * t;
+        const double d0 = px[t] - pr[0], d1 = py[t] - pr[1],
+                     d2 = pz[t] - pr[2];
+        const double r0 = si[0] * d0 + si[3] * d1 + si[6] * d2;
+        const double r1 = si[1] * d0 + si[4] * d1 + si[7] * d2;
+        const double r2 = si[2] * d0 + si[5] * d1 + si[8] * d2;
+        const double s = r0 * r0 + r1 * r1 + r2 * r2;
+        local += 0.5 * (pt_loss_w > 0.0
+                            ? EvaluateLoss(loss_type, pt_loss_w, s).rho
+                            : s);
+      }
+    }
+    t0 = t1;
+  }
+  *cost = local;
+}
+
+// Destination of a camera block of the Schur complement.
+template <typename Scalar>
+struct VarBlockRef {
+  Scalar* data;
+  int stride;
+};
+
+// Schur elimination of the tracks [t0, t1) with one block per camera.
+// camera_block(cid) receives Jc^T Jc, schur_block(ca, cb) has -W Et subtracted;
+// with diagonal_only only the blocks of each observation itself.
+template <typename SchurScalar, class CameraBlockFn, class SchurBlockFn>
+THEIA_AVX2 void AccumulatePerCamChunk_Avx2(
+    const VarProjector& projector,
+    const BundleAdjustmentOptions& opts,
+    const double lambda,
+    const int t0,
+    const int t1,
+    const std::vector<int>& cam_dim,
+    const std::vector<int>& cam_off,
+    const std::vector<int32_t>& obs_jk_off,
+    const bool diagonal_only,
+    const CameraBlockFn& camera_block,
+    const SchurBlockFn& schur_block,
+    double* g,
+    double* diag,
+    std::vector<CachedVarObsJ>* obs_j,
+    std::vector<float>* obs_jk,
+    std::vector<double>* Hpp_inv_all,
+    std::vector<double>* gp_all,
+    std::vector<double>* pt_diag) {
+  const VarProblem& P = projector.P;
+  const int N = P.num_free_cams;
+  const bool fix_pos = opts.constant_camera_position;
+  const bool fix_ori = opts.constant_camera_orientation;
+  const avx2::VarKernels<SchurScalar>* kernels =
+      avx2::VarKernelTable<SchurScalar>();
+  constexpr int kWidth = avx2::kKernelRowWidth;
+  constexpr int kBlockSize = 3 * kWidth;
+
+  VarBlock block;
+  std::vector<int> cams_t;
+  std::vector<double> Et_buf, W_buf;  // 3 x kWidth per observation
+  for (int b0 = t0; b0 < t1;) {
+    const int b1 = NextBlockEnd(P.track_obs_off, b0, t1);
+    LinearizeVarBlock(
+        projector, opts, b0, b1, obs_jk_off, &block, obs_j, obs_jk);
+    const int first_obs = P.track_obs_off[b0];
+
+    for (int t = b0; t < b1; ++t) {
+      const int oa = P.track_obs_off[t];
+      const int ob = P.track_obs_off[t + 1];
+      double Hpp[6] = {0, 0, 0, 0, 0, 0};
+      double gp[3] = {0, 0, 0};
+      cams_t.clear();
+      if (Et_buf.size() < static_cast<size_t>(ob - oa) * kBlockSize) {
+        Et_buf.resize(static_cast<size_t>(ob - oa) * kBlockSize);
+        W_buf.resize(Et_buf.size());
+      }
+
+      for (int o = oa; o < ob; ++o) {
+        const VarObsLin& lin = block.obs[o - first_obs];
+        if (!lin.valid) continue;
+        const int cid = P.obs_cam[o];
+        const double* R = P.cams[cid].R;
+        AddPointBlock(lin, R, Hpp, gp);
+        if (cid >= N) continue;
+
+        const int D = cam_dim[cid];
+        const avx2::VarKernels<SchurScalar>& k = kernels[D - 1];
+        const double* jc = lin.jc[0];
+        double* gc = g + cam_off[cid];
+        double* bd = diag + cam_off[cid];
+        k.dsub2(gc, 0, 1, lin.r, 1, jc);
+        k.add_squared_norms(bd, jc);
+        const VarBlockRef<SchurScalar> B = camera_block(cid);
+        k.add2(B.data, B.stride, D, jc, kWidth, jc);
+
+        double* Et = Et_buf.data() + cams_t.size() * kBlockSize;
+        k.point_camera(lin.jp[0], jc, Et);
+        if (lin.depth_w != 0.0f) {
+          double jdc[6];
+          DepthPoseJacobian(lin, R, fix_pos, fix_ori, jdc);
+          for (int a = 0; a < 6; ++a) {
+            gc[a] -= jdc[a] * lin.rd;
+            bd[a] += jdc[a] * jdc[a];
+            for (int b = 0; b < 6; ++b) {
+              B.data[a * B.stride + b] +=
+                  static_cast<SchurScalar>(jdc[a] * jdc[b]);
+            }
+          }
+          AddDepthPointCamera(lin, R, jdc, Et);
+        }
+        cams_t.push_back(cid);
+      }
+
+      double Hinv[6];
+      if (!FinishVarPoint(P, opts, lambda, t, Hpp, gp, Hinv, Hpp_inv_all,
+                          gp_all, pt_diag)) {
+        continue;
+      }
+
+      const int nf = static_cast<int>(cams_t.size());
+      // W_a = E_a Hpp_inv and g_cam -= W_a gp
+      for (int a = 0; a < nf; ++a) {
+        const avx2::VarKernels<SchurScalar>& k = kernels[cam_dim[cams_t[a]] - 1];
+        double* Wa = W_buf.data() + a * kBlockSize;
+        k.multiply_inverse(Et_buf.data() + a * kBlockSize, Hinv, Wa);
+        k.dsub3(g + cam_off[cams_t[a]], 0, 1, gp, 1, Wa);
+      }
+      // S(ca, cb) -= W_a Et_b
+      for (int a = 0; a < nf; ++a) {
+        const int ca = cams_t[a];
+        const int Da = cam_dim[ca];
+        const double* Wa = W_buf.data() + a * kBlockSize;
+        const int last = diagonal_only ? a + 1 : nf;
+        for (int b = a; b < last; ++b) {
+          const int cb = cams_t[b];
+          const VarBlockRef<SchurScalar> S = schur_block(ca, cb);
+          kernels[cam_dim[cb] - 1].sub3(S.data,
+                                        S.stride,
+                                        Da,
+                                        Wa,
+                                        kWidth,
+                                        Et_buf.data() + b * kBlockSize);
+        }
+      }
+    }
+    b0 = b1;
+  }
+}
+
+// Schur elimination of the tracks [t0, t1) into the pose blocks, the intrinsics
+// border and its dense block of a SharedChunk.
+template <typename SchurScalar, class Chunk>
+THEIA_AVX2 void AccumulateSharedChunk_Avx2(
+    const VarProjector& projector,
+    const BundleAdjustmentOptions& opts,
+    const double lambda,
+    const int t0,
+    const int t1,
+    const std::vector<int32_t>& obs_jk_off,
+    const bool pcg,
+    Chunk* ck,
+    double* cam_diag,
+    std::vector<CachedVarObsJ>* obs_j,
+    std::vector<float>* obs_jk,
+    std::vector<double>* Hpp_inv_all,
+    std::vector<double>* gp_all,
+    std::vector<double>* pt_diag) {
+  const VarProblem& P = projector.P;
+  const int N = P.num_free_cams;
+  const int M = P.total_active_k;
+  const bool fix_pos = opts.constant_camera_position;
+  const bool fix_ori = opts.constant_camera_orientation;
+  const avx2::VarKernels<SchurScalar>* kernels =
+      avx2::VarKernelTable<SchurScalar>();
+  const avx2::VarKernels<SchurScalar>& pose = kernels[6 - 1];
+  constexpr int kWidth = avx2::kKernelRowWidth;
+  constexpr int kBlockSize = 3 * kWidth;
+
+  VarBlock block;
+  std::vector<int> cams_t, grps_t;
+  std::vector<int> grp_slot(P.num_groups, -1);
+  // 3 x kWidth per free camera observation and per group of a track.
+  std::vector<double> Et_c, W_c, Et_k, W_k;
+  for (int b0 = t0; b0 < t1;) {
+    const int b1 = NextBlockEnd(P.track_obs_off, b0, t1);
+    LinearizeVarBlock(
+        projector, opts, b0, b1, obs_jk_off, &block, obs_j, obs_jk);
+    const int first_obs = P.track_obs_off[b0];
+
+    for (int t = b0; t < b1; ++t) {
+      const int oa = P.track_obs_off[t];
+      const int ob = P.track_obs_off[t + 1];
+      double Hpp[6] = {0, 0, 0, 0, 0, 0};
+      double gp[3] = {0, 0, 0};
+      cams_t.clear();
+      for (const int g : grps_t) grp_slot[g] = -1;
+      grps_t.clear();
+      Et_k.clear();
+      if (Et_c.size() < static_cast<size_t>(ob - oa) * kBlockSize) {
+        Et_c.resize(static_cast<size_t>(ob - oa) * kBlockSize);
+        W_c.resize(Et_c.size());
+      }
+
+      for (int o = oa; o < ob; ++o) {
+        const VarObsLin& lin = block.obs[o - first_obs];
+        if (!lin.valid) continue;
+        const int cid = P.obs_cam[o];
+        const VarCamData& cam = P.cams[cid];
+        const int gid = cam.group_idx;
+        const IntGroupData& grp = P.groups[gid];
+        const double* R = cam.R;
+        AddPointBlock(lin, R, Hpp, gp);
+        const double* jc = lin.jc[0];
+
+        if (cid < N) {
+          auto& diag_cc = ck->diag_cc[cid];
+          pose.dsub2(ck->gc.data() + 6 * cid, 0, 1, lin.r, 1, jc);
+          pose.add_squared_norms(cam_diag + 6 * cid, jc);
+          pose.add2(diag_cc.data(), 6, 6, jc, kWidth, jc);
+          double* Et = Et_c.data() + cams_t.size() * kBlockSize;
+          pose.point_camera(lin.jp[0], jc, Et);
+          if (lin.depth_w != 0.0f) {
+            double jdc[6];
+            DepthPoseJacobian(lin, R, fix_pos, fix_ori, jdc);
+            for (int a = 0; a < 6; ++a) {
+              ck->gc[6 * cid + a] -= jdc[a] * lin.rd;
+              cam_diag[6 * cid + a] += jdc[a] * jdc[a];
+              for (int b = 0; b < 6; ++b) {
+                diag_cc(a, b) += static_cast<SchurScalar>(jdc[a] * jdc[b]);
+              }
+            }
+            AddDepthPointCamera(lin, R, jdc, Et);
+          }
+          cams_t.push_back(cid);
+        }
+
+        const int mk = grp.num_active;
+        if (mk == 0) continue;
+        const int koff = grp.active_offset;
+        const avx2::VarKernels<SchurScalar>& k = kernels[mk - 1];
+        const double* jk = jc + 6;
+        k.dsub2(ck->gk.data() + koff, 0, 1, lin.r, 1, jk);
+        k.dadd2(ck->S_kk.data() + static_cast<size_t>(koff) * M + koff,
+                M, mk, jk, kWidth, jk);
+        k.dadd2(ck->B_kk.data() + static_cast<size_t>(koff) * M + koff,
+                M, mk, jk, kWidth, jk);
+        if (cid < N && !pcg) {
+          // S_ck is column major: one row of the kernel per intrinsic.
+          pose.dadd2(ck->S_ck.data() + static_cast<size_t>(koff) * 6 * N +
+                         6 * cid,
+                     6 * N, mk, jk, kWidth, jc);
+        }
+        // E_k^T (3 x mk) per group seen by this track
+        int slot = grp_slot[gid];
+        if (slot < 0) {
+          slot = static_cast<int>(grps_t.size());
+          grp_slot[gid] = slot;
+          grps_t.push_back(gid);
+          Et_k.resize((slot + 1) * kBlockSize, 0.0);
+        }
+        k.dadd2(Et_k.data() + slot * kBlockSize, kWidth, 3, lin.jp[0], 4, jk);
+      }
+
+      double Hinv[6];
+      if (!FinishVarPoint(P, opts, lambda, t, Hpp, gp, Hinv, Hpp_inv_all,
+                          gp_all, pt_diag)) {
+        continue;
+      }
+
+      const int nf = static_cast<int>(cams_t.size());
+      const int ng = static_cast<int>(grps_t.size());
+      for (int a = 0; a < nf; ++a) {
+        double* Wa = W_c.data() + a * kBlockSize;
+        pose.multiply_inverse(Et_c.data() + a * kBlockSize, Hinv, Wa);
+        pose.dsub3(ck->gc.data() + 6 * cams_t[a], 0, 1, gp, 1, Wa);
+      }
+      W_k.resize(Et_k.size());
+      for (int s = 0; s < ng; ++s) {
+        const IntGroupData& grp = P.groups[grps_t[s]];
+        const avx2::VarKernels<SchurScalar>& k = kernels[grp.num_active - 1];
+        double* Wk = W_k.data() + s * kBlockSize;
+        k.multiply_inverse(Et_k.data() + s * kBlockSize, Hinv, Wk);
+        k.dsub3(ck->gk.data() + grp.active_offset, 0, 1, gp, 1, Wk);
+      }
+
+      for (int a = 0; a < nf; ++a) {
+        const int ca = cams_t[a];
+        const double* Wa = W_c.data() + a * kBlockSize;
+        // S_cc -= W_c Et_c
+        if (pcg) {
+          pose.sub3(ck->s_diag_cc[ca].data(), 6, 6, Wa, kWidth,
+                    Et_c.data() + a * kBlockSize);
+          continue;
+        }
+        for (int b = a; b < nf; ++b) {
+          const int cb = cams_t[b];
+          auto& Sab = (ca == cb) ? ck->diag_cc[ca] : ck->GetOff(ca, cb);
+          pose.sub3(Sab.data(), 6, 6, Wa, kWidth,
+                    Et_c.data() + b * kBlockSize);
+        }
+        // S_ck -= W_c Et_k, column major
+        for (int s = 0; s < ng; ++s) {
+          const IntGroupData& grp = P.groups[grps_t[s]];
+          pose.dsub3(ck->S_ck.data() +
+                         static_cast<size_t>(grp.active_offset) * 6 * N + 6 * ca,
+                     6 * N, grp.num_active, Et_k.data() + s * kBlockSize,
+                     kWidth, Wa);
+        }
+      }
+      // S_kk -= W_k Et_k, column major
+      for (int s1 = 0; s1 < ng; ++s1) {
+        const IntGroupData& g1 = P.groups[grps_t[s1]];
+        const int s2_beg = pcg ? s1 : 0;
+        const int s2_end = pcg ? s1 + 1 : ng;
+        for (int s2 = s2_beg; s2 < s2_end; ++s2) {
+          const IntGroupData& g2 = P.groups[grps_t[s2]];
+          kernels[g1.num_active - 1].dsub3(
+              ck->S_kk.data() + static_cast<size_t>(g2.active_offset) * M +
+                  g1.active_offset,
+              M, g2.num_active, Et_k.data() + s2 * kBlockSize, kWidth,
+              W_k.data() + s1 * kBlockSize);
+        }
+      }
+    }
+    b0 = b1;
+  }
+}
+
+#endif  // THEIA_SIMD_MATH_X86_AVX2
+
+inline bool UseAvx2() {
+#ifdef THEIA_SIMD_MATH_X86_AVX2
+  return avx2::CpuSupportsAvx2Fma();
+#else
+  return false;
+#endif
+}
+
+// ============================================================================
 // Cost evaluation (exact match to BundleAdjuster / FastBundleAdjuster)
 // ============================================================================
 double EvaluateVarCost(const VarProblem& P,
@@ -776,9 +1761,22 @@ double EvaluateVarCost(const VarProblem& P,
   std::vector<double> chunk_cost(n_chunks, 0.0);
 
   if (T > 0) {
+#ifdef THEIA_SIMD_MATH_X86_AVX2
+    std::unique_ptr<VarProjector> projector;
+    if (UseAvx2()) {
+      projector = std::make_unique<VarProjector>(P, cams, groups);
+    }
+#endif
     ParallelForChunks(
         num_threads, T, 512,
         [&](const int begin, const int end, const int chunk) {
+#ifdef THEIA_SIMD_MATH_X86_AVX2
+          if (projector) {
+            VarCostChunk_Avx2(*projector, opts, px, py, pz, begin, end,
+                              &chunk_cost[chunk]);
+            return;
+          }
+#endif
           double local = 0.0;
           for (int t = begin; t < end; ++t) {
             const double X = px[t], Y = py[t], Z = pz[t];
@@ -1714,6 +2712,13 @@ void RunPerCameraFusedLM(VarProblem& P,
 
     // 3. Parallel Fused Projection + Analytic Jacobians + Point Schur
     if (T > 0) {
+#ifdef THEIA_SIMD_MATH_X86_AVX2
+      // The intrinsics have changed since the last accepted step.
+      std::unique_ptr<VarProjector> projector;
+      if (UseAvx2()) {
+        projector = std::make_unique<VarProjector>(P, P.cams, P.groups);
+      }
+#endif
       ParallelForChunks(
           n_chunks, n_chunks, 1,
           [&](const int ch_begin, const int ch_end, const int) {
@@ -1744,6 +2749,48 @@ void RunPerCameraFusedLM(VarProblem& P,
                                     : (tier == PerCamTier::kBlockSparse
                                            ? sparse_chunks[ch].g.data()
                                            : diag_chunks[ch].g.data());
+
+#ifdef THEIA_SIMD_MATH_X86_AVX2
+              if (projector) {
+                using Block = VarBlockRef<SchurScalar>;
+                const auto camera_block = [&](const int cid) -> Block {
+                  if (tier == PerCamTier::kDense) {
+                    const size_t off = cam_off[cid];
+                    return {dense_chunks[ch].S.data() + off * P_dim + off,
+                            P_dim};
+                  }
+                  return {(tier == PerCamTier::kBlockSparse
+                               ? sparse_chunks[ch].diag.data()
+                               : diag_chunks[ch].bcc_diag.data()) +
+                              diag_off[cid],
+                          cam_dim[cid]};
+                };
+                const auto schur_block = [&](const int ca,
+                                             const int cb) -> Block {
+                  if (tier == PerCamTier::kDense) {
+                    return {dense_chunks[ch].S.data() +
+                                static_cast<size_t>(cam_off[ca]) * P_dim +
+                                cam_off[cb],
+                            P_dim};
+                  }
+                  if (tier == PerCamTier::kIterativePcg) {
+                    return {diag_chunks[ch].s_diag.data() + diag_off[ca],
+                            cam_dim[ca]};
+                  }
+                  return {ca == cb
+                              ? sparse_chunks[ch].diag.data() + diag_off[ca]
+                              : sparse_chunks[ch].GetOff(ca, cb),
+                          cam_dim[cb]};
+                };
+                AccumulatePerCamChunk_Avx2<SchurScalar>(
+                    *projector, opts, lambda, t_beg[ch], t_beg[ch + 1],
+                    cam_dim, cam_off, obs_jk_off,
+                    tier == PerCamTier::kIterativePcg, camera_block,
+                    schur_block, chunk_g, chunk_b_diag[ch].data(), &obs_j,
+                    &obs_jk, &Hpp_inv_all, &gp_all, &pt_diag);
+                continue;
+              }
+#endif
 
               for (int t = t_beg[ch]; t < t_beg[ch + 1]; ++t) {
                 const double X = P.pt_x[t], Y = P.pt_y[t], Z = P.pt_z[t];
@@ -2554,6 +3601,7 @@ void RunPerCameraFusedLM(VarProblem& P,
   LOG_IF(INFO, opts.verbose)
       << "FastBundleAdjusterVarIntrinsics (" << tname << ", "
       << (std::is_same_v<SchurScalar, float> ? "fp32-mixed" : "fp64") << ", "
+      << (UseAvx2() ? "AVX2+FMA" : "scalar") << ", "
       << num_threads << " thr): cams=" << N << " P_dim=" << P_dim
       << " tracks=" << T << " obs=" << P.num_obs
       << " setup=" << setup_time_s << "s solve=" << summary->solve_time_in_seconds
@@ -2806,6 +3854,13 @@ void RunSharedBorderLM(VarProblem& P,
 
     // 3. Parallel Track Schur Elimination into S_cc, S_ck, S_kk
     if (T > 0) {
+#ifdef THEIA_SIMD_MATH_X86_AVX2
+      // The intrinsics have changed since the last accepted step.
+      std::unique_ptr<VarProjector> projector;
+      if (UseAvx2()) {
+        projector = std::make_unique<VarProjector>(P, P.cams, P.groups);
+      }
+#endif
       ParallelForChunks(
           n_chunks, n_chunks, 1,
           [&](const int ch_begin, const int ch_end, const int) {
@@ -2825,6 +3880,17 @@ void RunSharedBorderLM(VarProblem& P,
               auto& ck = chunks[ch];
               ck.Reset(N, M);
               std::fill(chunk_raw_cam_diag[ch].begin(), chunk_raw_cam_diag[ch].end(), 0.0);
+
+#ifdef THEIA_SIMD_MATH_X86_AVX2
+              if (projector) {
+                AccumulateSharedChunk_Avx2<SchurScalar>(
+                    *projector, opts, lambda, t_beg[ch], t_beg[ch + 1],
+                    obs_jk_off, tier == SharedTier::kIterativePcg, &ck,
+                    chunk_raw_cam_diag[ch].data(), &obs_j, &obs_jk,
+                    &Hpp_inv_all, &gp_all, &pt_diag);
+                continue;
+              }
+#endif
 
               for (int t = t_beg[ch]; t < t_beg[ch + 1]; ++t) {
                 const double X = P.pt_x[t], Y = P.pt_y[t], Z = P.pt_z[t];
@@ -3666,6 +4732,7 @@ void RunSharedBorderLM(VarProblem& P,
   LOG_IF(INFO, opts.verbose)
       << "FastBundleAdjusterVarIntrinsics (" << tname << ", "
       << (std::is_same_v<SchurScalar, float> ? "fp32-mixed" : "fp64") << ", "
+      << (UseAvx2() ? "AVX2+FMA" : "scalar") << ", "
       << num_threads << " thr): cams=" << N << " shared_k=" << M
       << " tracks=" << T << " obs=" << P.num_obs
       << " setup=" << setup_time_s << "s solve=" << summary->solve_time_in_seconds
