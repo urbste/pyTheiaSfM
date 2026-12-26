@@ -164,6 +164,47 @@ def test_reprejection_fourdistortion():
     Reprojection(camera)
 
 
+def NearAxisCamera():
+    camera = pt.sfm.FisheyeCameraModel()
+    camera.SetFocalLength(1000.0)
+    camera.SetAspectRatio(1.1)
+    camera.SetSkew(0.01)
+    camera.SetPrincipalPoint(600.0, 400.0)
+    camera.SetRadialDistortion(0.01, 0.001, 0.001, 0.001)
+    return camera
+
+
+def test_projection_independent_of_ray_length():
+    camera = NearAxisCamera()
+    # Rays (x / z, y / z) on, near and away from the optical axis.
+    rays = [(0.0, 0.0), (1e-10, 0.0), (2e-9, -3e-9), (3e-8, 1e-8),
+            (3e-5, -4e-5), (0.05, 0.0), (0.5, -0.3)]
+    scales = [1e-6, 1e-4, 0.0019, 0.0021, 1.0, 1e3, 1e6]
+    for x, y in rays:
+        point = np.array([x, y, 1.0])
+        expected = camera.CameraToImageCoordinates(point)
+        for scale in scales:
+            # A negative scale gives a point with z < 0 on the same line.
+            for sign in [1.0, -1.0]:
+                pixel = camera.CameraToImageCoordinates(sign * scale * point)
+                assert np.linalg.norm(pixel - expected) < 1e-8
+
+    # The camera center has no projection and maps to the principal point.
+    pixel = camera.CameraToImageCoordinates(np.zeros(3))
+    assert np.all(pixel == np.array([600.0, 400.0]))
+
+
+def test_continuous_across_near_axis_threshold():
+    camera = NearAxisCamera()
+    for z in [1e-3, 1.0, 1e3, -1.0]:
+        threshold = 1e-8 * abs(z)
+        direction = np.array([0.6, 0.8, 0.0]) * threshold
+        axis = np.array([0.0, 0.0, z])
+        inside = camera.CameraToImageCoordinates(direction * (1 - 1e-6) + axis)
+        outside = camera.CameraToImageCoordinates(direction * (1 + 1e-6) + axis)
+        assert np.linalg.norm(inside - outside) < 1e-9
+
+
 if __name__ == "__main__":
     test_InternalParameterGetterandSetter()
     test_SetFromCameraIntrinsicsPriors()
@@ -172,3 +213,5 @@ if __name__ == "__main__":
     test_reprejection_twodistortion()
     test_reprejection_threedistortion()
     test_reprejection_fourdistortion()
+    test_projection_independent_of_ray_length()
+    test_continuous_across_near_axis_threshold()

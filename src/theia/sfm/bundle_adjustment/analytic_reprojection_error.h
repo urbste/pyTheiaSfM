@@ -338,12 +338,22 @@ struct FisheyePolicy {
                       Mat2N<M>* Dp) {
     const double x = q[0], y = q[1], z = q[2];
     const double r2 = x * x + y * y;
-    if (r2 < 1e-8) {
-      d << x, y;
+    // Close to the optical axis, as in FisheyeCameraModel::DistortPoint.
+    if (r2 <= 1e-16 * z * z) {
+      const double iz = z == 0.0 ? 1.0 : 1.0 / z;
+      if (z == 0.0) {
+        d << x, y;
+      } else {
+        d << x / z, y / z;
+      }
       if (Dq) {
         Dq->setZero();
-        (*Dq)(0, 0) = 1.0;
-        (*Dq)(1, 1) = 1.0;
+        (*Dq)(0, 0) = iz;
+        (*Dq)(1, 1) = iz;
+        if (z != 0.0) {
+          (*Dq)(0, 2) = -x / z * iz;
+          (*Dq)(1, 2) = -y / z * iz;
+        }
         Dp->setZero();
       }
       return true;
