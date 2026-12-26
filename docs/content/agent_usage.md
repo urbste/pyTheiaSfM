@@ -19,6 +19,7 @@
 3. **pyTheia is not end-to-end SfM.** Feature detection, descriptors, putative matching, and image I/O are **application-owned** (OpenCV, vismatch, COLMAP exports, etc.). The library owns geometric verification, reconstruction data structures, pose averaging, triangulation, BA, and I/O of reconstructions.
 4. **Interfaces evolve.** Prefer additive changes; check stubs under `src/pytheia/pytheia/` and examples under `pyexamples/` before assuming a symbol exists.
 5. **Calibrated rigs (1.2.0+)** add `CameraRig` / `RigCapture` on top of Views; features and matches still live on **Views** / **ViewGraph**.
+6. **There is no Ceres (2.0.0).** C++ code which used it moves to [`theia::opt`](optimizer.md#optimizer-cpp); see [Migrating to 2.0](migrating.md). The methods and the options which select them are listed in [Methods in 2.0](methods.md).
 
 ---
 
@@ -188,6 +189,9 @@ Putative matches (OpenCV BF/FLANN, LightGlue, vismatch, …) → `FeatureCorresp
 === "C++"
 
     ```cpp
+    #include "theia/matching/feature_correspondence.h"  // not included by
+    #include "theia/sfm/estimate_twoview_info.h"        // this header
+
     theia::EstimateTwoViewInfoOptions options;
     options.max_sampson_error_pixels = 1.0;
 
@@ -362,6 +366,7 @@ Tune via `ReconstructionEstimatorOptions` (threads, BA loss, rotation filtering,
 | ZED SVO → stereo frames | `pyexamples/preprocess/zed_svo_extract_stereo.py` (needs `pyzed`) |
 | Repo contributor map (build, CI) | Root `AGENTS.md` |
 | Human narrative API chapters | [API Reference](api.md) |
+| Solvers and custom cost functions | [The native optimizer](optimizer.md) |
 
 ---
 

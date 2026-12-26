@@ -41,11 +41,7 @@ When creating an SfM reconstruction, you should add each `View` and `Track` thro
 
 Adds a view to the reconstruction with the default initialization. The ViewId returned is guaranteed to be unique or will be kInvalidViewId if the method fails. Each view is uniquely identified by the view name (a good view name could be the filename of the image).
 
-Adds a view to the reconstruction with the default initialization. The ViewId returned is guaranteed to be unique or will be kInvalidViewId if the method fails. Each view is uniquely identified by the view name (a good view name could be the filename of the image).
-
 **`ViewId Reconstruction::AddView(const std::string& view_name, const CameraIntrinsicsGroupId group_id)`**
-
-Same as above, but explicitly sets the CameraIntrinsicsGroupId. This is useful for when multiple cameras share the same intrinsics.
 
 Same as above, but explicitly sets the CameraIntrinsicsGroupId. This is useful for when multiple cameras share the same intrinsics.
 
@@ -57,11 +53,7 @@ Same as above, but explicitly sets the CameraIntrinsicsGroupId. This is useful f
 
 Removes the view from the reconstruction and removes all references to the view in the tracks.
 
-Removes the view from the reconstruction and removes all references to the view in the tracks.
-
 **`CameraIntrinsicsGroupId Reconstruction::CameraIntrinsicsGroupIdFromViewId(const ViewId view_id) const`**
-
-Returns the camera intrinsics group id for the given view.
 
 Returns the camera intrinsics group id for the given view.
 
@@ -69,11 +61,7 @@ Returns the camera intrinsics group id for the given view.
 
 Returns all view_ids with the given camera intrinsics group id. If an invalid or non-existant group is chosen then an empty set will be returned.
 
-Returns all view_ids with the given camera intrinsics group id. If an invalid or non-existant group is chosen then an empty set will be returned.
-
 **`std::unordered_set\<CameraIntrinsicsGroupId\> CameraIntrinsicsGroupIds() const`**
-
-Returns all camera intrinsics group ids present in the reconstruction.
 
 Returns all camera intrinsics group ids present in the reconstruction.
 
@@ -87,11 +75,7 @@ Returns all camera intrinsics group ids present in the reconstruction.
 
 Returns the View or a nullptr if the track does not exist.
 
-Returns the View or a nullptr if the track does not exist.
-
 **`std::vector\<ViewId\> Reconstruction::ViewIds() const`**
-
-Return all ViewIds in the reconstruction.
 
 Return all ViewIds in the reconstruction.
 
@@ -99,17 +83,11 @@ Return all ViewIds in the reconstruction.
 
 Returns to ViewId of the view name, or kInvalidViewId if the view does not exist.
 
-Returns to ViewId of the view name, or kInvalidViewId if the view does not exist.
-
 **`TrackId Reconstruction::AddTrack(const std::vector\<std::pair\<ViewId, Feature\> \>& track)`**
 
 Add a track to the reconstruction with all of its features across views that observe this track. Each pair contains a feature and the corresponding ViewId that observes the feature. A new View will be created if a View with the view name does not already exist. This method will not estimate the position of the track. The TrackId returned will be unique or will be kInvalidTrackId if the method fails.
 
-Add a track to the reconstruction with all of its features across views that observe this track. Each pair contains a feature and the corresponding ViewId that observes the feature. A new View will be created if a View with the view name does not already exist. This method will not estimate the position of the track. The TrackId returned will be unique or will be kInvalidTrackId if the method fails.
-
 **`bool Reconstruction::RemoveTrack(const TrackId track_id)`**
-
-Removes the track from the reconstruction and from any Views that observe this track. Returns true on success and false on failure (e.g., the track does not exist).
 
 Removes the track from the reconstruction and from any Views that observe this track. Returns true on success and false on failure (e.g., the track does not exist).
 
@@ -119,11 +97,7 @@ Removes the track from the reconstruction and from any Views that observe this t
 
 Returns the Track or a nullptr if the track does not exist.
 
-Returns the Track or a nullptr if the track does not exist.
-
 **`std::vector\<TrackId\> Reconstruction::TrackIds() const`**
-
-Return all TrackIds in the reconstruction.
 
 Return all TrackIds in the reconstruction.
 
@@ -188,35 +162,25 @@ However, the most common use case for SfM pipelines is to input images and outpu
 
 **`ReconstructionBuilder::ReconstructionBuilder(const ReconstructionBuilderOptions& options)`**
 
-**`bool ReconstructionBuilder::AddImage(const std::string& image_filepath)`**
+**`bool ReconstructionBuilder::AddImage(const std::string& image_filepath, const double timestamp)`**
 
 Add an image to the reconstruction.
 
-Add an image to the reconstruction.
-
-**`bool ReconstructionBuilder::AddImage(const std::string& image_filepath, const CameraIntrinsicsGroupId camera_intrinsics_group)`**
+**`bool ReconstructionBuilder::AddImage(const std::string& image_filepath, const CameraIntrinsicsGroupId camera_intrinsics_group, const double timestamp)`**
 
 Same as above, but with the camera intrinsics group specified.
 
-Same as above, but with the camera intrinsics group specified.
-
-**`bool ReconstructionBuilder::AddImageWithCameraIntrinsicsPrior(const std::string& image_filepath, const CameraIntrinsicsPrior& camera_intrinsics_prior)`**
+**`bool ReconstructionBuilder::AddImageWithCameraIntrinsicsPrior(const std::string& image_filepath, const CameraIntrinsicsPrior& camera_intrinsics_prior, const double timestamp)`**
 
 Same as above, but with the camera priors manually specified. This is useful when calibration or EXIF information is known ahead of time. Note, if the CameraIntrinsicsPrior is not explicitly set, Theia will attempt to extract EXIF information for camera intrinsics.
 
-Same as above, but with the camera priors manually specified. This is useful when calibration or EXIF information is known ahead of time. Note, if the CameraIntrinsicsPrior is not explicitly set, Theia will attempt to extract EXIF information for camera intrinsics.
-
-**`bool ReconstructionBuilder::AddImageWithCameraIntrinsicsPrior(const std::string& image_filepath, const CameraIntrinsicsPrior& camera_intrinsics_prior, const CameraIntrinsicsGroupId camera_intrinsics_group_id)`**
+**`bool ReconstructionBuilder::AddImageWithCameraIntrinsicsPrior(const std::string& image_filepath, const CameraIntrinsicsPrior& camera_intrinsics_prior, const CameraIntrinsicsGroupId camera_intrinsics_group_id, const double timestamp)`**
 
 **`bool ReconstructionBuilder::AddTwoViewMatch(const std::string& image1, const std::string& image2, const ImagePairMatch& matches)`**
 
 Add a match to the view graph. Either this method is repeatedly called or ExtractAndMatchFeatures must be called. You may obtain a vector of ImagePairMatch from a Theia match file or from another custom form of matching.
 
-Add a match to the view graph. Either this method is repeatedly called or ExtractAndMatchFeatures must be called. You may obtain a vector of ImagePairMatch from a Theia match file or from another custom form of matching.
-
 **`bool ReconstructionBuilder::ExtractAndMatchFeatures()`**
-
-Extracts features and performs matching with geometric verification. Images must have been previously added with the `AddImage` or `AddImageWithCameraIntrinsicsPrior`.
 
 Extracts features and performs matching with geometric verification. Images must have been previously added with the `AddImage` or `AddImageWithCameraIntrinsicsPrior`.
 
@@ -228,11 +192,7 @@ Extracts features and performs matching with geometric verification. Images must
 
 Initializes the reconstruction and view graph explicitly. This method should be used as an alternative to the Add\* methods.
 
-Initializes the reconstruction and view graph explicitly. This method should be used as an alternative to the Add\* methods.
-
 **`bool ReconstructionBuilder::BuildReconstruction(std::vector\<Reconstruction\*\>\* reconstructions)`**
-
-Estimates a Structure-from-Motion reconstruction using the specified ReconstructionEstimator that was set in the `reconstruction_estimator_options` field (see below). Once a reconstruction has been estimated, all views that have been successfully estimated are added to the output vector and we estimate a reconstruction from the remaining unestimated views. We repeat this process until no more views can be successfully estimated, so each `Reconstruction` object in the output vector is an independent reconstruction of the scene.
 
 Estimates a Structure-from-Motion reconstruction using the specified ReconstructionEstimator that was set in the `reconstruction_estimator_options` field (see below). Once a reconstruction has been estimated, all views that have been successfully estimated are added to the output vector and we estimate a reconstruction from the remaining unestimated views. We repeat this process until no more views can be successfully estimated, so each `Reconstruction` object in the output vector is an independent reconstruction of the scene.
 
@@ -270,7 +230,7 @@ Minimum allowable track length. Short tracks are often less stable during triang
 
 - int ReconstructionBuilderOptions::max_track_length
 
-DEFAULT: `20`
+DEFAULT: `50`
 
 Maximum allowable track length. Tracks that are too long are exceedingly likely to contain outliers. Any tracks that are longer than this will be split into multiple tracks.
 
@@ -306,9 +266,7 @@ The `ReconstructionEstimator` is an abstract interface, and each of the various 
 
 **`ReconstructionEstimator::ReconstructionEstimator(const ReconstructorEstimatorOptions& options)`**
 
-**`ReconstructionEstimatorSummary ReconstructionEstimator::Estimate(const ViewGraph& view_graph, Reconstruction\* reconstruction)`**
-
-Estimates the cameras poses and 3D points from a view graph. The derived classes must implement this method to estimate a 3D reconstruction.
+**`ReconstructionEstimatorSummary ReconstructionEstimator::Estimate(ViewGraph\* view_graph, Reconstruction\* reconstruction)`**
 
 Estimates the cameras poses and 3D points from a view graph. The derived classes must implement this method to estimate a 3D reconstruction.
 
@@ -318,27 +276,27 @@ Creates a derived `ReconstructionEstimator` instance from the options passed in.
 
 ### Setting Reconstruction Estimator Options
 
-There are many, many parameters and options to choose from and tune while performing SfM. All of the available parameters may be set as part of the `ReconstructionEstimatorOptions` that are required in the `ReconstructionEstimator` constructor. The documentation here attempts to provide the high-level summary of these options; however, you should look at the header [//theia/sfm/reconstruction_estimator_options.h](https://github.com/sweeneychris/TheiaSfM/blob/master/src/theia/sfm/reconstruction_estimator_options.h) file for a fully detailed description of these options.
+There are many, many parameters and options to choose from and tune while performing SfM. All of the available parameters may be set as part of the `ReconstructionEstimatorOptions` that are required in the `ReconstructionEstimator` constructor. The documentation here attempts to provide the high-level summary of these options; however, you should look at the header [`theia/sfm/reconstruction_estimator_options.h`](https://github.com/urbste/pyTheiaSfM/blob/master/src/theia/sfm/reconstruction_estimator_options.h) file for a fully detailed description of these options.
 
 - ReconstructionEstimatorType ReconstructorEstimatorOptions::reconstruction_estimator_type
 
 DEFAULT: `ReconstructionEstimatorType::GLOBAL`
 
-Type of reconstruction estimation to use. Options are `ReconstructionEstimatorType::GLOBAL` or `ReconstructionEstimatorType::INCREMENTAL`. Incremental SfM is the standard sequential SfM (see below) that adds on one image at a time to gradually grow the reconstruction. This method is robust but not scalable. Global SfM, on the other hand, is very scalable but is considered to be not as robust as incremental SfM. This is not a limitation of the Theia implementations, but a currently fundamental limitation of Global SfM pipelines in general.
+Type of reconstruction estimation to use: `GLOBAL`, `INCREMENTAL`, [`HYBRID`](#hybrid-sfm-pipeline) or `INIT_FREE`. Incremental SfM adds one image at a time and grows the reconstruction; it is robust but scales less well. Global SfM estimates all cameras at once; it is faster on large scenes and usually less robust. The methods behind every option are listed in [Methods in 2.0](methods.md).
 
-`ReconstructionEstimatorType::INIT_FREE` (experimental) is a third choice. It estimates cameras and points jointly from random starts, without rotation averaging, position estimation or registration. Its settings are in `ReconstructionEstimatorOptions.init_free_options`. See [Initialization-free SfM](init_free.md).
+`ReconstructionEstimatorType::INIT_FREE` is experimental. It estimates cameras and points jointly from random starts, without rotation averaging, position estimation or registration. Its settings are in `ReconstructionEstimatorOptions.init_free_options`. See [Initialization-free SfM](init_free.md).
 
 - GlobalRotationEstimationType ReconstructorEstimatorOptions::global_rotation_estimator_type
 
 DEFAULT: `GlobalRotationEstimatorType::ROBUST_L1L2`
 
-If the Global SfM pipeline is used, this parameter determines which type of global rotations solver is used. Options are `GlobalRotationEstimatorType::ROBUST_L1L2`, `GlobalRotationEstimatorType::NONLINEAR` and `GlobalRotationEstimatorType::LINEAR`. See below for more details on the various global rotations solvers.
+If the Global SfM pipeline is used, this parameter determines which type of global rotations solver is used. Options are `ROBUST_L1L2`, `NONLINEAR`, `LINEAR`, `LAGRANGE_DUAL` and `HYBRID` of `GlobalRotationEstimatorType`. See below for more details on the various global rotations solvers.
 
 - GlobalPositionEstimationType ReconstructorEstimatorOptions::global_position_estimator_type
 
-DEFAULT: `GlobalPositionEstimatorType::NONLINEAR`
+DEFAULT: `GlobalPositionEstimatorType::LEAST_UNSQUARED_DEVIATION`
 
-If the Global SfM pipeline is used, this parameter determines which type of global position solver is used. Options are `GlobalPositionEstimatorType::NONLINEAR`, `GlobalPositionEstimatorType::LINEAR_TRIPLET` and `GlobalPositionEstimatorType::LEAST_UNSQUARED_DEVIATION`. See below for more details on the various global positions solvers.
+If the Global SfM pipeline is used, this parameter determines which type of global position solver is used. Options are `LEAST_UNSQUARED_DEVIATION`, `NONLINEAR`, `LINEAR_TRIPLET`, `LIGT`, `ART` and `GLOMAP` of `GlobalPositionEstimatorType`. For view graphs which are not parallel rigid see [Global pose estimation](global_pose_estimation.md#parallel-rigidity). See below for more details on the various global positions solvers.
 
 - int ReconstructorEstimatorOptions::num_threads
 
@@ -376,13 +334,13 @@ Confidence using during RANSAC. This determines the quality and termination spee
 
 - int ReconstructorEstimatorOptions::ransac_min_iterations
 
-DEFAULT: `50`
+DEFAULT: `100`
 
 Minimum number of iterations for RANSAC.
 
 - int ReconstructorEstimatorOptions::ransac_max_iterations
 
-DEFAULT: `1000`
+DEFAULT: `10000`
 
 Maximum number of iterations for RANSAC.
 
@@ -557,6 +515,7 @@ The incremental SfM pipeline is as follows:
     5.  Estimate new 3D structure.
     6.  Bundle adjustment if the model has grown by more than 10% since the last bundle adjustment.
     7.  Repeat steps 4-6 until all cameras have been added.
+    8.  Re-triangulate all tracks, run a final full bundle adjustment and try the remaining views again.
 
 Incremental SfM is generally considered to be more robust than global SfM methods; however, it requires many more instances of bundle adjustment (which is very costly) and so incremental SfM is not as efficient or scalable.
 
@@ -618,6 +577,7 @@ There are several types of rotation estimators that Theia implements natively:
 -   A Robust L1-L2 `RobustRotationEstimator`
 -   A nonlinear `NonlinearRotationEstimator`
 -   A linear `LinearRotationEstimator`
+-   `LagrangeDualRotationEstimator` and `HybridRotationEstimator`, see [Global pose estimation](global_pose_estimation.md#global-rotation-estimators)
 
 #### `RobustRotationEstimator`
 
@@ -741,8 +701,6 @@ Estimates the camera position of views given pairwise relative poses and the abs
 
 The constructor takes the options for the nonlinear position estimator, as well as const references to the reconstruction (which contains camera and track information) and the two view geometry information that will be use to recover the positions.
 
-The constructor takes the options for the nonlinear position estimator, as well as const references to the reconstruction (which contains camera and track information) and the two view geometry information that will be use to recover the positions.
-
 - int LeastUnsquaredDeviationPositionEstimator::Options::max_num_iterations
 
 DEFAULT: `400`
@@ -765,29 +723,27 @@ A measurement for determining the convergence of the IRLS scheme. Increasing the
 
 Triangulation in structure from motion calculates the 3D position of an image coordinate that has been tracked through two or more images. All cameras with an estimated camera pose are used to estimate the 3D point of a track.
 
-- bool EstimateTrackOptions::bundle_adjustment
+- bool TrackEstimator::Options::bundle_adjustment
 
 DEFAULT: `true`
 
 Bundle adjust the track (holding all camera parameters constant) after initial estimation. This is highly recommended in order to obtain good 3D point estimations.
 
-- double EstimateTrackOptions::max_acceptable_reprojection_error_pixels
+- double TrackEstimator::Options::max_acceptable_reprojection_error_pixels
 
 DEFAULT: `5.0`
 
 Track estimation is only considered successful if the reprojection error for all observations is less than this value.
 
-- double EstimateTrackOptions::min_triangulation_angle_degrees
+- double TrackEstimator::Options::min_triangulation_angle_degrees
 
 DEFAULT: `3.0`
 
 In order to triangulate features accurately, there must be a sufficient baseline between the cameras relative to the depth of the point. Points with a very high depth and small baseline are very inaccurate. We require that at least one pair of cameras has a sufficient viewing angle to the estimated track in order to consider the estimation successful.
 
-**`bool EstimateAllTracks(const EstimateTrackOptions& options, const int num_threads, Reconstruction\* reconstruction)`**
+**`TrackEstimator::Summary TrackEstimator::EstimateAllTracks()`**
 
-Performs (potentially multithreaded) track estimation. Track estimation is embarrassingly parallel so multithreading is recommended.
-
-Performs (potentially multithreaded) track estimation. Track estimation is embarrassingly parallel so multithreading is recommended.
+Construct a `TrackEstimator` with its options and a `Reconstruction`, then call `EstimateAllTracks()` or `EstimateTracks(track_ids)`. `TrackEstimator::Options::num_threads` (default `1`) sets the number of threads; track estimation is embarrassingly parallel.
 
 > 2-view triangulation using the method described in [Lindstrom](bibliography.md#Lindstrom). This method is optimal in an L2 sense such that the reprojection errors are minimized while enforcing the epipolar constraint between the two cameras. Additionally, it basically the same speed as the `TriangulateDLT` method.
 >
@@ -797,15 +753,13 @@ Performs (potentially multithreaded) track estimation. Track estimation is embar
 
 The DLT triangulation method of [HartleyZisserman](bibliography.md#HartleyZisserman).
 
-The DLT triangulation method of [HartleyZisserman](bibliography.md#HartleyZisserman).
-
-**`bool TriangulateMidpoint(const Eigen::Vector3d& origin1, const Eigen::Vector3d& ray_direction1, const Eigen::Vector3d& origin2, const Eigen::Vector3d& ray_direction2, Eigen::Vector4d\* triangulated_point)`**
+**`bool TriangulateMidpoint(const std::vector\<Eigen::Vector3d\>& origins, const std::vector\<Eigen::Vector3d\>& ray_directions, Eigen::Vector4d\* triangulated_point)`**
 
 Perform triangulation by determining the closest point between the two rays. In this case, the ray origins are the camera positions and the directions are the (unit-norm) ray directions of the features in 3D space. This method is known to be suboptimal at minimizing the reprojection error, but is approximately 10x faster than the other 2-view triangulation methods.
 
-**`bool TriangulateNViewSVD(const std::vector\<Matrix3x4d\>& poses, const std::vector\<Eigen::Vector2d\>& points, Eigen::Vector3d\* triangulated_point)`**
+**`bool TriangulateNViewSVD(const std::vector\<Matrix3x4d\>& poses, const std::vector\<Eigen::Vector2d\>& points, Eigen::Vector4d\* triangulated_point)`**
 
-**`bool TriangulateNView(const std::vector\<Matrix3x4d\>& poses, const std::vector\<Eigen::Vector2d\>& points, Eigen::Vector3d\* triangulated_point)`**
+**`bool TriangulateNView(const std::vector\<Matrix3x4d\>& poses, const std::vector\<Eigen::Vector2d\>& points, Eigen::Vector4d\* triangulated_point)`**
 
 We provide two N-view triangluation methods that minimizes an algebraic approximation of the geometric error. The first is the classic SVD method presented in [HartleyZisserman](bibliography.md#HartleyZisserman). The second is a custom algebraic minimization. Note that we can derive an algebraic constraint where we note that the unit ray of an image observation can be stretched by depth $\alpha$ to meet the world point $X$ for each of the $n$ observations:
 
@@ -833,134 +787,15 @@ This system of equations is of the form $AX=0$ which can be solved by extracting
 
 We perform bundle adjustment with the native solvers (see [Solver backends](bundle_adjustment.md#ba-backend)). Given a `Reconstruction`, we optimize over all cameras and 3D points to minimize the reprojection error.
 
-!!! note "Canonical BA reference"
-
-    Up-to-date **`BundleAdjustmentOptions`** fields, **solver enums**, priors, and **defaults** are documented in [Bundle adjustment](bundle_adjustment.md). The bullet list below is legacy narrative; if it disagrees with the C++ headers or the dedicated chapter, prefer those sources.
-
-- LossFunctionType BundleAdjustmentOptions::loss_function_type
-
-DEFAULT: `HUBER` (was `TRIVIAL` before 1.3.2)
-
-A robust cost function may be used during bundle adjustment to increase robustness to noise and outliers during optimization.
-
-- double BundleAdjustmentOptions::robust_loss_width
-
-DEFAULT: `1.0`
-
-If a robust cost function is used, this is the value of the reprojection error at which robustness begins.
-
-- LinearSolverType BundleAdjustmentOptions::linear_solver_type
-
-DEFAULT: `SPARSE_SCHUR`
-
-- PreconditionerType BundleAdjustmentOptions::preconditioner_type
-
-DEFAULT: `SCHUR_JACOBI`
-
-- VisibilityClusteringType BundleAdjustmentOptions::visibility_clustering_type
-
-DEFAULT: `CANONICAL_VIEWS`
-
-- DenseLinearAlgebraLibraryType BundleAdjustmentOptions::dense_linear_algebra_library_type
-
-DEFAULT: `EIGEN`
-
-- SparseLinearAlgebraLibraryType BundleAdjustmentOptions::sparse_linear_algebra_library_type
-
-DEFAULT: `EIGEN_SPARSE`
-
-Which of these settings have an effect is described in [Bundle adjustment](bundle_adjustment.md#ba-linear-solver-type).
-
-- bool BundleAdjustmentOptions::verbose
-
-DEFAULT: `false`
-
-Set to true for verbose logging.
-
-- bool BundleAdjustmentOptions::constant_camera_orientation
-
-DEFAULT: `false`
-
-If true, hold the camera orientations constant during bundle adjustment.
-
-- bool BundleAdjustmentOptions::constant_camera_position
-
-DEFAULT: `false`
-
-If true, hold the camera positions constant during bundle adjustment.
-
-- OptimizeIntrinsicsType BundleAdjustmentOptions::intrinsics_to_optimize
-
-DEFAULT: `OptimizeIntrinsicsType::NONE`
-
-Set to the bitwise OR of the parameters you wish to optimize during bundle adjustment.
-
-- int BundleAdjustmentOptions::num_threads
-
-DEFAULT: hardware concurrency
-
-The number of threads used for optimization. More threads means faster solving time.
-
-- int BundleAdjustmentOptions::max_num_iterations
-
-DEFAULT: `100`
-
-Maximum number of iterations to perform before exiting.
-
-- double BundleAdjustmentOptions::max_solver_time_in_seconds
-
-DEFAULT: `3600.0`
-
-Maximum solver time is set to 1 hour.
-
-- bool BundleAdjustmentOptions::use_inner_iterations
-
-DEFAULT: `true`
-
-Inner iterations can help improve the quality of the optimization.
-
-- double BundleAdjustmentOptions::function_tolerance
-
-DEFAULT: `1e-6`
-
-Solver tolerance for determining convergence.
-
-- double BundleAdjustmentOptions::gradient_tolerance
-
-DEFAULT: `1e-10`
-
-Solver tolerance for determining convergence.
-
-- double BundleAdjustmentOptions::parameter_tolerance
-
-DEFAULT: `1e-8`
-
-Solver tolerance for determining convergence.
-
-- double BundleAdjustmentOptions::max_trust_region_radius
-
-DEFAULT: `1e12`
-
-Maximum size that the trust region radius can grow during optimization. The default limits the step size to improve solution quality.
+The options, solver backends and defaults are described in [Bundle adjustment](bundle_adjustment.md), the solvers themselves in [The native optimizer](optimizer.md).
 
 **`BundleAdjustmentSummary BundleAdjustReconstruction(const BundleAdjustmentOptions& options, Reconstruction\* reconstruction)`**
 
 Performs full bundle adjustment on a reconstruction to optimize the camera reprojection error. The BundleAdjustmentSummary returned contains information about the success of the optimization, the initial and final costs, and the time required for various steps of bundle adjustment.
 
-Performs full bundle adjustment on a reconstruction to optimize the camera reprojection error. The BundleAdjustmentSummary returned contains information about the success of the optimization, the initial and final costs, and the time required for various steps of bundle adjustment.
-
 ## Similarity Transformation
 
-**`void AlignPointCloudsICP(const int num_points, const double left\[\], const double right\[\], double rotation\[\], double translation\[\])`**
-
-We implement ICP for point clouds. We use Besl-McKay registration to align point clouds. We use SVD decomposition to find the rotation, as this is much more likely to find the global minimum as compared to traditional ICP, which is only guaranteed to find a local minimum. Our goal is to find the transformation from the left to the right coordinate system. We assume that the left and right reconstructions have the same number of points, and that the points are aligned by correspondence (i.e. left\[i\] corresponds to right\[i\]).
-
-We implement ICP for point clouds. We use Besl-McKay registration to align point clouds. We use SVD decomposition to find the rotation, as this is much more likely to find the global minimum as compared to traditional ICP, which is only guaranteed to find a local minimum. Our goal is to find the transformation from the left to the right coordinate system. We assume that the left and right reconstructions have the same number of points, and that the points are aligned by correspondence (i.e. left\[i\] corresponds to right\[i\]).
-
-**`void AlignPointCloudsUmeyama(const int num_points, const double left\[\], const double right\[\], double rotation\[\], double translation\[\], double\* scale)`**
-
-This function estimates the 3D similarity transformation using the least squares method of [Umeyama](bibliography.md#Umeyama). The returned rotation, translation, and scale align the left points to the right such that $Right = s * R * Left +
-t$.
+**`void AlignPointCloudsUmeyama(const std::vector\<Eigen::Vector3d\>& left, const std::vector\<Eigen::Vector3d\>& right, Eigen::Matrix3d\* rotation, Eigen::Vector3d\* translation, double\* scale)`**
 
 This function estimates the 3D similarity transformation using the least squares method of [Umeyama](bibliography.md#Umeyama). The returned rotation, translation, and scale align the left points to the right such that $Right = s * R * Left +
 t$.
