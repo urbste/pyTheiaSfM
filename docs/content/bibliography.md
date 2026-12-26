@@ -169,7 +169,7 @@
 :   Weber, S. and Hong, J. H. and Cremers, D. **Power Variable Projection for Initialization-Free Large-Scale Bundle Adjustment**. *European Conference on Computer Vision (ECCV)*, 2024.
 
 ## WeberInitFreeStudy {#WeberInitFreeStudy}
-:   Weber, S. and de Mayo and Hong, J. H. and Olsson, C. and Cremers, D. and Clark. **Initialization-Free Bundle Adjustment Revisited: A Controlled Experimental Study**. *arXiv:2608.18028*, 2026.
+:   Weber, S. and de Mayo, M. and Hong, J. H. and Olsson, C. and Cremers, D. and Clark, R. **Initialization-Free Bundle Adjustment Revisited: A Controlled Experimental Study**. *arXiv:2608.18028*, 2026.
 
 ## WeberInitFreeSfM {#WeberInitFreeSfM}
-:   Weber, S. and de Mayo and Hong, J. H. and Olsson, C. and Cremers, D. and Clark. **InitFree-SfM: When Initialization-Free Bundle Adjustment Meets Learned Structure-from-Motion**. *arXiv:2611.31516*, 2026.
+:   Weber, S. and de Mayo, M. and Hong, J. H. and Olsson, C. and Cremers, D. and Clark, R. **InitFree-SfM: When Initialization-Free Bundle Adjustment Meets Learned Structure-from-Motion**. *arXiv:2611.31516*, 2026.
