@@ -116,6 +116,7 @@ Position estimators and `TrackEstimator` now keep the `Reconstruction` they were
 
 ### Fixes
 
+- **`Read1DSFM` overwrote the last view pair** of `EGs.txt` with a zero position and a meaningless rotation if the file ended with a newline, and added image 0 to the connected component if `cc.txt` did. A truncated record is now an error.
 - **`SevenPointFundamentalMatrix`**: fixed ascending vs. descending polynomial coefficient ordering in the cubic determinant constraint `det(x * F1 + F2) = 0`.
 - **`LocalizeViewToReconstruction` can be called from Python**: `RansacSummary`, which it fills, had no constructor.
 - **`LocalizeViewToReconstruction`** (and therefore the incremental and hybrid estimators) refines the pose from the RANSAC inliers only. Before, the refinement used every 2D-3D correspondence of the view. A few wrong ones, e.g. with a point next to the camera plane, could move a correct pose by tens of degrees even with the robust loss, after which the incremental reconstruction drifted and could not add further views.
