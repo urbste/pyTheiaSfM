@@ -118,6 +118,9 @@ void BindReconstructionEstimatorOptions(nb::module_& m) {
                                   refine_relative_translations_after_rotation_estimation),
                    BoolSetter(&theia::ReconstructionEstimatorOptions::
                                   refine_relative_translations_after_rotation_estimation))
+      .def_rw("min_loose_view_fraction_for_tracks",
+              &theia::ReconstructionEstimatorOptions::
+                  min_loose_view_fraction_for_tracks)
       .def_prop_rw(
           "use_tracks_for_non_rigid_view_graph",
           BoolGetter(&theia::ReconstructionEstimatorOptions::

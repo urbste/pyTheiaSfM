@@ -232,6 +232,13 @@ struct ReconstructionEstimatorOptions {
   // scale estimates are used.
   bool use_tracks_for_non_rigid_view_graph = true;
 
+  // The tracks (see above) are only used if more than this fraction of these
+  // views lies outside a large rigid part of the view graph (see
+  // NumViewsInLargeRigidSubgraph). ART is expensive on large view graphs, and a
+  // few loose views are corrected by bundle adjustment. 0 uses the tracks for
+  // any view graph which is not parallel rigid.
+  double min_loose_view_fraction_for_tracks = 0.1;
+
   // For global SfM it may be advantageous to run a partial bundle adjustment
   // optimizing only the camera positions and 3d points while holding camera
   // orientation and intrinsics constant.

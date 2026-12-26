@@ -550,6 +550,17 @@ bool GlobalReconstructionEstimator::EstimatePositionsOfNonRigidViewGraph() {
   if (IsViewGraphParallelRigid(core)) {
     return false;
   }
+  // ART is expensive on large view graphs and then rarely places every view. A
+  // few loose views are not worth it: bundle adjustment corrects them.
+  const int num_views = degree.size();
+  const int num_loose_views = num_views - NumViewsInLargeRigidSubgraph(core);
+  if (num_loose_views <=
+      options_.min_loose_view_fraction_for_tracks * num_views) {
+    LOG(INFO) << "The view graph is not parallel rigid, but only "
+              << num_loose_views << " of " << num_views
+              << " views are loose; using the chosen position estimator.";
+    return false;
+  }
 
   LOG(INFO) << "The view graph is not parallel rigid. Estimating the "
                "positions with ART from the tracks.";

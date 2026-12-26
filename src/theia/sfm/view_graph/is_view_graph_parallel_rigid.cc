@@ -69,22 +69,40 @@ bool Invert(const Block& a, Block* inverse) {
   return true;
 }
 
-// Sufficient for rigidity and linear in the number of edges: two views joined by
-// an edge are rigid, and a view with edges to two views of a rigid set belongs
-// to it, because two rays determine a point.
-bool GrowsToAllViews(const std::vector<std::vector<int>>& neighbors) {
-  const int num_views = neighbors.size();
-  int start = 0;
-  for (int i = 1; i < num_views; ++i) {
-    if (neighbors[i].size() > neighbors[start].size()) start = i;
+// The neighbors of each view, sorted, with dense view indices in the order of
+// the view ids.
+std::vector<std::vector<int>> NeighborLists(
+    const std::unordered_map<ViewIdPair, TwoViewInfo>& view_pairs) {
+  std::map<ViewId, int> index;
+  for (const auto& view_pair : view_pairs) {
+    index.emplace(view_pair.first.first, 0);
+    index.emplace(view_pair.first.second, 0);
   }
-  std::vector<int> num_rigid_neighbors(num_views, 0);
-  std::vector<bool> rigid(num_views, false);
+  int num_views = 0;
+  for (auto& view : index) view.second = num_views++;
+
+  std::vector<std::vector<int>> neighbors(num_views);
+  for (const auto& view_pair : view_pairs) {
+    const int i = index[view_pair.first.first];
+    const int j = index[view_pair.first.second];
+    neighbors[i].push_back(j);
+    neighbors[j].push_back(i);
+  }
+  for (auto& list : neighbors) std::sort(list.begin(), list.end());
+  return neighbors;
+}
+
+// Two views joined by an edge are rigid, and a view with edges to two views of a
+// rigid set belongs to it, because two rays determine a point. Returns the views
+// reached in this way from the edge of start to its first neighbor. Sufficient
+// for rigidity and linear in the number of edges.
+std::vector<int> GrowRigidSet(const std::vector<std::vector<int>>& neighbors,
+                              const int start) {
+  std::vector<int> num_rigid_neighbors(neighbors.size(), 0);
+  std::vector<bool> rigid(neighbors.size(), false);
   std::vector<int> queue;
-  int num_rigid = 0;
   const auto add = [&](const int view) {
     rigid[view] = true;
-    ++num_rigid;
     queue.push_back(view);
   };
   add(start);
@@ -96,34 +114,54 @@ bool GrowsToAllViews(const std::vector<std::vector<int>>& neighbors) {
       }
     }
   }
-  return num_rigid == num_views;
+  return queue;
+}
+
+// The view with the most edges which is not excluded, or -1.
+int BestConnectedView(const std::vector<std::vector<int>>& neighbors,
+                      const std::vector<bool>& excluded) {
+  int best = -1;
+  for (int i = 0; i < neighbors.size(); ++i) {
+    if (!excluded[i] &&
+        (best < 0 || neighbors[i].size() > neighbors[best].size())) {
+      best = i;
+    }
+  }
+  return best;
 }
 
 }  // namespace
 
+int NumViewsInLargeRigidSubgraph(
+    const std::unordered_map<ViewIdPair, TwoViewInfo>& view_pairs) {
+  // A set grown from an edge in a loosely attached part stays small, so a few
+  // seeds are tried.
+  static const int kMaxNumSeeds = 10;
+  const std::vector<std::vector<int>> neighbors = NeighborLists(view_pairs);
+  std::vector<bool> covered(neighbors.size(), false);
+  int largest = 0;
+  for (int i = 0; i < kMaxNumSeeds; ++i) {
+    const int start = BestConnectedView(neighbors, covered);
+    if (start < 0) {
+      break;
+    }
+    const std::vector<int> rigid = GrowRigidSet(neighbors, start);
+    for (const int view : rigid) covered[view] = true;
+    largest = std::max<int>(largest, rigid.size());
+  }
+  return largest;
+}
+
 bool IsViewGraphParallelRigid(
     const std::unordered_map<ViewIdPair, TwoViewInfo>& view_pairs) {
-  // Dense view indices in the order of the view ids.
-  std::map<ViewId, int> index;
-  for (const auto& view_pair : view_pairs) {
-    index.emplace(view_pair.first.first, 0);
-    index.emplace(view_pair.first.second, 0);
-  }
-  int num_views = 0;
-  for (auto& view : index) view.second = num_views++;
+  const std::vector<std::vector<int>> neighbors = NeighborLists(view_pairs);
+  const int num_views = neighbors.size();
   if (num_views <= 2) {
     return true;
   }
-
-  std::vector<std::vector<int>> neighbors(num_views);
-  for (const auto& view_pair : view_pairs) {
-    const int i = index[view_pair.first.first];
-    const int j = index[view_pair.first.second];
-    neighbors[i].push_back(j);
-    neighbors[j].push_back(i);
-  }
-  for (auto& list : neighbors) std::sort(list.begin(), list.end());
-  if (GrowsToAllViews(neighbors)) {
+  const int start =
+      BestConnectedView(neighbors, std::vector<bool>(num_views, false));
+  if (GrowRigidSet(neighbors, start).size() == num_views) {
     return true;
   }
 

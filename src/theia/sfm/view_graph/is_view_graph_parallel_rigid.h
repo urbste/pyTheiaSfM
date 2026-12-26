@@ -26,6 +26,13 @@ namespace theia {
 bool IsViewGraphParallelRigid(
     const std::unordered_map<ViewIdPair, TwoViewInfo>& view_pairs);
 
+// The number of views of a large part of the view graph which is parallel rigid:
+// the largest of a few sets grown from single view pairs by adding every view
+// with view pairs to two views of the set. A lower bound of the size of the
+// largest parallel rigid component, in time linear in the number of view pairs.
+int NumViewsInLargeRigidSubgraph(
+    const std::unordered_map<ViewIdPair, TwoViewInfo>& view_pairs);
+
 }  // namespace theia
 
 #endif  // THEIA_SFM_VIEW_GRAPH_IS_VIEW_GRAPH_PARALLEL_RIGID_H_
