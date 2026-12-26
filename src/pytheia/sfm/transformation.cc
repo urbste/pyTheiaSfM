@@ -311,17 +311,13 @@ void BindTransformation(nb::module_& m) {
            nb::arg("transform_tracks") = true, ReleaseGil())
       .def(
           "variable_poses",
-          [](nb::handle self) {
-            // The values are read-only views into the optimizer.
-            const auto& poses = nb::cast<
-                const theia::CrossReconstructionSim3PoseGraphOptimizer&>(self)
-                                    .variable_poses();
+          [](const theia::CrossReconstructionSim3PoseGraphOptimizer& self) {
+            // Copies: set_variable_reconstruction() clears the map, so views
+            // into it would dangle.
             nb::dict out;
-            for (const auto& [view_id, pose] : poses) {
-              out[nb::cast(view_id)] = nb::cast(
-                  nb::ndarray<nb::numpy, const double, nb::shape<7>>(
-                      pose.data(), {7}, self),
-                  nb::rv_policy::reference);
+            for (const auto& [view_id, pose] : self.variable_poses()) {
+              out[nb::cast(view_id)] =
+                  nb::cast(Eigen::Matrix<double, 7, 1>(pose));
             }
             return out;
           },

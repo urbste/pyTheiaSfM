@@ -22,7 +22,7 @@ pytheia objects do not lock themselves.
 - **Reading** one object from several threads is fine, as long as nothing modifies it at the same time.
 - **Writing** to an object which another thread reads or writes needs a lock in your code. A function which takes a reconstruction, view graph or estimator and changes it (bundle adjustment, triangulation, reconstruction estimators, ...) is a write for as long as it runs.
 
-This applies to ordinary (GIL) Python too: while a bundle adjustment runs, other threads run as well and must not touch that reconstruction. The same holds for the options passed to a running call, for estimator objects (`TrackEstimator`, position and rotation estimators, the pose graph optimizer and the arrays returned by its `variable_poses()`), and for views, tracks and arrays which point into an object.
+This applies to ordinary (GIL) Python too: while a bundle adjustment runs, other threads run as well and must not touch that reconstruction. The same holds for the options passed to a running call, for estimator objects (`TrackEstimator`, position and rotation estimators, the pose graph optimizer), and for views, tracks and arrays which point into an object.
 
 ## Objects which share state
 
