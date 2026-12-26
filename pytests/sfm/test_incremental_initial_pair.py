@@ -127,3 +127,15 @@ def test_the_limit_is_relaxed_if_no_pair_reaches_it(min_angle):
     assert all(recon.View(v).IsEstimated() for v in ids)
     assert _max_pair_error_degrees(recon, ids, poses) < 0.5
 
+
+def test_a_model_without_views_is_no_success():
+    graph, recon, ids, _ = _scene()
+    options = pt.sfm.ReconstructionEstimatorOptions()
+    options.intrinsics_to_optimize = pt.sfm.OptimizeIntrinsicsType.NONE
+    assert pt.sfm.IncrementalReconstructionEstimator(options).Estimate(graph, recon).success
+    # Continue from the model with a limit which no observation meets: every
+    # point is removed and with it every view.
+    options.max_reprojection_error_in_pixels = 1e-9
+    summary = pt.sfm.IncrementalReconstructionEstimator(options).Estimate(graph, recon)
+    assert sum(recon.View(v).IsEstimated() for v in ids) < 2
+    assert not summary.success

@@ -324,7 +324,8 @@ ReconstructionEstimatorSummary GlobalReconstructionEstimator::Estimate(
                                       &summary.estimated_views);
   GetEstimatedTracksFromReconstruction(*reconstruction_,
                                        &summary.estimated_tracks);
-  summary.success = true;
+  // Fewer than two views are not a reconstruction.
+  summary.success = summary.estimated_views.size() >= 2;
   summary.total_time = total_timer.ElapsedTimeInSeconds();
 
   // Output some timing statistics.

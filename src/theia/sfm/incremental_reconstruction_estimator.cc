@@ -426,7 +426,8 @@ ReconstructionEstimatorSummary IncrementalReconstructionEstimator::Estimate(
                                       &summary_.estimated_views);
   GetEstimatedTracksFromReconstruction(*reconstruction_,
                                        &summary_.estimated_tracks);
-  summary_.success = true;
+  // Fewer than two views are not a reconstruction.
+  summary_.success = summary_.estimated_views.size() >= 2;
   summary_.total_time = total_timer.ElapsedTimeInSeconds();
 
   std::ostringstream string_stream;

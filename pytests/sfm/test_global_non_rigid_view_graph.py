@@ -138,6 +138,16 @@ def test_the_tracks_are_not_used_for_a_few_loose_views():
     assert not np.array_equal(with_tracks, without_tracks)
 
 
+def test_a_model_without_views_is_no_success():
+    graph, recon, _, _ = _scene(GROUPS)
+    options = pt.sfm.ReconstructionEstimatorOptions()
+    # No point can be triangulated, so no view stays estimated.
+    options.triangulation_max_reprojection_error_in_pixels = 1e-9
+    options.bundle_adjust_tracks = False
+    summary = pt.sfm.GlobalReconstructionEstimator(options).Estimate(graph, recon)
+    assert not summary.success
+
+
 def _edges(pairs):
     return {(i, j): pt.sfm.TwoViewInfo() for i, j in pairs}
 
