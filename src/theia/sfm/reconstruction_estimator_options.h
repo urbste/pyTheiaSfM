@@ -262,6 +262,13 @@ struct ReconstructionEstimatorOptions {
   // threshold for images that have varying resolutions.
   double absolute_pose_reprojection_error_threshold = 4.0;
 
+  // The incremental estimator starts from a view pair with many matches whose
+  // median triangulation angle (from the relative rotation) is at least this
+  // many degrees, because the pairs with the most matches are often near
+  // duplicate images. If no such pair works, the limit is halved while it stays
+  // at least 4 degrees, then any pair is accepted. 0 accepts any pair directly.
+  double min_initial_pair_triangulation_angle_degrees = 16.0;
+
   // Minimum number of inliers for absolute pose estimation to be considered
   // successful.
   int min_num_absolute_pose_inliers = 15;

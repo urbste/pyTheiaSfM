@@ -195,6 +195,9 @@ void BindReconstructionEstimatorOptions(nb::module_& m) {
       .def_rw("absolute_pose_reprojection_error_threshold",
                      &theia::ReconstructionEstimatorOptions::
                          absolute_pose_reprojection_error_threshold)
+      .def_rw("min_initial_pair_triangulation_angle_degrees",
+              &theia::ReconstructionEstimatorOptions::
+                  min_initial_pair_triangulation_angle_degrees)
       .def_rw(
           "min_num_absolute_pose_inliers",
           &theia::ReconstructionEstimatorOptions::min_num_absolute_pose_inliers)
