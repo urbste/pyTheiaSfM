@@ -312,6 +312,9 @@ def _simd_cases():
     cases["long-tracks"] = dict(
         models=["PINHOLE"], num_cams=90, per_start=2, long_tracks=True
     )
+    cases["long-tracks-mixed"] = dict(
+        models=_MODELS, num_cams=90, per_start=2, long_tracks=True
+    )
     return cases
 
 

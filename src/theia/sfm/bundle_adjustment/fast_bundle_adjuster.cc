@@ -1495,7 +1495,8 @@ struct ObsBlock {
   const double* Y;
   const double* Z;
   const double* shared_intrinsics;  // nullptr if the cameras differ
-  int n;
+  const int32_t* index;  // observations to project, if not all of them
+  int n;                 // their number
 };
 
 // Projection of four observations.
@@ -1507,10 +1508,11 @@ struct alignas(32) ProjectionGroup {
   int valid;  // lane bits
 };
 
-// Projects a block into (n + 3) / 4 groups.
+// Projects a block into (n + 3) / 4 groups. With an index, the results of
+// observation index[i] go to its own lane and the lane bits are only added.
 using ProjectGroupsFn = void (*)(const ObsBlock&, ProjectionGroup*);
 
-template <class Model, bool kJacobian>
+template <class Model, bool kJacobian, bool kIndexed>
 THEIA_AVX2 __attribute__((flatten)) void ProjectGroups(
     const ObsBlock& block, ProjectionGroup* groups) {
   constexpr avx2::ProjectionOutput kOutput =
@@ -1521,13 +1523,14 @@ THEIA_AVX2 __attribute__((flatten)) void ProjectGroups(
     avx2::BroadcastIntrinsics(block.shared_intrinsics, &K);
   }
   avx2::ProjectionAvx2<Model::kIntrinsicsSize> proj;
-  for (int k = 0; k < block.n; k += 4, ++groups) {
+  for (int k = 0; k < block.n; k += 4) {
     const int lanes = std::min(4, block.n - k);
     // A short last group repeats the last observation.
-    const int obs[4] = {k,
-                        k + std::min(1, lanes - 1),
-                        k + std::min(2, lanes - 1),
-                        k + std::min(3, lanes - 1)};
+    int obs[4];
+    for (int l = 0; l < 4; ++l) {
+      const int i = k + std::min(l, lanes - 1);
+      obs[l] = kIndexed ? block.index[i] : i;
+    }
     const HotCamera* cam[4];
     const double* pose[4];
     for (int l = 0; l < 4; ++l) {
@@ -1546,17 +1549,26 @@ THEIA_AVX2 __attribute__((flatten)) void ProjectGroups(
     avx2::Poses4 poses;
     avx2::LoadPoses(pose, &poses);
     __m256d q[3];
-    avx2::WorldToCamera(poses,
-                        _mm256_load_pd(block.X + k),
-                        _mm256_load_pd(block.Y + k),
-                        _mm256_load_pd(block.Z + k),
-                        q);
+    __m256d X, Y, Z;
+    if constexpr (kIndexed) {
+      X = _mm256_setr_pd(
+          block.X[obs[0]], block.X[obs[1]], block.X[obs[2]], block.X[obs[3]]);
+      Y = _mm256_setr_pd(
+          block.Y[obs[0]], block.Y[obs[1]], block.Y[obs[2]], block.Y[obs[3]]);
+      Z = _mm256_setr_pd(
+          block.Z[obs[0]], block.Z[obs[1]], block.Z[obs[2]], block.Z[obs[3]]);
+    } else {
+      X = _mm256_load_pd(block.X + k);
+      Y = _mm256_load_pd(block.Y + k);
+      Z = _mm256_load_pd(block.Z + k);
+    }
+    avx2::WorldToCamera(poses, X, Y, Z, q);
     const int valid = avx2::ProjectAvx2<
         kOutput,
         avx2::ProjectionGuard::kFastBundleAdjuster>(K, q[0], q[1], q[2], &proj);
 
     __m256d u, v;
-    if (lanes == 4) {
+    if (!kIndexed && lanes == 4) {
       u = _mm256_loadu_pd(block.u + k);
       v = _mm256_loadu_pd(block.v + k);
     } else {
@@ -1565,86 +1577,81 @@ THEIA_AVX2 __attribute__((flatten)) void ProjectGroups(
       v = _mm256_setr_pd(
           block.v[obs[0]], block.v[obs[1]], block.v[obs[2]], block.v[obs[3]]);
     }
-    _mm256_store_pd(groups->ex, proj.px - u);
-    _mm256_store_pd(groups->ey, proj.py - v);
-    _mm256_store_pd(groups->q[2], q[2]);
+    ProjectionGroup scattered;
+    ProjectionGroup* out = kIndexed ? &scattered : groups + k / 4;
+    _mm256_store_pd(out->ex, proj.px - u);
+    _mm256_store_pd(out->ey, proj.py - v);
+    _mm256_store_pd(out->q[2], q[2]);
     if constexpr (kJacobian) {
       for (int i = 0; i < 6; ++i) {
-        _mm256_store_pd(groups->jq[i], proj.jq[i / 3][i % 3]);
+        _mm256_store_pd(out->jq[i], proj.jq[i / 3][i % 3]);
       }
-      _mm256_store_pd(groups->q[0], q[0]);
-      _mm256_store_pd(groups->q[1], q[1]);
-      for (int i = 0; i < 9; ++i) _mm256_store_pd(groups->R[i], poses.R[i]);
+      _mm256_store_pd(out->q[0], q[0]);
+      _mm256_store_pd(out->q[1], q[1]);
+      for (int i = 0; i < 9; ++i) _mm256_store_pd(out->R[i], poses.R[i]);
     }
-    groups->valid = valid & ((1 << lanes) - 1);
+    if constexpr (kIndexed) {
+      for (int l = 0; l < lanes; ++l) {
+        ProjectionGroup& group = groups[obs[l] / 4];
+        const int lane = obs[l] % 4;
+        group.ex[lane] = scattered.ex[l];
+        group.ey[lane] = scattered.ey[l];
+        group.q[2][lane] = scattered.q[2][l];
+        if constexpr (kJacobian) {
+          for (int i = 0; i < 6; ++i) group.jq[i][lane] = scattered.jq[i][l];
+          group.q[0][lane] = scattered.q[0][l];
+          group.q[1][lane] = scattered.q[1][l];
+          for (int i = 0; i < 9; ++i) group.R[i][lane] = scattered.R[i][l];
+        }
+        group.valid |= ((valid >> l) & 1) << lane;
+      }
+    } else {
+      out->valid = valid & ((1 << lanes) - 1);
+    }
   }
 }
 
 template <bool kJacobian>
-ProjectGroupsFn UniformProjectGroups(const CameraIntrinsicsModelType type) {
+ProjectGroupsFn IndexedProjectGroups(const CameraIntrinsicsModelType type) {
   ProjectGroupsFn fn = nullptr;
   avx2::DispatchCameraModel(type, [&](auto tag) {
-    fn = &ProjectGroups<typename decltype(tag)::type, kJacobian>;
+    fn = &ProjectGroups<typename decltype(tag)::type, kJacobian, true>;
   });
   return fn;
 }
 
-// For problems with several camera models: a group whose observations share the
-// model uses its kernel, others are projected one by one.
+// For problems with several camera models. Neighbouring observations often
+// differ in model, so the observations of a block are collected per model.
 template <bool kJacobian>
-THEIA_AVX2 void ProjectMixedGroups(const ObsBlock& block,
-                                   ProjectionGroup* groups) {
-  for (int k = 0; k < block.n; k += 4, ++groups) {
-    const int lanes = std::min(4, block.n - k);
-    const CameraIntrinsicsModelType type =
-        block.cams[block.obs_cam[k]].model_type;
-    bool same = true;
-    for (int l = 1; l < lanes; ++l) {
-      same &= block.cams[block.obs_cam[k + l]].model_type == type;
+void ProjectMixedGroups(const ObsBlock& block, ProjectionGroup* groups) {
+  // Only a single long track exceeds kBlockObs observations.
+  for (int base = 0; base < block.n; base += kBlockObs) {
+    const int count = std::min(kBlockObs, block.n - base);
+    // Lanes without an observation or a kernel stay zero and invalid. Models
+    // without a kernel (ORTHOGRAPHIC) are rejected by TryFastBundleAdjust.
+    std::memset(groups + base / 4, 0,
+                sizeof(ProjectionGroup) * ((count + 3) / 4));
+    CameraIntrinsicsModelType models[kBlockObs];
+    for (int k = 0; k < count; ++k) {
+      models[k] = block.cams[block.obs_cam[base + k]].model_type;
     }
-    const ProjectGroupsFn kernel =
-        same ? UniformProjectGroups<kJacobian>(type) : nullptr;
-    if (kernel != nullptr) {
-      ObsBlock group = block;
-      group.obs_cam += k;
-      group.u += k;
-      group.v += k;
-      group.X += k;
-      group.Y += k;
-      group.Z += k;
-      group.n = lanes;
-      kernel(group, groups);
-      continue;
-    }
-    groups->valid = 0;
-    for (int l = 0; l < lanes; ++l) {
-      const HotCamera& cam = block.cams[block.obs_cam[k + l]];
-      const double* R = cam.pose;
-      const double dx = block.X[k + l] - cam.pose[9];
-      const double dy = block.Y[k + l] - cam.pose[10];
-      const double dz = block.Z[k + l] - cam.pose[11];
-      const double qx = R[0] * dx + R[1] * dy + R[2] * dz;
-      const double qy = R[3] * dx + R[4] * dy + R[5] * dz;
-      const double qz = R[6] * dx + R[7] * dy + R[8] * dz;
-      double px = 0.0, py = 0.0;
-      double Jq[6] = {0, 0, 0, 0, 0, 0};
-      if (ProjectGenericCamera(cam.model_type, cam.intrinsics, qx, qy, qz, &px,
-                               &py, kJacobian ? Jq : nullptr)) {
-        groups->valid |= 1 << l;
+    bool done[kBlockObs] = {false};
+    for (int first = 0; first < count; ++first) {
+      if (done[first]) continue;
+      int32_t index[kBlockObs];
+      int n = 0;
+      for (int k = first; k < count; ++k) {
+        if (done[k] || models[k] != models[first]) continue;
+        done[k] = true;
+        index[n++] = base + k;
       }
-      groups->ex[l] = px - block.u[k + l];
-      groups->ey[l] = py - block.v[k + l];
-      groups->q[0][l] = qx;
-      groups->q[1][l] = qy;
-      groups->q[2][l] = qz;
-      for (int i = 0; i < 6; ++i) groups->jq[i][l] = Jq[i];
-      for (int i = 0; i < 9; ++i) groups->R[i][l] = R[i];
-    }
-    for (int l = lanes; l < 4; ++l) {
-      groups->ex[l] = groups->ey[l] = 0.0;
-      for (int i = 0; i < 3; ++i) groups->q[i][l] = 0.0;
-      for (int i = 0; i < 6; ++i) groups->jq[i][l] = 0.0;
-      for (int i = 0; i < 9; ++i) groups->R[i][l] = 0.0;
+      const ProjectGroupsFn kernel =
+          IndexedProjectGroups<kJacobian>(models[first]);
+      if (kernel == nullptr) continue;
+      ObsBlock subset = block;
+      subset.index = index;
+      subset.n = n;
+      kernel(subset, groups);
     }
   }
 }
@@ -1666,8 +1673,8 @@ struct BatchCameras {
     }
     avx2::DispatchCameraModel(first.model_type, [&](auto tag) {
       using Model = typename decltype(tag)::type;
-      jacobians = &ProjectGroups<Model, true>;
-      residuals = &ProjectGroups<Model, false>;
+      jacobians = &ProjectGroups<Model, true, false>;
+      residuals = &ProjectGroups<Model, false, false>;
       for (const CamData& cam : problem_cams) {
         if (!std::equal(first.intrinsics,
                         first.intrinsics + Model::kIntrinsicsSize,
@@ -1744,6 +1751,7 @@ struct PointBuffer {
             Y.ptr,
             Z.ptr,
             batch.shared_intrinsics,
+            nullptr,
             P.track_obs_off[t1] - o0};
   }
 };
