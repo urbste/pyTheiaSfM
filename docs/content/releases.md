@@ -14,8 +14,13 @@ See [Migrating to 2.0](migrating.md) for what to change in existing code.
 
 - **`TrackBuilder.AddFeatureCorrespondences(view_id1, view_id2, points1, points2)`** takes two (N, 2) arrays of pixel coordinates and adds all matches of a view pair in one call, without the GIL.
 
-### Faster bundle adjustment of pinhole cameras
+### Faster bundle adjustment for all camera models
 
+- **AVX2 kernels for the projection and its Jacobians**, for all 11 non-orthographic camera models. The native bundle adjusters evaluate four observations at once, in the cost, the Jacobians, the Schur complement and the back-substitution. The kernels are selected at run time, so the portable wheels use them as well. Before, a large part of these loops ran as SSE2 code even on processors with AVX2.
+- Time per iteration on one thread, compared with before: 1.3× faster for the standard solver with `PINHOLE` cameras and about 2× with `FISHEYE` and `FULL_OPENCV`, 1.8-1.9× with variable intrinsics, 1.8× for BAL files with 9 parameters per camera, and 2.2-2.8× for camera rigs. See the [measurements](performance.md#section-ba-simd).
+- Problems with several camera models gain less, since only observations of the same model are evaluated together.
+- Results agree with those of the scalar code up to rounding. ARM64 and x86-64 processors without AVX2 run the same code as before.
+- **`THEIA_DISABLE_AVX2_BA=1`** (environment variable) turns the kernels off, e.g. to compare results. See [Performance](performance.md#section-ba-simd).
 - The native bundle adjuster projects `PINHOLE` cameras inline, without computing the intrinsics Jacobian it does not use.
 - The native bundle adjusters and the initialization-free solvers run their parallel loops on the shared thread pool instead of starting threads in every iteration.
 

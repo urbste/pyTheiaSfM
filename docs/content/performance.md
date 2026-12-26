@@ -18,6 +18,31 @@ Bundle adjustment and nonlinear pose/position estimators use pyTheia's **native 
 - **1DSfM translation filtering (`FilterViewPairsFromRelativeTranslation`)** uses a dense static CSR graph, $O(1)$ source stack, and lock-free per-worker accumulation (~4.6 ms for 500 views / 5,000 edges, 48 iterations, 8 threads).
 - **Triangulation (`TrackEstimator`)** uses 3×3 `LLT` midpoint triangulation and a stack-allocated 3×3 analytic Levenberg–Marquardt per-track refiner supporting all 11 non-orthographic camera models and all 7 robust loss functions (~20.1 ms for 20,000 tracks / 120k observations on 8 threads).
 
+### SIMD in bundle adjustment {#section-ba-simd}
+
+The native bundle adjusters (standard, variable intrinsics, camera rigs and BAL files) select their kernels at run time, so the portable wheels need no `-march` flag:
+
+- **x86-64 with AVX2 and FMA:** the projection and its Jacobians are evaluated for four observations at once, for all 11 non-orthographic camera models. The observations are batched across tracks, since most tracks are short.
+- **ARM64:** NEON kernels for the Schur complement and the Cholesky factorization.
+- **Other processors:** scalar code with the same results up to rounding.
+
+Time per Levenberg-Marquardt iteration before and after the AVX2 kernels cover the whole residual loop (Ryzen 7 6800HS, portable build, Huber loss, double precision, minimum of several runs):
+
+| Solver | Camera model | 1 thread | 8 threads |
+|--------|--------------|----------|-----------|
+| Standard | `PINHOLE` | 44.7 → 35.0 ms (1.3×) | 16.8 → 14.7 ms (1.1×) |
+| Standard | `FISHEYE` | 80.5 → 43.3 ms (1.9×) | 24.9 → 16.2 ms (1.5×) |
+| Standard | `FULL_OPENCV` | 75.7 → 36.7 ms (2.1×) | 25.0 → 17.6 ms (1.4×) |
+| Variable intrinsics, per camera | `PINHOLE` | 158 → 90 ms (1.8×) | 63 → 44 ms (1.4×) |
+| Variable intrinsics, shared | `PINHOLE` | 157 → 83 ms (1.9×) | 73 → 36 ms (2.0×) |
+| BAL file, 9 parameters per camera | BAL | 163 → 91 ms (1.8×) | 52 → 30 ms (1.7×) |
+| Camera rig, 3 sensors | `PINHOLE` | 69 → 31 ms (2.2×) | 12.8 → 5.7 ms (2.3×) |
+| Camera rig, 3 sensors | `FULL_OPENCV` | 57 → 21 ms (2.8×) | 13.9 → 5.6 ms (2.5×) |
+
+The rig scene is synthetic (200 captures, 199k observations). All others are the BAL problem trafalgar-257, converted to the camera model where it is not `PINHOLE`. The standard solver gains least with `PINHOLE` cameras, whose projection was already inlined before.
+
+Set the environment variable `THEIA_DISABLE_AVX2_BA=1` before the first bundle adjustment to use the scalar code of the bundle adjusters, for example to compare results. It is read once per process. The block-sparse Cholesky factorization is not affected by it.
+
 ## Memory footprint
 
 Core SfM data structures are compacted for large reconstructions and memory-constrained devices:
