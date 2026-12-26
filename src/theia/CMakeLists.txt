@@ -391,6 +391,13 @@ if (BUILD_TESTING)
 #  gtest(math/reservoir_sampler)
   gtest(math/rotation)
   gtest(sfm/bundle_adjustment/bundle_adjustment)
+  gtest(sfm/bundle_adjustment/camera_projection_avx2)
+  if (BUILD_WITH_MARCH_NATIVE AND NOT MSVC)
+    # The scalar reference has to round as in the wheels, which have no FMA.
+    set_source_files_properties(
+      sfm/bundle_adjustment/camera_projection_avx2_test.cc
+      PROPERTIES COMPILE_FLAGS -ffp-contract=off)
+  endif (BUILD_WITH_MARCH_NATIVE AND NOT MSVC)
   gtest(sfm/bundle_adjustment/optimize_relative_position_with_known_rotation)
   gtest(sfm/camera/camera)
   gtest(sfm/camera/division_undistortion_camera_model)
