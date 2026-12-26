@@ -85,7 +85,7 @@
 :   E. Mair, G. D. Hager, D. Burschka, M. Suppa, and G. Hirzinger. **Adaptive and generic corner detection based on the accelerated segment test**. *In Proceedings of the European Conference on Computer Vision (ECCV'10)*, September 2010.
 
 ## Martinec2007 {#Martinec2007}
-:   Martinec, D. and Pajdla, T. **Robust Rotation and Translation Estimation in Multiview Geometry**, *In Proceedings of the IEEE Conference on Computer Vision and Pattern Recognition*, 2010.
+:   Martinec, D. and Pajdla, T. **Robust Rotation and Translation Estimation in Multiview Geometry**, *In Proceedings of the IEEE Conference on Computer Vision and Pattern Recognition*, 2007.
 
 ## Matas {#Matas}
 :   J. Matas and O. Chum. 2005. **Randomized RANSAC with Sequential Probability Ratio Test**. *In Proceedings of the Tenth IEEE International Conference on Computer Vision - Volume 2 (ICCV '05)*, Vol. 2. IEEE Computer Society, Washington, DC, USA, 1727-1732.
@@ -137,3 +137,39 @@
 
 ## WilsonECCV2014 {#WilsonECCV2014}
 :   Wilson, K. and Snavely, N. **Robust Global Translation with 1DSfM** *European Conference on Computer Vision*, 2014.
+
+## BarathCVPR2020 {#BarathCVPR2020}
+:   Barath, D. and Noskova, J. and Ivashechkin, M. and Matas, J. **MAGSAC++, a Fast, Reliable and Accurate Robust Estimator**. *Computer Vision and Pattern Recognition (CVPR)*, 2020.
+
+## ChumLORANSAC {#ChumLORANSAC}
+:   Chum, O. and Matas, J. and Kittler, J. **Locally Optimized RANSAC**. *DAGM Symposium on Pattern Recognition*, 2003.
+
+## CuiHSfM {#CuiHSfM}
+:   Cui, H. and Gao, X. and Shen, S. and Hu, Z. **HSfM: Hybrid Structure-from-Motion**. *Computer Vision and Pattern Recognition (CVPR)*, 2017.
+
+## ZhuangBATA {#ZhuangBATA}
+:   Zhuang, B. and Cheong, L.-F. and Lee, G. H. **Baseline Desensitizing in Translation Averaging**. *Computer Vision and Pattern Recognition (CVPR)*, 2018.
+
+## HongPOSE {#HongPOSE}
+:   Hong, J. H. and Zach, C. **pOSE: Pseudo Object Space Error for Initialization-Free Bundle Adjustment**. *Computer Vision and Pattern Recognition (CVPR)*, 2018.
+
+## IglesiasROSE {#IglesiasROSE}
+:   Iglesias, J. P. and Olsson, C. **Radial Distortion Invariant Factorization for Structure from Motion**. *International Conference on Computer Vision (ICCV)*, 2021.
+
+## IglesiasExpOSE {#IglesiasExpOSE}
+:   Iglesias, J. P. and Nilsson, A. and Olsson, C. **expOSE: Accurate Initialization-Free Projective Factorization using Exponential Regularization**. *Computer Vision and Pattern Recognition (CVPR)*, 2023.
+
+## OlssonPOSERot {#OlssonPOSERot}
+:   Olsson, C. and Nilsson, A. **Towards Initialization-free Calibrated Bundle Adjustment**. *arXiv:2506.23808*, 2025.
+
+## HongVarPro {#HongVarPro}
+:   Hong, J. H. and Zach, C. and Fitzgibbon, A. **Revisiting the Variable Projection Method for Separable Nonlinear Least Squares Problems**. *Computer Vision and Pattern Recognition (CVPR)*, 2017.
+
+## WeberPoVar {#WeberPoVar}
+:   Weber, S. and Hong, J. H. and Cremers, D. **Power Variable Projection for Initialization-Free Large-Scale Bundle Adjustment**. *European Conference on Computer Vision (ECCV)*, 2024.
+
+## WeberInitFreeStudy {#WeberInitFreeStudy}
+:   Weber, S. and de Mayo and Hong, J. H. and Olsson, C. and Cremers, D. and Clark. **Initialization-Free Bundle Adjustment Revisited: A Controlled Experimental Study**. *arXiv:2608.18028*, 2026.
+
+## WeberInitFreeSfM {#WeberInitFreeSfM}
+:   Weber, S. and de Mayo and Hong, J. H. and Olsson, C. and Cremers, D. and Clark. **InitFree-SfM: When Initialization-Free Bundle Adjustment Meets Learned Structure-from-Motion**. *arXiv:2611.31516*, 2026.

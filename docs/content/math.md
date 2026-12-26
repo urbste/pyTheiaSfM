@@ -132,11 +132,13 @@ Tiny Levenberg–Marquardt for **small** geometric models (5–9 parameters) use
 struct LmOptions {
   size_t max_iterations = 25;
   double loss_scale = 1.0;  // truncation on squared residual; <=0 = trivial loss
+  bool marginalized_loss = false;  // MAGSAC++ loss with threshold loss_scale
   double gradient_tol = 1e-12;
   double step_tol = 1e-8;
   double relative_cost_tol = 1e-10;
   double initial_lambda = 1e-3;
-  // ...
+  double min_lambda = 1e-10;
+  double max_lambda = 1e10;
 };
 
 struct LmStats { /* iterations, costs, lambda, norms */ };
@@ -146,7 +148,7 @@ template <typename Problem, typename Model = typename Problem::Model>
 LmStats MinimizeLM(Problem& problem, Model* parameters, const LmOptions& opt);
 ```
 
-`NormalAccumulator` builds dense \(J^\top J\) / \(J^\top r\) with optional `TruncatedLoss`. Pose refiners live under `theia/sfm/pose/refine_*.h`, not in `math/`.
+`NormalAccumulator` builds dense \(J^\top J\) / \(J^\top r\) with a truncated, marginalized (MAGSAC++) or trivial loss, averaged over the residuals. The other solvers are described in [The native optimizer](optimizer.md). Pose refiners live under `theia/sfm/pose/refine_*.h`, not in `math/`.
 
 ## Matrix Methods {#section-matrix_methods}
 
@@ -178,6 +180,8 @@ This class finds the dominant eigenvalue/eigenvector pair of a given matrix usin
 Perform traditional Gauss-Jordan elimination on an Eigen3 matrix. If `max_rows` is specified, it will on perform Gauss-Jordan on the first `max_rows` number of rows. This is useful for problems where your system is extremely overdetermined and you do not need all rows to be solved.
 
 ## Sequential Probability Ratio Test {#section-sprt}
+
+The RANSAC estimators do not call these functions.
 
 Modified version of Wald's [SPRT](http://en.wikipedia.org/wiki/Sequential_probability_ratio_test) as [Matas](bibliography.md#Matas) et. al. implement it in "Randomized RANSAC with Sequential Probability Ratio Test"
 

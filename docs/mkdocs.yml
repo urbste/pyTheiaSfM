@@ -62,6 +62,7 @@ nav:
   - Importers (COLMAP, OpenMVG): importers.md
   - API Reference:
       - Overview: api.md
+      - Methods in 2.0: methods.md
       - Image (Python): image.md
       - Ransac: ransac.md
       - Pose: pose.md
@@ -77,6 +78,7 @@ nav:
       - Matching: matching.md
       - MVS: mvs.md
       - Bundle adjustment: bundle_adjustment.md
+      - The native optimizer: optimizer.md
       - Cross-run alignment: cross_run_alignment.md
       - Transformations: transformations.md
       - IO: io.md
