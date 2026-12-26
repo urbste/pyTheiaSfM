@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Download the ETH3D high-res multi-view training scenes (undistorted JPG).
+"""Download the ETH3D high-res multi-view scenes (undistorted JPG).
 
 ETH3D data is licensed CC BY-NC-SA 4.0 (https://www.eth3d.net, section
 "License"): non-commercial use, with attribution. It is not part of this
@@ -7,6 +7,7 @@ repository and must not be committed to it.
 
     python fetch.py --root DIR courtyard pipes      # selected scenes
     python fetch.py --root DIR --all                # all 13 (about 5.5 GB)
+    python fetch.py --root DIR --test               # the 12 test scenes (4.9 GB)
 
 Layout: DIR/<scene>/images/dslr_images_undistorted/*.JPG
         DIR/<scene>/dslr_calibration_undistorted/{cameras,images,points3D}.txt
@@ -23,6 +24,11 @@ from pathlib import Path
 SCENES = ["courtyard", "delivery_area", "electro", "facade", "kicker", "meadow",
           "office", "pipes", "playground", "relief", "relief_2", "terrace",
           "terrains"]
+# The ETH3D test split. Its camera poses are public too; pyTheia was not
+# developed on these scenes.
+TEST_SCENES = ["botanical_garden", "boulders", "bridge", "door", "exhibition_hall",
+               "lecture_room", "living_room", "lounge", "observatory",
+               "old_computer", "statue", "terrace_2"]
 URL = "https://www.eth3d.net/data/{scene}_dslr_undistorted.7z"
 MIN_FREE_GB = 10.0
 
@@ -78,14 +84,15 @@ def fetch(root, scene, min_free_gb):
 
 def main():
     ap = argparse.ArgumentParser(description=__doc__.split("\n")[0])
-    ap.add_argument("scenes", nargs="*", help=f"any of: {', '.join(SCENES)}")
-    ap.add_argument("--all", action="store_true")
+    ap.add_argument("scenes", nargs="*", help=f"any of: {', '.join(SCENES + TEST_SCENES)}")
+    ap.add_argument("--all", action="store_true", help="all training scenes")
+    ap.add_argument("--test", action="store_true", help="all test scenes")
     ap.add_argument("--root", type=Path, required=True)
     ap.add_argument("--min-free-gb", type=float, default=MIN_FREE_GB)
     a = ap.parse_args()
-    scenes = SCENES if a.all else a.scenes
-    if not scenes or set(scenes) - set(SCENES):
-        ap.error("name scenes from the list, or pass --all")
+    scenes = a.scenes + SCENES * a.all + TEST_SCENES * a.test
+    if not scenes or set(scenes) - set(SCENES + TEST_SCENES):
+        ap.error("name scenes from the list, or pass --all or --test")
     a.root.mkdir(parents=True, exist_ok=True)
     for scene in scenes:
         fetch(a.root, scene, a.min_free_gb)
