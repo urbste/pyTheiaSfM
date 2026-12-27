@@ -27,3 +27,11 @@ def test_check_in_worker_threads(num_threads):
     # The library stays usable.
     options.expected_ransac_confidence = 0.99
     pt.sfm.BulkEstimateTwoViewInfo(offsets, points, points, prior, prior, options, num_threads)
+
+
+@pytest.mark.parametrize("method", ["AddView", "AddTrack"])
+def test_bundle_adjuster_unknown_id(method):
+    reconstruction = pt.sfm.Reconstruction()
+    adjuster = pt.sfm.BundleAdjuster(pt.sfm.BundleAdjustmentOptions(), reconstruction)
+    with pytest.raises(RuntimeError, match="Must be non NULL"):
+        getattr(adjuster, method)(123)

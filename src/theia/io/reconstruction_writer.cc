@@ -154,8 +154,10 @@ bool WriteReconstructionJson(const Reconstruction& reconstruction,
   calib_out_json["tracks"] = tracks_json;
 
   std::ofstream out_stream(output_json_file);
-  CHECK(out_stream.is_open())
-      << "Could not open '" + output_json_file + "' for writing.";
+  if (!out_stream.is_open()) {
+    LOG(ERROR) << "Could not open '" << output_json_file << "' for writing.";
+    return false;
+  }
   out_stream << calib_out_json;
 
   return true;
