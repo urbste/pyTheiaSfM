@@ -132,6 +132,7 @@ Position estimators and `TrackEstimator` now keep the `Reconstruction` they were
 - **`TwoViewInfo.visibility_score`** was computed from an empty inlier set by `EstimateTwoViewInfo` (so it was 0 whenever the image size was known), and was not initialized by the constructor.
 - **Incremental estimator**: `min_num_absolute_pose_inliers` below 30 had little effect, because a view was only tried once it observed 30 points. The option now sets that limit too.
 - **Native bundle adjustment with variable intrinsics**: an observation which the camera model cannot project (e.g. a point behind a `DOUBLE_SPHERE` camera) is now skipped, together with its depth prior, and the solver takes no step which adds such observations. Before, one of them in a variable track dropped the cost of 512 or more tracks, so that the solver could report a cost of 0, reject every step and still report success; one in a constant track made the cost infinite.
+- **Depth priors of constant tracks**: the native bundle adjusters counted them in the cost but left them out of the gradient and Hessian, so they had no effect on the result.
 
 ---
 

@@ -3786,11 +3786,32 @@ void RunLevenbergMarquardt(
         jc1[4] = static_cast<SchurScalar>(j10 * qz - j12 * qx);
         jc1[5] = static_cast<SchurScalar>(-j10 * qy + j11 * qx);
       }
-      AddOuter2x6_Scalar(get_diag_block(co.cam_idx), jc0, jc1);
+      SchurScalar* Sii = get_diag_block(co.cam_idx);
+      AddOuter2x6_Scalar(Sii, jc0, jc1);
       double* gc = g_cam.data() + 6 * co.cam_idx;
       for (int a = 0; a < 6; ++a) {
         gc[a] -= static_cast<double>(jc0[a]) * r0 +
                  static_cast<double>(jc1[a]) * r1;
+      }
+      if (co.depth_prior != 0.0) {
+        const double rd = co.depth_sqrt_info * (qz - co.depth_prior);
+        const double lw =
+            EvaluateLoss(loss_type, depth_loss_w, rd * rd).sqrt_weight;
+        const double d_w = co.depth_sqrt_info * lw;
+        double jdc[6] = {0, 0, 0, 0, 0, 0};
+        if (!fix_pos) {
+          for (int i = 0; i < 3; ++i) jdc[i] = -d_w * R[6 + i];
+        }
+        if (!fix_ori) {
+          jdc[3] = d_w * qy;
+          jdc[4] = -d_w * qx;
+        }
+        for (int a = 0; a < 6; ++a) {
+          gc[a] -= jdc[a] * rd * lw;
+          for (int b = 0; b < 6; ++b) {
+            Sii[8 * a + b] += static_cast<SchurScalar>(jdc[a] * jdc[b]);
+          }
+        }
       }
     }
 

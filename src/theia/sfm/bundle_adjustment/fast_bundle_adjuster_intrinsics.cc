@@ -1942,6 +1942,31 @@ double EvaluateVarCost(const VarProblem& P,
   return total;
 }
 
+// Pose Jacobian jdc and residual rdw of the depth prior of a constant track,
+// both weighted by the loss.
+inline void ConstDepthPoseRow(const VarConstObs& co,
+                              const BundleAdjustmentOptions& opts,
+                              const double* R,
+                              const double qx,
+                              const double qy,
+                              const double qz,
+                              const bool fix_pos,
+                              const bool fix_ori,
+                              double jdc[6],
+                              double* rdw) {
+  const double rd = co.depth_sqrt_info * (qz - co.depth_prior);
+  const double lw = EvaluateLoss(opts.loss_function_type,
+                                 opts.robust_loss_width_depth_prior,
+                                 rd * rd)
+                        .sqrt_weight;
+  const double d_w = co.depth_sqrt_info * lw;
+  for (int i = 0; i < 3; ++i) jdc[i] = fix_pos ? 0.0 : -d_w * R[6 + i];
+  jdc[3] = fix_ori ? 0.0 : d_w * qy;
+  jdc[4] = fix_ori ? 0.0 : -d_w * qx;
+  jdc[5] = 0.0;
+  *rdw = rd * lw;
+}
+
 // Helper: add unary camera priors + relative SE3 edges into per-camera diagonal
 // and off-diagonal Schur blocks (6x6 pose sub-block at offset 0 of each camera).
 template <typename AddDiagFn, typename AddOffFn>
@@ -2724,6 +2749,26 @@ void RunPerCameraFusedLM(VarProblem& P,
           for (int b = 0; b < D; ++b)
             dst[a * D + b] +=
                 static_cast<SchurScalar>(jc0[a] * jc0[b] + jc1[a] * jc1[b]);
+      }
+      if (co.depth_sqrt_info > 0.0) {
+        double jdc[6], rdw;
+        ConstDepthPoseRow(co, opts, R, qx, qy, qz, fix_pos, fix_ori, jdc, &rdw);
+        for (int a = 0; a < 6; ++a) {
+          gc[a] -= jdc[a] * rdw;
+          raw_b_diag[cam_off[co.cam_idx] + a] += jdc[a] * jdc[a];
+        }
+        if (tier == PerCamTier::kDense) {
+          const int off = cam_off[co.cam_idx];
+          for (int a = 0; a < 6; ++a)
+            for (int b = a; b < 6; ++b)
+              S_dense(off + a, off + b) +=
+                  static_cast<SchurScalar>(jdc[a] * jdc[b]);
+        } else {
+          SchurScalar* dst = global_bcc_diag.data() + diag_off[co.cam_idx];
+          for (int a = 0; a < 6; ++a)
+            for (int b = 0; b < 6; ++b)
+              dst[a * D + b] += static_cast<SchurScalar>(jdc[a] * jdc[b]);
+        }
       }
     }
 
@@ -3849,6 +3894,18 @@ void RunSharedBorderLM(VarProblem& P,
           for (int b = 0; b < 6; ++b)
             bcc_diag[co.cam_idx](a, b) +=
                 static_cast<SchurScalar>(jc0[a] * jc0[b] + jc1[a] * jc1[b]);
+        }
+        if (co.depth_sqrt_info > 0.0) {
+          double jdc[6], rdw;
+          ConstDepthPoseRow(co, opts, R, qx, qy, qz, fix_pos, fix_ori, jdc,
+                            &rdw);
+          for (int a = 0; a < 6; ++a) {
+            g_c[6 * co.cam_idx + a] -= jdc[a] * rdw;
+            raw_cam_diag[6 * co.cam_idx + a] += jdc[a] * jdc[a];
+            for (int b = 0; b < 6; ++b)
+              bcc_diag[co.cam_idx](a, b) +=
+                  static_cast<SchurScalar>(jdc[a] * jdc[b]);
+          }
         }
       }
       if (k_free) {
