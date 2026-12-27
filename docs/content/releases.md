@@ -98,7 +98,6 @@ Position estimators and `TrackEstimator` now keep the `Reconstruction` they were
 - **Incremental SfM starts from a pair with a large triangulation angle** (`min_initial_pair_triangulation_angle_degrees`, default 16): pairs with many matches are often near duplicate images, from which the estimator registered only a handful of views on such collections. The limit is halved if no pair works. Set it to 0 for the old behaviour.
 - **Cameras on a line:** if all translation directions are nearly parallel, the global estimator takes the positions from the tracks (ART). Before, the least unsquared deviation and nonlinear position estimators returned a model without views, reported as a success.
 - **The global and incremental estimators report `success = False`** if fewer than two views are estimated.
-
 - **C++: `RevisedLeastUnsquaredDeviationPositionEstimator` (BATA) is removed.** It was not available in Python and no pipeline used it.
 - **`View.GetFeature(track_id)` returns a copy** (or `None`) in Python, not a reference into the view. Features are now stored in a packed array, so a reference could dangle after a feature is added or removed. Use `View.UpdateFeature` to change a stored feature.
 - **C++: feature pointers are no longer stable.** A pointer from `View::GetFeature` is invalid after `AddFeature` or `RemoveFeature` on the same view.
