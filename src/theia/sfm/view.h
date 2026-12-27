@@ -57,6 +57,13 @@
 
 namespace theia {
 
+namespace internal {
+// Version 0 of View exists in two layouts: the orientation prior was added in
+// August 2025 without a new version. ReadReconstruction sets this to read files
+// written before that.
+inline thread_local bool reading_views_without_orientation_prior = false;
+}  // namespace internal
+
 // Contiguous Structure-of-Arrays (SoA) open-addressing map from TrackId to
 // Feature. Keeps keys_ (4 B) and values_ (64 B, 16 B aligned) in separate
 // dense vectors with zero inter-field alignment padding and only 3 heap
@@ -416,7 +423,8 @@ class FlatTrackFeatureMap {
     cereal::size_type count = 0;
     ar(cereal::make_size_tag(count));
     clear();
-    reserve(static_cast<size_t>(count));
+    // The size of a corrupt file must not cause a huge allocation.
+    reserve(static_cast<size_t>(std::min<cereal::size_type>(count, 1 << 20)));
     for (cereal::size_type i = 0; i < count; ++i) {
       TrackId key;
       Feature value;
@@ -516,10 +524,12 @@ class View {
          has_position_prior_,
          gravity_prior_,
          gravity_prior_sqrt_information_,
-         has_gravity_prior_,
-         orientation_prior_,
-         orientation_prior_sqrt_information_,
-         has_orientation_prior_);
+         has_gravity_prior_);
+      if (!internal::reading_views_without_orientation_prior) {
+        ar(orientation_prior_,
+           orientation_prior_sqrt_information_,
+           has_orientation_prior_);
+      }
       if constexpr (Archive::is_loading::value) {
         features_to_tracks_.Clear();
       }
