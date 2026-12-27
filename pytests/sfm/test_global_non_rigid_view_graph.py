@@ -31,7 +31,7 @@ def _prior():
     return prior
 
 
-def _scene(pairs, wrong_pairs=(), num_views=7, num_points=200, spacing=1.5, points_of_pair=None):
+def _scene(pairs, wrong_pairs=(), num_views=7, num_points=200, spacing=1.5, points_of_pair=None, centers=None):
     """Cameras which all see the same points, with view pairs for `pairs` only.
 
     The pairs in `wrong_pairs` have a relative pose which is off by about 25
@@ -42,6 +42,8 @@ def _scene(pairs, wrong_pairs=(), num_views=7, num_points=200, spacing=1.5, poin
     poses, features = [], []
     for i in range(num_views):
         center = np.array([spacing * (i - 3) + 0.4 * rng.uniform(), rng.uniform(-1, 1), -8.0 - (i % 3)])
+        if centers is not None:
+            center = np.array([centers[i], 0.0, -8.0])
         R = _rotation(np.arctan2(center[0], 8.0))
         x = (points - center) @ R.T
         poses.append((R, center))
@@ -146,6 +148,28 @@ def test_a_model_without_views_is_no_success():
     options.bundle_adjust_tracks = False
     summary = pt.sfm.GlobalReconstructionEstimator(options).Estimate(graph, recon)
     assert not summary.success
+
+
+@pytest.mark.parametrize(
+    "position_estimator", ["LEAST_UNSQUARED_DEVIATION", "NONLINEAR"]
+)
+def test_cameras_on_a_line_are_spaced_from_the_tracks(position_estimator):
+    centers = [-1.5, -1.3, -0.6, -0.4, 1.1, 1.3]
+    pairs = [(i, j) for i in range(6) for j in range(i + 1, 6)]
+    graph, recon, ids, poses = _scene(pairs, num_views=6, centers=centers)
+    # Parallel rigid for cameras in general configuration.
+    assert pt.sfm.IsViewGraphParallelRigid(graph.GetAllEdges())
+    options = pt.sfm.ReconstructionEstimatorOptions()
+    options.intrinsics_to_optimize = pt.sfm.OptimizeIntrinsicsType.NONE
+    options.global_position_estimator_type = getattr(
+        pt.sfm.GlobalPositionEstimatorType, position_estimator
+    )
+    summary = pt.sfm.GlobalReconstructionEstimator(options).Estimate(graph, recon)
+    assert summary.success
+    assert all(recon.View(v).IsEstimated() for v in ids)
+    found = np.array([recon.View(v).Camera().GetPosition() for v in ids])
+    gaps = np.linalg.norm(np.diff(found, axis=0), axis=1)
+    np.testing.assert_allclose(gaps / gaps.sum(), np.diff(centers) / np.sum(np.diff(centers)), atol=0.01)
 
 
 def _edges(pairs):

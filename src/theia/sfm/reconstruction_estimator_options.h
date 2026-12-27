@@ -230,6 +230,8 @@ struct ReconstructionEstimatorOptions {
   // instead, if ART estimates all these views. Views with a single view pair do
   // not count. Has no effect for the other position estimators or if relative
   // scale estimates are used.
+  // The tracks are also used if all translation directions are nearly parallel
+  // (cameras on a line).
   bool use_tracks_for_non_rigid_view_graph = true;
 
   // The tracks (see above) are only used if more than this fraction of these

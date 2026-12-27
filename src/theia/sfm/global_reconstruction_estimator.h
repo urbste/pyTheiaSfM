@@ -83,9 +83,10 @@ class GlobalReconstructionEstimator : public ReconstructionEstimator {
   void OptimizePairwiseTranslations();
   void FilterRelativeTranslation();
   bool EstimatePosition();
-  // For a view graph which is not parallel rigid: estimates the positions from
-  // the tracks with ART. Returns false, leaving positions_ unchanged, if the
-  // view graph is rigid or ART does not estimate all of its views.
+  // For a view graph which is not parallel rigid, or whose translation
+  // directions are all parallel: estimates the positions from the tracks with
+  // ART. Returns false, leaving positions_ unchanged, if the directions suffice
+  // or ART does not estimate all of the views.
   bool EstimatePositionsOfNonRigidViewGraph();
   void EstimateStructure();
   bool BundleAdjustment();
