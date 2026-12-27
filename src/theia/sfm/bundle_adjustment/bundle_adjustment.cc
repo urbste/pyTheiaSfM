@@ -697,9 +697,7 @@ BundleAdjustmentSummary BundleAdjustTrack(
       summary.success = false;
       *empirical_variance_factor = 1.0;
     } else {
-      // now get redundancy
-      const double redundancy =
-          reconstruction->Track(track_id)->NumViews() * 2 - 3;
+      const double redundancy = bundle_adjuster.Redundancy();
       *empirical_variance_factor = (2.0 * summary.final_cost) / redundancy;
       *empirical_covariance_matrix *= *empirical_variance_factor;
     }
@@ -743,11 +741,10 @@ BundleAdjustmentSummary BundleAdjustTracks(
     } else {
       // now get redundancy to calculate empirical covariance matrix
       int nr_obs = 0;
-      double total_nr_vars = tracks_to_optimize.size() * 3.0;
       for (const auto& t : tracks_to_optimize) {
         nr_obs += reconstruction->Track(t)->NumViews();
       }
-      const double redundancy = nr_obs * 2 - total_nr_vars;
+      const double redundancy = bundle_adjuster.Redundancy();
 
       *empirical_variance_factor = (2.0 * summary.final_cost) / redundancy;
       for (auto& cov : *empirical_covariance_matrices) {
@@ -825,9 +822,7 @@ BundleAdjustmentSummary BundleAdjustView(const BundleAdjustmentOptions& options,
       summary.success = false;
       *empirical_variance_factor = 1.0;
     } else {
-      // now get redundancy
-      const double redundancy =
-          reconstruction->View(view_id)->NumFeatures() * 2 - 6;
+      const double redundancy = bundle_adjuster.Redundancy();
       *empirical_variance_factor = (2.0 * summary.final_cost) / redundancy;
       *empirical_covariance_matrix *= *empirical_variance_factor;
     }
@@ -862,11 +857,10 @@ BundleAdjustmentSummary BundleAdjustViews(
     } else {
       // now get redundancy to calculate empirical covariance matrix
       int nr_obs = 0;
-      double total_nr_vars = view_ids.size() * 6.0;
       for (const auto& v : view_ids) {
         nr_obs += reconstruction->View(v)->NumFeatures();
       }
-      const double redundancy = nr_obs * 2 - total_nr_vars;
+      const double redundancy = bundle_adjuster.Redundancy();
 
       *empirical_variance_factor = (2.0 * summary.final_cost) / redundancy;
       for (auto& cov : *empirical_covariance_matrices) {

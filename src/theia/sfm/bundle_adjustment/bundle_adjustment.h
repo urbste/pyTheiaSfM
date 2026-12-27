@@ -344,6 +344,9 @@ BundleAdjustmentSummary BundleAdjustTracks(
     Reconstruction* reconstruction);
 
 ///////// With covariance estimation
+// Track covariances are those of the Euclidean point (3x3), view covariances
+// those of position and angle axis (6x6, zero for constant parts). Both are
+// scaled by the empirical variance factor, 2 * cost / redundancy.
 // Bundle adjust a single track.
 BundleAdjustmentSummary BundleAdjustTrack(
     const BundleAdjustmentOptions& options,
