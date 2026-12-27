@@ -1277,6 +1277,9 @@ void Solve(const Solver::Options& options,
 
   // Main Levenberg-Marquardt loop.
   Eigen::VectorXd dx_full(total_tangent);
+  // The result if no break below changes it.
+  summary->termination_type = NO_CONVERGENCE;
+  summary->message = "Maximum number of iterations reached.";
   for (int iter = 0; iter < options.max_num_iterations; ++iter) {
     const auto iter_start = Clock::now();
     if (ElapsedSeconds(total_start) >= options.max_solver_time_in_seconds) {
@@ -1748,11 +1751,6 @@ void Solve(const Solver::Options& options,
       summary->message = "Trust region radius reached minimum.";
       break;
     }
-  }
-
-  if (summary->termination_type == FAILURE && !summary->iterations.empty()) {
-    summary->termination_type = NO_CONVERGENCE;
-    summary->message = "Maximum number of iterations reached.";
   }
 
   summary->final_cost = current_cost;
