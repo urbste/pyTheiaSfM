@@ -4,6 +4,20 @@ This page records **pyTheia** releases. It no longer mirrors the historical [The
 
 ---
 
+## 2.1.1 (2026-12-27) {#release-2-1-1}
+
+Faster relative pose refinement on x86-64 and ARM64, and faster bundle adjustment on ARM64. No API changes.
+
+- **AVX2 and NEON kernels for the relative pose refinement** in RANSAC (Sampson error, with the truncated and the MAGSAC++ loss). It was scalar code on both platforms. On a phone, the two-view stage of a video with 6,208 views takes 1.5 s instead of 2.9 s. The kernels are selected at run time, so the portable x86-64 wheels use them as well.
+- **Shared intrinsics on ARM64:** bundle adjustment of cameras which share their intrinsics is 2.2-2.4× faster on a phone. The block-sparse Cholesky factorization no longer waits for the slowest core at every level of the elimination tree, and the blocks of the camera pairs keep their place over the iterations (on x86-64 as well).
+- **Large unordered scenes on ARM64** use the same factorization: 2.1× faster on a phone in a synthetic scene with constant intrinsics.
+- **Constant intrinsics and camera rigs:** the Schur complement is filled column by column, as it is stored, and the NEON skyline factorization keeps its blocks in registers. Bundle adjustment in the video reconstruction takes 5 to 7 % less time.
+- The whole reconstruction of the video on the phone takes 13.0 s instead of 14.9 s. See the [measurements](performance.md#section-ba-simd).
+- **Results:** bundle adjustment gives the same results on x86-64. Refined relative poses agree with those of the scalar code up to rounding on both platforms, and so does bundle adjustment with the new factorization on ARM64.
+- `THEIA_DISABLE_AVX2_BA=1` and `THEIA_DISABLE_NEON_BA=1` also turn off the kernels of the relative pose refinement.
+
+---
+
 ## 2.1.0 (2026-12-27) {#release-2-1-0}
 
 Faster bundle adjustment on ARM64.
