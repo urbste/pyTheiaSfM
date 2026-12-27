@@ -1205,6 +1205,28 @@ bool BundleAdjuster::GetCovarianceForTracks(
   return true;
 }
 
+namespace {
+
+// The 6x6 covariance of camera extrinsics from the covariance in their tangent
+// space, with zeros for the constant parameters.
+Matrix6d ExtrinsicsCovariance(const theia::opt::Problem& problem,
+                              const theia::opt::Covariance& covariance,
+                              const double* extrinsics) {
+  using RowMajorMatrix =
+      Eigen::Matrix<double, Eigen::Dynamic, Eigen::Dynamic, Eigen::RowMajor>;
+  const theia::opt::Manifold* manifold = problem.GetManifold(extrinsics);
+  const int size = manifold == nullptr ? 6 : manifold->TangentSize();
+  RowMajorMatrix tangent_covariance(size, size);
+  covariance.GetCovarianceMatrixInTangentSpace({extrinsics},
+                                               tangent_covariance.data());
+  if (manifold == nullptr) return tangent_covariance;
+  RowMajorMatrix jacobian(6, size);
+  manifold->PlusJacobian(extrinsics, jacobian.data());
+  return jacobian * tangent_covariance * jacobian.transpose();
+}
+
+}  // namespace
+
 bool BundleAdjuster::GetCovarianceForView(const ViewId view_id,
                                           Matrix6d* covariance_matrix) {
   const auto& camera = reconstruction_->View(view_id)->Camera();
@@ -1220,8 +1242,8 @@ bool BundleAdjuster::GetCovarianceForView(const ViewId view_id,
     if (!covariance_estimator.Compute(covariance_blocks, problem_.get())) {
       return false;
     }
-    covariance_estimator.GetCovarianceMatrixInTangentSpace(
-        {camera.extrinsics()}, (*covariance_matrix).data());
+    *covariance_matrix = ExtrinsicsCovariance(
+        *problem_, covariance_estimator, camera.extrinsics());
     return true;
   } else {
     return false;
@@ -1253,10 +1275,11 @@ bool BundleAdjuster::GetCovarianceForViews(
   }
 
   for (size_t i = 0; i < est_view_ids.size(); ++i) {
-    Matrix6d cov_mat;
-    covariance_estimator.GetCovarianceMatrixInTangentSpace(
-        {covariance_blocks[i].first}, cov_mat.data());
-    covariance_matrices->insert(std::make_pair(est_view_ids[i], cov_mat));
+    covariance_matrices->insert(std::make_pair(
+        est_view_ids[i],
+        ExtrinsicsCovariance(*problem_,
+                             covariance_estimator,
+                             covariance_blocks[i].first)));
   }
 
   return true;
