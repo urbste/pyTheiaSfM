@@ -101,6 +101,21 @@ ThreadPool::ThreadPool(const int num_threads) : stop(false) {
   }
 }
 
+void ThreadPool::Wait() {
+  {
+    std::unique_lock<std::mutex> lock(queue_mutex);
+    stop = true;
+  }
+  condition.notify_all();
+  for (std::thread& worker : workers) worker.join();
+  workers.clear();
+  if (exception_) {
+    std::exception_ptr exception = nullptr;
+    std::swap(exception, exception_);
+    std::rethrow_exception(exception);
+  }
+}
+
 // the destructor joins all threads
 ThreadPool::~ThreadPool() {
   {

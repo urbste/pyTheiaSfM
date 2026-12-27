@@ -66,6 +66,6 @@ Much of the instructions that follow in this section were borrowed and modified 
 
 1.  Fork the repository and create a feature branch from `master`.
 2.  Make your changes; include tests when adding behavior or fixing bugs.
-3.  Regenerate or update `.pyi` stubs if you change Python bindings (`dev/generate_stubs.sh` or a full wheel build).
+3.  Regenerate or update `.pyi` stubs if you change Python bindings (a build regenerates them).
 4.  Open a pull request with a clear description and test notes.
 5.  Address review feedback; rebase on `master` if needed before merge.

@@ -35,10 +35,10 @@
 #include "theia/sfm/filter_view_graph_by_relative_inliers.h"
 #include "theia/sfm/incremental_reconstruction_estimator.h"
 
-#include <ceres/rotation.h>
 #include <glog/logging.h>
 
 #include <algorithm>
+#include <cmath>
 #include <functional>
 #include <sstream>  // NOLINT
 #include <tuple>
@@ -47,6 +47,7 @@
 #include <vector>
 
 #include "theia/matching/feature_correspondence.h"
+#include "theia/math/rotation_utils.h"
 #include "theia/math/util.h"
 #include "theia/sfm/bundle_adjustment/bundle_adjustment.h"
 #include "theia/sfm/create_and_initialize_ransac_variant.h"
@@ -72,24 +73,64 @@
 namespace theia {
 namespace {
 
-void SetReconstructionAsUnestimated(Reconstruction* reconstruction) {
-  // Set tracks as unestimated.
-  const auto& track_ids = reconstruction->TrackIds();
-  for (const TrackId track_id : track_ids) {
-    Track* track = reconstruction->MutableTrack(track_id);
-    if (track->IsEstimated()) {
-      track->SetEstimated(false);
-    }
-  }
+constexpr int kNumPyramidLevels = 6;
 
-  // Set views as unestimated.
-  const auto& view_ids = reconstruction->ViewIds();
-  for (const ViewId view_id : view_ids) {
-    View* view = reconstruction->MutableView(view_id);
-    if (view->IsEstimated()) {
-      view->SetEstimated(false);
+// The median angle in degrees between the viewing rays of the common tracks of a
+// view pair, rotated into one frame with the relative rotation of the pair. For
+// correct poses this is the median triangulation angle, but it needs neither the
+// relative translation nor any triangulation.
+double MedianRayAngleDegrees(const Reconstruction& reconstruction,
+                             const ViewIdPair& view_ids,
+                             const TwoViewInfo& info) {
+  // A sample of the common tracks is enough for the median and keeps the search
+  // fast on large view graphs.
+  static const int kMaxNumTracks = 200;
+  const View* view1 = reconstruction.View(view_ids.first);
+  const View* view2 = reconstruction.View(view_ids.second);
+  // The cameras as InitializeCamerasFromTwoViewInfo sets them up.
+  Camera camera1, camera2;
+  camera1.DeepCopy(view1->Camera());
+  camera2.DeepCopy(view2->Camera());
+  camera1.SetFocalLength(info.focal_length_1);
+  camera2.SetFocalLength(info.focal_length_2);
+  Eigen::Matrix3d rotation;
+  AngleAxisToRotationMatrix(info.rotation_2.data(), rotation.data());
+
+  std::vector<TrackId> common_tracks;
+  for (const auto& [track_id, feature] : view1->Features()) {
+    if (view2->GetFeature(track_id) != nullptr) {
+      common_tracks.push_back(track_id);
     }
   }
+  // Evenly spaced in the order of the track ids, so that the sample does not
+  // depend on the order of the hash map.
+  std::sort(common_tracks.begin(), common_tracks.end());
+  const size_t num_samples =
+      std::min<size_t>(kMaxNumTracks, common_tracks.size());
+
+  std::vector<double> angles;
+  angles.reserve(num_samples);
+  for (size_t i = 0; i < num_samples; ++i) {
+    const TrackId track_id =
+        common_tracks[i * common_tracks.size() / num_samples];
+    const Eigen::Vector3d ray1 =
+        camera1
+            .PixelToNormalizedCoordinates(view1->GetFeature(track_id)->point_)
+            .normalized();
+    const Eigen::Vector3d ray2 =
+        rotation.transpose() *
+        camera2
+            .PixelToNormalizedCoordinates(view2->GetFeature(track_id)->point_)
+            .normalized();
+    angles.push_back(
+        RadToDeg(std::acos(std::clamp(ray1.dot(ray2), -1.0, 1.0))));
+  }
+  if (angles.empty()) {
+    return 0.0;
+  }
+  const auto median = angles.begin() + angles.size() / 2;
+  std::nth_element(angles.begin(), median, angles.end());
+  return *median;
 }
 
 }  // namespace
@@ -167,13 +208,37 @@ ReconstructionEstimatorSummary IncrementalReconstructionEstimator::Estimate(
       options_.view_graph_min_relative_inliers,
       options_.view_graph_max_cycle_rotation_error_degrees, view_graph_,
       reconstruction_);
+  FilterViewGraphByNumInliers(
+      options_.min_num_two_view_inliers, view_graph_, reconstruction_);
 
-  // Initialize the unlocalized_views_ variable.
+  // Continue from the given reconstruction if it has at least two estimated
+  // views and enough points. Otherwise start from scratch.
+  const bool needs_initialization =
+      NumEstimatedViews(*reconstruction_) < 2 ||
+      NumEstimatedTracks(*reconstruction_) <
+          std::max(options_.min_num_absolute_pose_inliers, 2);
+  if (needs_initialization) {
+    SetReconstructionAsUnestimated(reconstruction_);
+  }
+
+  // Initialize the views that are already part of the reconstruction and the
+  // views that are not.
+  reconstructed_views_.clear();
+  num_optimized_views_ = 0;
+  unlocalized_views_.clear();
+  unlocalized_view_pyramids_.clear();
+  pyramid_estimated_tracks_.clear();
+  visibility_pyramids_initialized_ = false;
   const auto& view_ids = view_graph_->ViewIds();
   unlocalized_views_.reserve(view_ids.size());
   for (const ViewId view_id : view_ids) {
     const View* view = reconstruction_->View(view_id);
-    if (view != nullptr && !view->IsEstimated()) {
+    if (view == nullptr) {
+      continue;
+    }
+    if (view->IsEstimated()) {
+      reconstructed_views_.push_back(view_id);
+    } else {
       unlocalized_views_.insert(view_id);
     }
   }
@@ -189,10 +254,7 @@ ReconstructionEstimatorSummary IncrementalReconstructionEstimator::Estimate(
 
   // Steps 1 - 3: Choose an initial camera pair to reconstruct if the
   // reconstruction is not already initialized.
-  const int num_estimated_tracks = NumEstimatedTracks(*reconstruction_);
-  const int num_estimated_views = NumEstimatedViews(*reconstruction_);
-  if (num_estimated_tracks < options_.min_num_absolute_pose_inliers ||
-      num_estimated_tracks < 2) {
+  if (needs_initialization) {
     timer.Reset();
     if (!ChooseInitialViewPair()) {
       LOG(ERROR) << "Could not find a suitable initial pair for starting "
@@ -203,91 +265,159 @@ ReconstructionEstimatorSummary IncrementalReconstructionEstimator::Estimate(
     time_to_find_initial_seed = timer.ElapsedTimeInSeconds();
   }
 
+  // Initialize incremental visibility pyramids for all unlocalized views before
+  // entering the localization loop.
+  timer.Reset();
+  InitializeVisibilityPyramids();
+  summary_.pose_estimation_time += timer.ElapsedTimeInSeconds();
+
   // Try to add as many views as possible to the reconstruction until no more
   // views can be localized.
+  //
+  // Tracks are only triangulated when a view that observes them is added, so a
+  // track that failed then (or was later removed as an outlier) is not tried
+  // again while the model grows by less than
+  // full_bundle_adjustment_growth_percent. Those tracks can be what the
+  // remaining views need. So when no more views can be localized, triangulate
+  // all tracks, run a full bundle adjustment and try again. This also gives the
+  // final model a full bundle adjustment.
   std::vector<ViewId> views_to_localize;
   int failed_localization_attempts = -1;
-  while (!unlocalized_views_.empty() &&
-         failed_localization_attempts != views_to_localize.size()) {
-    failed_localization_attempts = 0;
+  int num_views_at_last_refinement = -1;
+  // Views can be removed again after bundle adjustment, so bound the number of
+  // refinements.
+  int num_refinements = 0;
+  const int max_num_refinements = view_ids.size();
+  while (true) {
+    failed_localization_attempts = -1;
     views_to_localize.clear();
+    while (!unlocalized_views_.empty() &&
+           failed_localization_attempts != views_to_localize.size()) {
+      failed_localization_attempts = 0;
+      views_to_localize.clear();
 
-    // Step 4: Localize new views.
-    // Compute the 2D-3D point count to determine which views should be
-    // localized.
-    timer.Reset();
-    FindViewsToLocalize(&views_to_localize);
-    summary_.pose_estimation_time += timer.ElapsedTimeInSeconds();
-    std::cout << "Will try to localize " << views_to_localize.size()
-              << " views." << std::endl;
-    // Attempt to localize all candidate views and estimate new 3D
-    // points. Bundle Adjustment is run as either partial or full BA depending
-    // on the current state of the reconstruction.
-    for (int i = 0; i < views_to_localize.size(); i++) {
+      // Step 4: Localize new views.
+      // Compute the 2D-3D point count to determine which views should be
+      // localized.
       timer.Reset();
-      RansacSummary unused_ransac_summary;
-      if (!LocalizeViewToReconstruction(views_to_localize[i],
-                                        localization_options_,
-                                        reconstruction_,
-                                        &unused_ransac_summary)) {
-        ++failed_localization_attempts;
-        continue;
-      }
+      FindViewsToLocalize(&views_to_localize);
       summary_.pose_estimation_time += timer.ElapsedTimeInSeconds();
-
-      reconstructed_views_.push_back(views_to_localize[i]);
-      unlocalized_views_.erase(views_to_localize[i]);
-
-      // Remove any tracks that have very bad 3D point reprojections after the
-      // new view has been merged. This can happen when a new observation of a
-      // 3D point has a very high reprojection error in the newly localized
-      // view.
-      const auto& tracks_in_new_view_vec =
-          reconstruction_->View(reconstructed_views_.back())->TrackIds();
-      const std::unordered_set<TrackId> tracks_in_new_view(
-          tracks_in_new_view_vec.begin(), tracks_in_new_view_vec.end());
-      RemoveOutlierTracks(
-          tracks_in_new_view,
-          triangulation_options_.max_acceptable_reprojection_error_pixels);
-
-      // Step 5: Estimate new 3D points. and Step 6: Bundle adjustment.
-      bool ba_success = false;
-      if (UnoptimizedGrowthPercentage() <
-          options_.full_bundle_adjustment_growth_percent) {
-        // Step 5: Perform triangulation on the most recent view.
+      std::cout << "Will try to localize " << views_to_localize.size()
+                << " views." << std::endl;
+      // Attempt to localize all candidate views and estimate new 3D
+      // points. Bundle Adjustment is run as either partial or full BA depending
+      // on the current state of the reconstruction.
+      for (int i = 0; i < views_to_localize.size(); i++) {
         timer.Reset();
-        EstimateStructure(reconstructed_views_.back());
-        summary_.triangulation_time += timer.ElapsedTimeInSeconds();
+        RansacSummary unused_ransac_summary;
+        if (!LocalizeViewToReconstruction(views_to_localize[i],
+                                          localization_options_,
+                                          reconstruction_,
+                                          &unused_ransac_summary)) {
+          ++failed_localization_attempts;
+          continue;
+        }
+        summary_.pose_estimation_time += timer.ElapsedTimeInSeconds();
 
-        // Step 6: Then perform partial Bundle Adjustment.
-        timer.Reset();
-        ba_success = PartialBundleAdjustment();
-        summary_.bundle_adjustment_time += timer.ElapsedTimeInSeconds();
-      } else {
-        // Step 5: Perform triangulation on all views.
-        timer.Reset();
-        TrackEstimator track_estimator(triangulation_options_, reconstruction_);
-        const TrackEstimator::Summary triangulation_summary =
-            track_estimator.EstimateAllTracks();
-        summary_.triangulation_time += timer.ElapsedTimeInSeconds();
+        reconstructed_views_.push_back(views_to_localize[i]);
+        unlocalized_views_.erase(views_to_localize[i]);
+        unlocalized_view_pyramids_.erase(views_to_localize[i]);
 
-        // Step 6: Full Bundle Adjustment.
-        timer.Reset();
-        ba_success = FullBundleAdjustment();
-        summary_.bundle_adjustment_time += timer.ElapsedTimeInSeconds();
+        // Remove any tracks that have very bad 3D point reprojections after the
+        // new view has been merged. This can happen when a new observation of a
+        // 3D point has a very high reprojection error in the newly localized
+        // view.
+        const View* new_view = reconstruction_->View(reconstructed_views_.back());
+        std::unordered_set<TrackId> tracks_in_new_view;
+        tracks_in_new_view.reserve(new_view->NumFeatures());
+        for (const auto& track_and_feature : new_view->Features()) {
+          tracks_in_new_view.insert(track_and_feature.first);
+        }
+        RemoveOutlierTracks(
+            tracks_in_new_view,
+            triangulation_options_.max_acceptable_reprojection_error_pixels);
+
+        // Step 5: Estimate new 3D points. and Step 6: Bundle adjustment.
+        bool ba_success = false;
+        if (UnoptimizedGrowthPercentage() <
+            options_.full_bundle_adjustment_growth_percent) {
+          // Step 5: Perform triangulation on the most recent view.
+          timer.Reset();
+          EstimateStructure(reconstructed_views_.back());
+          summary_.triangulation_time += timer.ElapsedTimeInSeconds();
+
+          // Step 6: Then perform partial Bundle Adjustment.
+          timer.Reset();
+          ba_success = PartialBundleAdjustment();
+          summary_.bundle_adjustment_time += timer.ElapsedTimeInSeconds();
+        } else {
+          // Step 5: Perform triangulation on all views.
+          timer.Reset();
+          TrackEstimator track_estimator(triangulation_options_, reconstruction_);
+          const TrackEstimator::Summary triangulation_summary =
+              track_estimator.EstimateAllTracks();
+          if (visibility_pyramids_initialized_) {
+            AddTracksToVisibilityPyramids(triangulation_summary.estimated_tracks);
+          }
+          summary_.triangulation_time += timer.ElapsedTimeInSeconds();
+
+          // Step 6: Full Bundle Adjustment.
+          timer.Reset();
+          ba_success = FullBundleAdjustment();
+          summary_.bundle_adjustment_time += timer.ElapsedTimeInSeconds();
+        }
+
+        SetUnderconstrainedAsUnestimated();
+
+        if (!ba_success) {
+          LOG(WARNING) << "Bundle adjustment failed!";
+          summary_.success = false;
+          return summary_;
+        }
+
+        // Force exiting the loop so that the next best view scores are
+        // recomputed.
+        break;
       }
+    }
 
-      SetUnderconstrainedAsUnestimated();
-
-      if (!ba_success) {
-        LOG(WARNING) << "Bundle adjustment failed!";
-        summary_.success = false;
-        return summary_;
+    if (static_cast<int>(reconstructed_views_.size()) ==
+            num_views_at_last_refinement ||
+        num_refinements >= max_num_refinements) {
+      // The model is complete. Only views which share too few points with it
+      // for the criterion above are left.
+      timer.Reset();
+      const bool localized = num_refinements < max_num_refinements &&
+                             LocalizeViewWithFewCorrespondences();
+      summary_.pose_estimation_time += timer.ElapsedTimeInSeconds();
+      if (!localized) {
+        break;
       }
+      // Views which see the new points may now be localized as usual.
+      continue;
+    }
+    ++num_refinements;
 
-      // Force exiting the loop so that the next best view scores are
-      // recomputed.
-      break;
+    timer.Reset();
+    TrackEstimator track_estimator(triangulation_options_, reconstruction_);
+    const TrackEstimator::Summary triangulation_summary =
+        track_estimator.EstimateAllTracks();
+    if (visibility_pyramids_initialized_) {
+      AddTracksToVisibilityPyramids(triangulation_summary.estimated_tracks);
+    }
+    summary_.triangulation_time += timer.ElapsedTimeInSeconds();
+
+    timer.Reset();
+    // No view is left or none can be localized: this may be the last bundle
+    // adjustment, so it has to converge.
+    const bool ba_success = FullBundleAdjustment(/*is_final=*/true);
+    summary_.bundle_adjustment_time += timer.ElapsedTimeInSeconds();
+    SetUnderconstrainedAsUnestimated();
+    num_views_at_last_refinement = reconstructed_views_.size();
+    if (!ba_success) {
+      LOG(WARNING) << "Bundle adjustment failed!";
+      summary_.success = false;
+      return summary_;
     }
   }
 
@@ -296,7 +426,8 @@ ReconstructionEstimatorSummary IncrementalReconstructionEstimator::Estimate(
                                       &summary_.estimated_views);
   GetEstimatedTracksFromReconstruction(*reconstruction_,
                                        &summary_.estimated_tracks);
-  summary_.success = true;
+  // Fewer than two views are not a reconstruction.
+  summary_.success = summary_.estimated_views.size() >= 2;
   summary_.total_time = total_timer.ElapsedTimeInSeconds();
 
   std::ostringstream string_stream;
@@ -305,6 +436,69 @@ ReconstructionEstimatorSummary IncrementalReconstructionEstimator::Estimate(
                 << time_to_find_initial_seed;
   summary_.message = string_stream.str();
   return summary_;
+}
+
+bool IncrementalReconstructionEstimator::LocalizeViewWithFewCorrespondences() {
+  // Three matches determine the pose (up to four solutions), so half of the
+  // inliers verify it independently.
+  static const int kMinNumInliers = 6;
+  // With few correspondences, only a pose which explains most of them is
+  // trusted.
+  static const double kMinInlierRatio = 0.5;
+  if (!options_.localize_views_with_few_correspondences ||
+      options_.min_num_absolute_pose_inliers <= kMinNumInliers) {
+    return false;
+  }
+
+  LocalizeViewToReconstructionOptions localization_options =
+      localization_options_;
+  localization_options.min_num_inliers = kMinNumInliers;
+  // A few points must not change the intrinsics, which other views may share.
+  localization_options.ba_options.intrinsics_to_optimize =
+      OptimizeIntrinsicsType::NONE;
+
+  // The views with the most and best spread correspondences first.
+  std::vector<std::pair<int, ViewId>> candidates;
+  for (const auto& [view_id, pyramid] : unlocalized_view_pyramids_) {
+    const View* view = reconstruction_->View(view_id);
+    if (pyramid.NumPoints() >= kMinNumInliers &&
+        view->CameraIntrinsicsPrior().focal_length.is_set) {
+      candidates.emplace_back(pyramid.ComputeScore(), view_id);
+    }
+  }
+  std::sort(candidates.begin(),
+            candidates.end(),
+            std::greater<std::pair<int, ViewId>>());
+
+  for (const auto& candidate : candidates) {
+    const ViewId view_id = candidate.second;
+    RansacSummary summary;
+    if (!LocalizeViewToReconstruction(
+            view_id, localization_options, reconstruction_, &summary)) {
+      reconstruction_->MutableView(view_id)->SetEstimated(false);
+      continue;
+    }
+    if (summary.inliers.size() <=
+        kMinInlierRatio * summary.num_input_data_points) {
+      reconstruction_->MutableView(view_id)->SetEstimated(false);
+      continue;
+    }
+
+    reconstructed_views_.push_back(view_id);
+    unlocalized_views_.erase(view_id);
+    unlocalized_view_pyramids_.erase(view_id);
+    const View* new_view = reconstruction_->View(view_id);
+    std::unordered_set<TrackId> tracks_in_new_view;
+    for (const auto& track_and_feature : new_view->Features()) {
+      tracks_in_new_view.insert(track_and_feature.first);
+    }
+    RemoveOutlierTracks(
+        tracks_in_new_view,
+        triangulation_options_.max_acceptable_reprojection_error_pixels);
+    EstimateStructure(view_id);
+    return true;
+  }
+  return false;
 }
 
 void IncrementalReconstructionEstimator::InitializeCamerasFromTwoViewInfo(
@@ -341,48 +535,92 @@ bool IncrementalReconstructionEstimator::ChooseInitialViewPair() {
     return false;
   }
 
-  // Try to initialize the reconstruction from the candidate view pairs. An
-  // initial seed is only considered valid if the baseline relative to the 3D
-  // point depths is sufficient. This robustness is measured by the angle of all
-  // 3D points.
-  for (const ViewIdPair view_id_pair : candidate_initial_view_pairs) {
-    // Set all values as unestimated and try to use the next candidate pair.
-    SetReconstructionAsUnestimated(reconstruction_);
-
-    // Initialize the camera poses of the initial views and set the two views to
-    // estimated.
-    InitializeCamerasFromTwoViewInfo(view_id_pair);
-
-    // Estimate 3D structure of the scene.
-    EstimateStructure(view_id_pair.first);
-
-    // If we did not triangulate enough tracks then skip this view and try
-    // another.
-    std::unordered_set<TrackId> estimated_tracks;
-    GetEstimatedTracksFromReconstruction(*reconstruction_, &estimated_tracks);
-
-    if (estimated_tracks.size() < kMinNumInitialTracks) {
-      continue;
+  // The pairs with the most matches are often near duplicate images, whose tiny
+  // baseline gives a poor model that no other view can be added to. So first try
+  // only the pairs with a large enough triangulation angle, in the order above,
+  // and relax the limit until a pair succeeds.
+  static const double kMinRelaxedAngleDegrees = 4.0;
+  std::vector<double> angles(candidate_initial_view_pairs.size(), -1.0);
+  std::vector<bool> tried(candidate_initial_view_pairs.size(), false);
+  double min_angle = options_.min_initial_pair_triangulation_angle_degrees;
+  while (true) {
+    for (size_t i = 0; i < candidate_initial_view_pairs.size(); ++i) {
+      if (tried[i]) {
+        continue;
+      }
+      const ViewIdPair& view_id_pair = candidate_initial_view_pairs[i];
+      if (min_angle > 0.0) {
+        if (angles[i] < 0.0) {
+          angles[i] = MedianRayAngleDegrees(
+              *reconstruction_,
+              view_id_pair,
+              *view_graph_->GetEdge(view_id_pair.first, view_id_pair.second));
+        }
+        if (angles[i] < min_angle) {
+          continue;
+        }
+      }
+      tried[i] = true;
+      if (TryInitialViewPair(view_id_pair)) {
+        return true;
+      }
     }
-
-    // Bundle adjustment on the 2-view reconstruction.
-    if (!FullBundleAdjustment()) {
-      continue;
+    if (min_angle <= 0.0) {
+      return false;
     }
+    min_angle = min_angle / 2.0 >= kMinRelaxedAngleDegrees ? min_angle / 2.0 : 0.0;
+  }
+}
 
-    // If we triangulated enough 3D points then return.  Otherwise, try the next
-    // view pair as the seed for the initial reconstruction.
-    estimated_tracks.clear();
-    GetEstimatedTracksFromReconstruction(*reconstruction_, &estimated_tracks);
+// Initializes the reconstruction from a view pair. An initial seed is only
+// considered valid if the baseline relative to the 3D point depths is
+// sufficient. This robustness is measured by the angle of all 3D points.
+bool IncrementalReconstructionEstimator::TryInitialViewPair(
+    const ViewIdPair& view_id_pair) {
+  static const int kMinNumInitialTracks = 100;
 
-    if (estimated_tracks.size() > kMinNumInitialTracks) {
-      reconstructed_views_.push_back(view_id_pair.first);
-      reconstructed_views_.push_back(view_id_pair.second);
-      unlocalized_views_.erase(view_id_pair.first);
-      unlocalized_views_.erase(view_id_pair.second);
+  // Set all values as unestimated and try to use the next candidate pair.
+  SetReconstructionAsUnestimated(reconstruction_);
 
-      return true;
-    }
+  // Initialize the camera poses of the initial views and set the two views to
+  // estimated.
+  InitializeCamerasFromTwoViewInfo(view_id_pair);
+
+  // Estimate 3D structure of the scene.
+  EstimateStructure(view_id_pair.first);
+
+  // If we did not triangulate enough tracks then skip this view and try
+  // another.
+  std::unordered_set<TrackId> estimated_tracks;
+  GetEstimatedTracksFromReconstruction(*reconstruction_, &estimated_tracks);
+
+  if (estimated_tracks.size() < kMinNumInitialTracks) {
+    return false;
+  }
+
+  // Bundle adjustment on the 2-view reconstruction.
+  if (!FullBundleAdjustment()) {
+    return false;
+  }
+
+  // If we triangulated enough 3D points then return.  Otherwise, try the next
+  // view pair as the seed for the initial reconstruction.
+  estimated_tracks.clear();
+  GetEstimatedTracksFromReconstruction(*reconstruction_, &estimated_tracks);
+
+  if (estimated_tracks.size() > kMinNumInitialTracks) {
+    reconstructed_views_.push_back(view_id_pair.first);
+    reconstructed_views_.push_back(view_id_pair.second);
+    unlocalized_views_.erase(view_id_pair.first);
+    unlocalized_views_.erase(view_id_pair.second);
+
+    const TwoViewInfo* info =
+        view_graph_->GetEdge(view_id_pair.first, view_id_pair.second);
+    LOG(INFO) << "Initial view pair: " << view_id_pair.first << " and "
+              << view_id_pair.second << " with "
+              << info->num_verified_matches << " verified matches and "
+              << estimated_tracks.size() << " tracks.";
+    return true;
   }
 
   return false;
@@ -397,6 +635,9 @@ void IncrementalReconstructionEstimator::
 
   // Collect the number of inliers for each view pair. The tuples store:
   //     # homography inliers, negative of essential matrix inliers, ViewIdPair
+  //
+  // EstimateTwoViewInfo does not set the number of homography inliers, so unless
+  // the caller sets it the pairs are ordered by the number of verified matches.
   //
   // We store the negative of the essential matrix inliers because we want a
   // view pair with the fewest homography inliers but the greatest number of
@@ -426,23 +667,17 @@ void IncrementalReconstructionEstimator::
   }
 }
 
-void IncrementalReconstructionEstimator::FindViewsToLocalize(
-    std::vector<ViewId>* views_to_localize) {
-  // We localize all views that observe 75% or more of the best visibility
-  // score.
-  static const int kMinNumObserved3dPoints = 30;
-  static const int kNumPyramidLevels = 6;
+void IncrementalReconstructionEstimator::InitializeVisibilityPyramids() {
+  unlocalized_view_pyramids_.clear();
+  pyramid_estimated_tracks_.clear();
+  unlocalized_view_pyramids_.reserve(unlocalized_views_.size());
 
-  // Determine the number of estimated tracks that each view observes.
-  std::vector<std::pair<int, ViewId> > next_best_view_scores;
-  next_best_view_scores.reserve(unlocalized_views_.size());
   for (const ViewId view_id : unlocalized_views_) {
-    // Do not consider estimated views since they have already been localized.
     const View* view = reconstruction_->View(view_id);
+    if (view == nullptr) {
+      continue;
+    }
     const Camera& camera = view->Camera();
-
-    // Count the number of estimated tracks for this view.
-    const auto& track_ids = view->TrackIds();
     if (camera.ImageWidth() <= 0 || camera.ImageHeight() <= 0) {
       LOG(ERROR) << "View " << view_id
                  << " has no image size. Set a CameraIntrinsicsPrior with "
@@ -450,19 +685,152 @@ void IncrementalReconstructionEstimator::FindViewsToLocalize(
                     "incremental estimator.";
       continue;
     }
-    VisibilityPyramid pyramid(
-        camera.ImageWidth(), camera.ImageHeight(), kNumPyramidLevels);
-    int num_estimated_tracks = 0;
-    for (const TrackId track_id : track_ids) {
-      if (reconstruction_->Track(track_id)->IsEstimated()) {
-        ++num_estimated_tracks;
-        pyramid.AddPoint((*view->GetFeature(track_id)).point_);
-      }
-    }
+    unlocalized_view_pyramids_.emplace(
+        view_id,
+        VisibilityPyramid(
+            camera.ImageWidth(), camera.ImageHeight(), kNumPyramidLevels));
+  }
 
-    // If enough 3d points are observed then add the visibility score to the
+  // Populate all unlocalized view pyramids from currently estimated tracks.
+  const auto& track_ids = reconstruction_->TrackIds();
+  for (const TrackId track_id : track_ids) {
+    AddTrackToVisibilityPyramids(track_id);
+  }
+
+  visibility_pyramids_initialized_ = true;
+}
+
+void IncrementalReconstructionEstimator::AddViewToVisibilityPyramids(
+    const ViewId view_id) {
+  const View* view = reconstruction_->View(view_id);
+  if (view == nullptr) {
+    return;
+  }
+  const Camera& camera = view->Camera();
+  if (camera.ImageWidth() <= 0 || camera.ImageHeight() <= 0) {
+    LOG(ERROR) << "View " << view_id
+               << " has no image size. Set a CameraIntrinsicsPrior with "
+                  "image_width and image_height before running the "
+                  "incremental estimator.";
+    return;
+  }
+
+  auto [it, inserted] = unlocalized_view_pyramids_.emplace(
+      view_id,
+      VisibilityPyramid(
+          camera.ImageWidth(), camera.ImageHeight(), kNumPyramidLevels));
+  if (!inserted) {
+    it->second = VisibilityPyramid(
+        camera.ImageWidth(), camera.ImageHeight(), kNumPyramidLevels);
+  }
+
+  for (const auto& [track_id, feature] : view->Features()) {
+    const Track* track = reconstruction_->Track(track_id);
+    if (track != nullptr && track->IsEstimated()) {
+      it->second.AddPoint(feature.point_);
+    }
+  }
+}
+
+void IncrementalReconstructionEstimator::AddTrackToVisibilityPyramids(
+    const TrackId track_id) {
+  const Track* track = reconstruction_->Track(track_id);
+  if (track == nullptr || !track->IsEstimated()) {
+    return;
+  }
+  if (!pyramid_estimated_tracks_.insert(track_id).second) {
+    return;
+  }
+  if (unlocalized_view_pyramids_.empty()) {
+    return;
+  }
+
+  for (const ViewId view_id : track->ViewIds()) {
+    auto pyramid_it = unlocalized_view_pyramids_.find(view_id);
+    if (pyramid_it == unlocalized_view_pyramids_.end()) {
+      continue;
+    }
+    const View* view = reconstruction_->View(view_id);
+    const Feature* feature = view->GetFeature(track_id);
+    if (feature != nullptr) {
+      pyramid_it->second.AddPoint(feature->point_);
+    }
+  }
+}
+
+void IncrementalReconstructionEstimator::AddTracksToVisibilityPyramids(
+    const std::unordered_set<TrackId>& track_ids) {
+  for (const TrackId track_id : track_ids) {
+    AddTrackToVisibilityPyramids(track_id);
+  }
+}
+
+void IncrementalReconstructionEstimator::
+    RemoveTrackObservationsFromVisibilityPyramids(const TrackId track_id,
+                                                  const Track& track) {
+  if (unlocalized_view_pyramids_.empty()) {
+    return;
+  }
+
+  for (const ViewId view_id : track.ViewIds()) {
+    auto pyramid_it = unlocalized_view_pyramids_.find(view_id);
+    if (pyramid_it == unlocalized_view_pyramids_.end()) {
+      continue;
+    }
+    const View* view = reconstruction_->View(view_id);
+    const Feature* feature = view->GetFeature(track_id);
+    if (feature != nullptr) {
+      pyramid_it->second.RemovePoint(feature->point_);
+    }
+  }
+}
+
+void IncrementalReconstructionEstimator::
+    RemoveUnestimatedTracksFromVisibilityPyramids() {
+  for (auto it = pyramid_estimated_tracks_.begin();
+       it != pyramid_estimated_tracks_.end();) {
+    const TrackId track_id = *it;
+    const Track* track = reconstruction_->Track(track_id);
+    if (track != nullptr && track->IsEstimated()) {
+      ++it;
+      continue;
+    }
+    if (track != nullptr) {
+      RemoveTrackObservationsFromVisibilityPyramids(track_id, *track);
+    }
+    it = pyramid_estimated_tracks_.erase(it);
+  }
+}
+
+void IncrementalReconstructionEstimator::
+    RemoveUnestimatedTracksFromVisibilityPyramids(
+        const std::unordered_set<TrackId>& candidate_tracks) {
+  for (const TrackId track_id : candidate_tracks) {
+    auto tracked_it = pyramid_estimated_tracks_.find(track_id);
+    if (tracked_it == pyramid_estimated_tracks_.end()) {
+      continue;
+    }
+    const Track* track = reconstruction_->Track(track_id);
+    if (track != nullptr && track->IsEstimated()) {
+      continue;
+    }
+    if (track != nullptr) {
+      RemoveTrackObservationsFromVisibilityPyramids(track_id, *track);
+    }
+    pyramid_estimated_tracks_.erase(tracked_it);
+  }
+}
+
+void IncrementalReconstructionEstimator::FindViewsToLocalize(
+    std::vector<ViewId>* views_to_localize) {
+  // Rank unlocalized views using their incrementally maintained visibility
+  // pyramids.
+  std::vector<std::pair<int, ViewId> > next_best_view_scores;
+  next_best_view_scores.reserve(unlocalized_view_pyramids_.size());
+  for (const auto& [view_id, pyramid] : unlocalized_view_pyramids_) {
+    // If enough 3d points are observed to localize the view then add the visibility score to the
     // candidate views to localize.
-    if (num_estimated_tracks >= kMinNumObserved3dPoints) {
+    if (pyramid.NumPoints() >= options_.min_num_absolute_pose_inliers) {
       next_best_view_scores.emplace_back(pyramid.ComputeScore(), view_id);
     }
   }
@@ -471,8 +839,10 @@ void IncrementalReconstructionEstimator::FindViewsToLocalize(
   std::sort(next_best_view_scores.begin(),
             next_best_view_scores.end(),
             std::greater<std::pair<int, ViewId> >());
-  for (int i = 0; i < next_best_view_scores.size(); i++) {
-    views_to_localize->emplace_back(next_best_view_scores[i].second);
+  views_to_localize->reserve(views_to_localize->size() +
+                             next_best_view_scores.size());
+  for (const auto& score_and_view : next_best_view_scores) {
+    views_to_localize->emplace_back(score_and_view.second);
   }
 }
 
@@ -480,12 +850,17 @@ void IncrementalReconstructionEstimator::EstimateStructure(
     const ViewId view_id) {
   // Estimate all tracks.
   TrackEstimator track_estimator(triangulation_options_, reconstruction_);
-  const std::vector<TrackId>& tracks_in_view =
-      reconstruction_->View(view_id)->TrackIds();
-  const std::unordered_set<TrackId> tracks_to_triangulate(
-      tracks_in_view.begin(), tracks_in_view.end());
+  const View* view = reconstruction_->View(view_id);
+  std::unordered_set<TrackId> tracks_to_triangulate;
+  tracks_to_triangulate.reserve(view->NumFeatures());
+  for (const auto& track_and_feature : view->Features()) {
+    tracks_to_triangulate.insert(track_and_feature.first);
+  }
   const TrackEstimator::Summary summary =
       track_estimator.EstimateTracks(tracks_to_triangulate);
+  if (visibility_pyramids_initialized_) {
+    AddTracksToVisibilityPyramids(summary.estimated_tracks);
+  }
 }
 
 double IncrementalReconstructionEstimator::UnoptimizedGrowthPercentage() {
@@ -493,13 +868,18 @@ double IncrementalReconstructionEstimator::UnoptimizedGrowthPercentage() {
          static_cast<double>(num_optimized_views_);
 }
 
-bool IncrementalReconstructionEstimator::FullBundleAdjustment() {
+bool IncrementalReconstructionEstimator::FullBundleAdjustment(
+    const bool is_final) {
   // Full bundle adjustment.
   LOG(INFO) << "Running full bundle adjustment on the entire reconstruction.";
 
   // Set up the BA options.
   bundle_adjustment_options_ =
       SetBundleAdjustmentOptions(options_, reconstructed_views_.size());
+  if (!is_final) {
+    SetIntermediateBundleAdjustmentTermination(options_,
+                                               &bundle_adjustment_options_);
+  }
 
   // Inner iterations are not really needed for incremental SfM because we are
   // *hopefully* already starting at a good local minima. Inner iterations are
@@ -520,6 +900,9 @@ bool IncrementalReconstructionEstimator::FullBundleAdjustment() {
           &tracks_to_optimize)) {
     SetTracksInViewsToUnestimated(
         reconstructed_views_, tracks_to_optimize, reconstruction_);
+    if (visibility_pyramids_initialized_) {
+      RemoveUnestimatedTracksFromVisibilityPyramids();
+    }
   } else {
     GetEstimatedTracksFromReconstruction(*reconstruction_, &tracks_to_optimize);
   }
@@ -535,10 +918,9 @@ bool IncrementalReconstructionEstimator::FullBundleAdjustment() {
                                         reconstruction_);
   num_optimized_views_ = reconstructed_views_.size();
 
-  const auto& track_ids = reconstruction_->TrackIds();
-  const std::unordered_set<TrackId> all_tracks(track_ids.begin(),
-                                               track_ids.end());
-  RemoveOutlierTracks(all_tracks, options_.max_reprojection_error_in_pixels);
+  // These are all estimated tracks, or those kept by the track subsampling.
+  RemoveOutlierTracks(tracks_to_optimize,
+                      options_.max_reprojection_error_in_pixels);
 
   return ba_summary.success;
 }
@@ -555,6 +937,8 @@ bool IncrementalReconstructionEstimator::PartialBundleAdjustment() {
   // Set up the BA options.
   bundle_adjustment_options_ =
       SetBundleAdjustmentOptions(options_, partial_ba_size);
+  SetIntermediateBundleAdjustmentTermination(options_,
+                                             &bundle_adjustment_options_);
 
   // Inner iterations are not really needed for incremental SfM because we are
   // *hopefully* already starting at a good local minima. Inner iterations are
@@ -567,8 +951,9 @@ bool IncrementalReconstructionEstimator::PartialBundleAdjustment() {
   BundleAdjustmentSummary ba_summary;
 
   // Get the views to optimize for partial BA.
-  std::unordered_set<ViewId> views_to_optimize(
-      reconstructed_views_.end() - partial_ba_size, reconstructed_views_.end());
+  const std::unordered_set<ViewId> views_to_optimize =
+      SelectViewsForPartialBundleAdjustment(
+          *reconstruction_, reconstructed_views_, partial_ba_size);
 
   // If desired, select good tracks to optimize for BA. This dramatically
   // reduces the number of parameters in bundle adjustment, and does a decent
@@ -585,14 +970,36 @@ bool IncrementalReconstructionEstimator::PartialBundleAdjustment() {
           &tracks_to_optimize)) {
     SetTracksInViewsToUnestimated(
         views_to_optimize, tracks_to_optimize, reconstruction_);
+    if (visibility_pyramids_initialized_) {
+      for (const ViewId view_to_optimize : views_to_optimize) {
+        const View* view = reconstruction_->View(view_to_optimize);
+        if (view == nullptr || !view->IsEstimated()) {
+          continue;
+        }
+        for (const auto& track_and_feature : view->Features()) {
+          const TrackId track_id = track_and_feature.first;
+          auto tracked_it = pyramid_estimated_tracks_.find(track_id);
+          if (tracked_it == pyramid_estimated_tracks_.end()) {
+            continue;
+          }
+          const Track* track = reconstruction_->Track(track_id);
+          if (track != nullptr && track->IsEstimated()) {
+            continue;
+          }
+          if (track != nullptr) {
+            RemoveTrackObservationsFromVisibilityPyramids(track_id, *track);
+          }
+          pyramid_estimated_tracks_.erase(tracked_it);
+        }
+      }
+    }
   } else {
     // If the track selection fails or is not desired, then add all tracks from
     // the views we wish to optimize.
     for (const ViewId view_to_optimize : views_to_optimize) {
       const View* view = reconstruction_->View(view_to_optimize);
-      const auto& tracks_in_view = view->TrackIds();
-      for (const TrackId track_in_view : tracks_in_view) {
-        tracks_to_optimize.insert(track_in_view);
+      for (const auto& track_and_feature : view->Features()) {
+        tracks_to_optimize.insert(track_and_feature.first);
       }
     }
   }
@@ -619,35 +1026,58 @@ void IncrementalReconstructionEstimator::RemoveOutlierTracks(
       SetOutlierTracksToUnestimated(tracks_to_check,
                                     max_reprojection_error_in_pixels,
                                     options_.min_triangulation_angle_degrees,
-                                    reconstruction_);
+                                    reconstruction_,
+                                    options_.num_threads);
   LOG(INFO) << num_points_removed << " outlier points were removed.";
+  if (num_points_removed > 0 && visibility_pyramids_initialized_) {
+    if (tracks_to_check.size() <= pyramid_estimated_tracks_.size()) {
+      RemoveUnestimatedTracksFromVisibilityPyramids(tracks_to_check);
+    } else {
+      RemoveUnestimatedTracksFromVisibilityPyramids();
+    }
+  }
 }
 
 void IncrementalReconstructionEstimator::SetUnderconstrainedAsUnestimated() {
   int num_underconstrained_views = -1;
   int num_underconstrained_tracks = -1;
+  int total_underconstrained_views = 0;
+  int total_underconstrained_tracks = 0;
   while (num_underconstrained_views != 0 && num_underconstrained_tracks != 0) {
     num_underconstrained_views =
         SetUnderconstrainedViewsToUnestimated(reconstruction_);
     num_underconstrained_tracks =
         SetUnderconstrainedTracksToUnestimated(reconstruction_);
+    total_underconstrained_views += num_underconstrained_views;
+    total_underconstrained_tracks += num_underconstrained_tracks;
+  }
+
+  // Sync any tracks that became underconstrained before rebuilding pyramids for
+  // views returned to unlocalized_views_.
+  if (total_underconstrained_tracks > 0 && visibility_pyramids_initialized_) {
+    RemoveUnestimatedTracksFromVisibilityPyramids();
   }
 
   // If any views were removed then we need to update the localization container
   // so that we can try to re-estimate the view.
-  if (num_underconstrained_views > 0) {
+  if (total_underconstrained_views > 0) {
     const auto& view_ids = view_graph_->ViewIds();
     for (const ViewId view_id : view_ids) {
       const theia::View* view = reconstruction_->View(view_id);
       if (view != nullptr && !view->IsEstimated() &&
           !ContainsKey(unlocalized_views_, view_id)) {
         unlocalized_views_.insert(view_id);
+        if (visibility_pyramids_initialized_) {
+          AddViewToVisibilityPyramids(view_id);
+        }
 
         // Remove the view from the list of localized views.
         auto view_to_remove = std::find(
             reconstructed_views_.begin(), reconstructed_views_.end(), view_id);
-        reconstructed_views_.erase(view_to_remove);
-        --num_optimized_views_;
+        if (view_to_remove != reconstructed_views_.end()) {
+          reconstructed_views_.erase(view_to_remove);
+          --num_optimized_views_;
+        }
       }
     }
   }

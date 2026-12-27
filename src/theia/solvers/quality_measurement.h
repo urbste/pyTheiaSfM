@@ -71,6 +71,28 @@ class QualityMeasurement {
     return ComputeCost(residuals, &scratch_inliers);
   }
 
+  // Returns true if the quality metric can be computed directly inside
+  // Estimator::FastScore() (i.e. InlierSupport or MLEQualityMeasurement)
+  // without allocating a residuals vector.
+  virtual bool SupportsDirectScoring() const { return false; }
+
+  // When SupportsDirectScoring() is true, returns true for truncated MLE
+  // scoring (MLEQualityMeasurement) and false for outlier-count scoring
+  // (InlierSupport).
+  virtual bool IsMle() const { return false; }
+
+  // When IsMle() is true, the cost of a model is at least *factor times its
+  // truncated (MLE) cost sum_i min(r_i, *threshold). Used to reject a model from
+  // the fast truncated score before the full cost is computed.
+  virtual void MleLowerBound(double* threshold, double* factor) const {
+    *threshold = error_thresh_;
+    *factor = 1.0;
+  }
+
+  // True for MagsacQualityMeasurement, whose cost also ranks the models of the
+  // local optimization.
+  virtual bool IsMarginalized() const { return false; }
+
  protected:
   double error_thresh_;
 };

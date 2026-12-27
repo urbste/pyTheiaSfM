@@ -35,12 +35,80 @@
 #ifndef THEIA_SFM_BUNDLE_ADJUSTMENT_GRAVITY_ERROR_H_
 #define THEIA_SFM_BUNDLE_ADJUSTMENT_GRAVITY_ERROR_H_
 
-#include <ceres/ceres.h>
-#include <ceres/rotation.h>
+#include <cmath>
 
 #include <Eigen/Core>
 
+#include "theia/math/rotation_utils.h"
+#include "theia/opt/cost_function.h"
+#include "theia/sfm/camera/camera.h"
+
 namespace theia {
+
+namespace gravity_error_detail {
+
+inline Eigen::Matrix3d Skew(const Eigen::Vector3d& v) {
+  Eigen::Matrix3d S;
+  S << 0.0, -v[2], v[1], v[2], 0.0, -v[0], -v[1], v[0], 0.0;
+  return S;
+}
+
+inline Eigen::Matrix3d RightJacobian(const double* aa) {
+  const double th2 = aa[0] * aa[0] + aa[1] * aa[1] + aa[2] * aa[2];
+  double A, B;
+  if (th2 < 1e-8) {
+    A = 0.5 - th2 / 24.0;
+    B = 1.0 / 6.0 - th2 / 120.0;
+  } else {
+    const double th = std::sqrt(th2);
+    A = (1.0 - std::cos(th)) / th2;
+    B = (th - std::sin(th)) / (th2 * th);
+  }
+  Eigen::Matrix3d W;
+  W << 0.0, -aa[2], aa[1], aa[2], 0.0, -aa[0], -aa[1], aa[0], 0.0;
+  return Eigen::Matrix3d::Identity() - A * W + B * (W * W);
+}
+
+}  // namespace gravity_error_detail
+
+class AnalyticGravityError : public theia::opt::SizedCostFunction<3, 6> {
+ public:
+  AnalyticGravityError(const Eigen::Vector3d& gravity_world_direction,
+                       const Eigen::Vector3d& gravity_prior,
+                       const Eigen::Matrix3d& gravity_prior_sqrt_information)
+      : gravity_world_direction_(gravity_world_direction),
+        gravity_prior_(gravity_prior),
+        gravity_prior_sqrt_information_(gravity_prior_sqrt_information),
+        skew_g_world_(gravity_error_detail::Skew(gravity_world_direction)) {}
+  ~AnalyticGravityError() override = default;
+
+  bool Evaluate(double const* const* parameters,
+                double* residuals,
+                double** jacobians) const override {
+    const double* aa = parameters[0] + Camera::ORIENTATION;
+    Eigen::Matrix3d R;
+    theia::AngleAxisToRotationMatrix(aa, R.data());
+    const Eigen::Vector3d g_cam = R * gravity_world_direction_;
+
+    Eigen::Map<Eigen::Vector3d> res(residuals);
+    res = gravity_prior_sqrt_information_ * (g_cam - gravity_prior_);
+
+    if (jacobians != nullptr && jacobians[0] != nullptr) {
+      Eigen::Map<Eigen::Matrix<double, 3, 6, Eigen::RowMajor>> J(jacobians[0]);
+      J.block<3, 3>(0, Camera::POSITION).setZero();
+      J.block<3, 3>(0, Camera::ORIENTATION) =
+          -gravity_prior_sqrt_information_ * R * skew_g_world_ *
+          gravity_error_detail::RightJacobian(aa);
+    }
+    return true;
+  }
+
+ private:
+  const Eigen::Vector3d gravity_world_direction_;
+  const Eigen::Vector3d gravity_prior_;
+  const Eigen::Matrix3d gravity_prior_sqrt_information_;
+  const Eigen::Matrix3d skew_g_world_;
+};
 
 struct GravityError {
  public:
@@ -56,7 +124,7 @@ struct GravityError {
     Eigen::Map<Eigen::Matrix<T, 3, 1>> res(residual);
     Eigen::Matrix<T, 3, 1> g_world = gravity_world_direction_.cast<T>();
     Eigen::Matrix<T, 3, 1> gravity_in_camera;
-    ceres::AngleAxisRotatePoint(camera_extrinsics + Camera::ORIENTATION,
+    theia::AngleAxisRotatePoint(camera_extrinsics + Camera::ORIENTATION,
                                 g_world.data(),
                                 gravity_in_camera.data());
 
@@ -65,17 +133,13 @@ struct GravityError {
     return true;
   }
 
-  static ceres::CostFunction* Create(
+  static theia::opt::CostFunction* Create(
       const Eigen::Vector3d& gravity_world_direction,
       const Eigen::Vector3d& gravity_prior,
       const Eigen::Matrix3d& gravity_prior_sqrt_information) {
-    static const int kParameterSize = 6;
-    static const int kNumResiduals = 3;
-    return new ceres::
-        AutoDiffCostFunction<GravityError, kNumResiduals, kParameterSize>(
-            new GravityError(gravity_world_direction,
-                             gravity_prior,
-                             gravity_prior_sqrt_information));
+    return new AnalyticGravityError(gravity_world_direction,
+                                    gravity_prior,
+                                    gravity_prior_sqrt_information);
   }
 
  private:

@@ -1,0 +1,42 @@
+# Benchmark configuration. Every deviation from a tool's defaults is listed here.
+
+[run]
+repetitions = 3
+threads = 0            # 0: number of physical cores; the same for every tool
+pin_cpus = true        # additionally restrict each process to `threads` physical cores
+timeout_s = 7200       # per process
+max_load = 1.0         # 1 min load average allowed before a run starts
+max_busy_percent = 10  # CPU use by other processes allowed between two runs
+cooldown_s = 300       # how long to wait for that before marking a run invalid
+order_seed = 20261222
+
+[data]
+scenes = ["courtyard", "delivery_area", "electro", "facade", "kicker", "meadow",
+          "office", "pipes", "playground", "relief", "relief_2", "terrace", "terrains"]
+long_edge = 3200       # images are resampled once; all tools get the same pixels
+jpeg_quality = 95
+intrinsics = "fixed"   # "fixed": ground-truth K held constant; "refine": focal length is optimized
+
+[frontend]             # pycolmap SIFT + exhaustive matching, defaults
+max_num_features = 8192
+# COLMAP's CPU SIFT needs about 1.9 GB per thread at 3200 px. 4 threads were as
+# fast as 5 or 6 on a 13 GB laptop, where 8 swap; the features are identical.
+max_extraction_threads = 4
+
+[tools]
+track_a = ["pytheia-global", "pytheia-incremental", "colmap-global",
+           "colmap-incremental", "openmvg-global", "openmvg-incremental"]
+track_b = ["pytheia-global", "pytheia-incremental", "colmap-global",
+           "colmap-incremental", "openmvg-global", "openmvg-incremental"]
+
+[pytheia]
+# TrackBuilder limits: the defaults of theia::ReconstructionBuilderOptions.
+min_track_length = 2
+max_track_length = 50
+# Relative poses for the view graph: "own" = pyTheia estimates them from the shared
+# inliers (timed as part of mapping); "colmap" = decomposed from COLMAP's E matrices.
+two_view = "own"
+
+[openmvg]
+# Track B only. Left at the openmvg-sfm defaults: ALP detector, HNSW matcher,
+# images downscaled to 1600 px before feature extraction.

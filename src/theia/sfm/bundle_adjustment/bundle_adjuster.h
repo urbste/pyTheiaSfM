@@ -35,11 +35,15 @@
 #ifndef THEIA_SFM_BUNDLE_ADJUSTMENT_BUNDLE_ADJUSTER_H_
 #define THEIA_SFM_BUNDLE_ADJUSTMENT_BUNDLE_ADJUSTER_H_
 
-#include <ceres/ceres.h>
-#include <ceres/types.h>
 #include <array>
 #include <unordered_map>
 #include <unordered_set>
+
+#include "theia/opt/covariance.h"
+#include "theia/opt/loss_function.h"
+#include "theia/opt/problem.h"
+#include "theia/opt/solver.h"
+#include "theia/opt/solver_types.h"
 
 #include "theia/sfm/bundle_adjustment/bundle_adjustment.h"
 #include "theia/sfm/feature.h"
@@ -107,11 +111,16 @@ class BundleAdjuster {
   // and tracks with bundle adjustment.
   BundleAdjustmentSummary Optimize();
 
-  // Get covariance for a single track
+  // Residuals minus free parameters of the problem, i.e. the degrees of freedom
+  // behind the empirical variance factor. Call after Optimize().
+  int Redundancy() const;
+
+  // Get the 3x3 covariance of the Euclidean point (X / w) of a single track.
+  // Fails for constant tracks, points at infinity and inverse depth tracks.
   bool GetCovarianceForTrack(const TrackId track_id,
                              Eigen::Matrix3d* covariance_matrix);
 
-  // Get covariance for all tracks
+  // The same for several tracks.
   bool GetCovarianceForTracks(
       const std::vector<TrackId>& track_ids,
       std::map<TrackId, Eigen::Matrix3d>* covariance_matrices);
@@ -125,8 +134,9 @@ class BundleAdjuster {
     
   void SetCameraExtrinsicsConstant(const ViewId view_id);
 
-  // Register camera extrinsics (and intrinsics for Schur ordering) in the Ceres
-  // problem when inverse-depth BA has not yet added residuals for this view.
+  // Register camera extrinsics (and intrinsics for Schur ordering) in the
+  // optimization problem when inverse-depth BA has not yet added residuals for
+  // this view.
   void EnsureViewExtrinsicsInProblem(const ViewId view_id);
 
   bool IsViewInProblem(const ViewId view_id) const;
@@ -179,6 +189,9 @@ class BundleAdjuster {
 
   // Add all camera extrinsics and intrinsics to the optimization problem.
   void SetCameraExtrinsicsParameterization();
+
+  // Whether the point of the track has a covariance. Logs why if not.
+  bool HasPointCovariance(const TrackId track_id) const;
   void SetCameraIntrinsicsParameterization();
 
   // Get the camera intrinsics model for the intrinsics group.
@@ -199,8 +212,8 @@ class BundleAdjuster {
 
   // Removes the parameter blocks of optimized views and tracks that never
   // received a residual block (and are therefore not in the problem) from the
-  // linear solver ordering. Ceres requires the ordering to match the blocks of
-  // the problem exactly.
+  // linear solver ordering. The ordering must match the blocks of the problem
+  // exactly.
   void RemoveBlocksNotInProblemFromOrdering();
 
   // Add the reprojection error residual to the problem.
@@ -250,28 +263,28 @@ class BundleAdjuster {
   Reconstruction* reconstruction_;
   Timer timer_;
 
-  // Ceres problem for optimization.
-  std::unique_ptr<ceres::Problem> problem_;
-  ceres::Solver::Options solver_options_;
+  // Optimization problem.
+  std::unique_ptr<theia::opt::Problem> problem_;
+  theia::opt::Solver::Options solver_options_;
 
   // The potentially robust loss function to use for reprojection error
   // minimization.
-  std::unique_ptr<ceres::LossFunction> loss_function_;
+  std::unique_ptr<theia::opt::LossFunction> loss_function_;
 
   // The potentially robust loss function to use for reprojection error
   // minimization.
-  std::unique_ptr<ceres::LossFunction> depth_prior_loss_function_;
+  std::unique_ptr<theia::opt::LossFunction> depth_prior_loss_function_;
 
   // Loss for point (track position) priors. Null (plain quadratic) when
   // robust_loss_width_point_prior is 0.
-  std::unique_ptr<ceres::LossFunction> point_prior_loss_function_;
+  std::unique_ptr<theia::opt::LossFunction> point_prior_loss_function_;
 
   // Set once the warning about unsupported point priors with inverse depth has
   // been logged.
   bool warned_point_prior_inverse_depth_ = false;
 
   // The parameter group ordering for bundle adjustment.
-  ceres::ParameterBlockOrdering* parameter_ordering_;
+  theia::opt::ParameterBlockOrdering* parameter_ordering_;
 
   // The optimized views.
   std::unordered_set<ViewId> optimized_views_;
@@ -289,7 +302,7 @@ class BundleAdjuster {
       potentially_constant_camera_intrinsics_groups_;
 
   // Covariance estimator
-  ceres::Covariance::Options covariance_options_;
+  theia::opt::Covariance::Options covariance_options_;
 
   // Rig captures added with AddRigCapture(). Each capture owns one shared
   // parameter block in the Camera extrinsics layout: [position(3),

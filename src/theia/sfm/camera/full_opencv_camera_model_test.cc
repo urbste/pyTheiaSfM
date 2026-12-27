@@ -6,9 +6,9 @@
 #include <Eigen/Dense>
 
 #include "gtest/gtest.h"
-#include <ceres/jet.h>
 #include <math.h>
 
+#include "theia/math/jet.h"
 #include "theia/sfm/camera/full_opencv_camera_model.h"
 #include "theia/util/random.h"
 
@@ -183,7 +183,7 @@ TEST(FullOpenCVCameraModel, ProjectionJetMatchesFiniteDifference) {
   camera.SetRadialDistortion(0.02, -0.005, 0.001, 0.0, 0.0, 0.0);
   camera.SetTangentialDistortion(0.001, -0.0007);
 
-  using JetT = ceres::Jet<double, FullOpenCVCameraModel::kIntrinsicsSize>;
+  using JetT = theia::Jet<double, FullOpenCVCameraModel::kIntrinsicsSize>;
   JetT jet_params[FullOpenCVCameraModel::kIntrinsicsSize];
   for (int i = 0; i < FullOpenCVCameraModel::kIntrinsicsSize; ++i) {
     jet_params[i] = JetT(camera.GetParameter(i), i);

@@ -72,6 +72,9 @@ class InlierSupport : public QualityMeasurement {
     }
     return residuals.size() - num_inliers;
   }
+
+  bool SupportsDirectScoring() const override { return true; }
+  bool IsMle() const override { return false; }
 };
 
 }  // namespace theia

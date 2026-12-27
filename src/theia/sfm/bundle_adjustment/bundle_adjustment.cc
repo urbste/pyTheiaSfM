@@ -32,6 +32,7 @@
 // Please contact the author of this library if you have any questions.
 // Author: Chris Sweeney (cmsweeney@cs.ucsb.edu)
 
+#include "theia/sfm/init_free/parallel_for.h"
 #include "theia/sfm/bundle_adjustment/bundle_adjustment.h"
 
 #include <glog/logging.h>
@@ -40,6 +41,8 @@
 #include <unordered_set>
 
 #include "theia/sfm/bundle_adjustment/bundle_adjuster.h"
+#include "theia/sfm/bundle_adjustment/fast_bundle_adjuster.h"
+#include "theia/sfm/bundle_adjustment/fast_rig_bundle_adjuster.h"
 #include "theia/sfm/reconstruction.h"
 #include "theia/sfm/types.h"
 
@@ -87,16 +90,22 @@ void UpdateHomogeneousPoint(
 
 // Refreshes the reference bearing vector and the inverse depth from the 3D
 // points. Tracks that can not be represented keep their previous values.
+// The tracks must be distinct: each one is written by one thread only.
 void UpdateInverseDepth(
   const std::vector<theia::TrackId>& track_ids,
-  theia::Reconstruction& recon) {
-  for (const auto& track_id : track_ids) {
-    const theia::Track* track = recon.Track(track_id);
-    if (track == nullptr || !track->IsEstimated()) {
-      continue;
-    }
-    recon.InitializeTrackInverseDepth(track_id);
-  }
+  theia::Reconstruction& recon,
+  const int num_threads = 1) {
+  ParallelFor(
+      std::max(1, num_threads), static_cast<int>(track_ids.size()), 1024,
+      [&](const int begin, const int end, const int) {
+        for (int i = begin; i < end; ++i) {
+          const theia::Track* track = recon.Track(track_ids[i]);
+          if (track == nullptr || !track->IsEstimated()) {
+            continue;
+          }
+          recon.InitializeTrackInverseDepth(track_ids[i]);
+        }
+      });
 }
 
 // Same as UpdateInverseDepth for all tracks whose reference view is one of the
@@ -135,6 +144,20 @@ BundleAdjustmentSummary BundleAdjustPartialReconstruction(
     Reconstruction* reconstruction) {
   CHECK_NOTNULL(reconstruction);
 
+  if (options.backend != BundleAdjustmentBackend::GENERAL) {
+    BundleAdjustmentSummary fast_summary;
+    const std::unordered_set<ViewId> empty_const_views;
+    const std::unordered_set<TrackId> empty_const_tracks;
+    const std::vector<RelativePoseConstraint> empty_rel;
+    if (TryFastBundleAdjust(options, view_ids, empty_const_views, track_ids,
+                            empty_const_tracks, empty_rel, reconstruction,
+                            &fast_summary)) {
+      const std::vector<TrackId> tracks(track_ids.begin(), track_ids.end());
+      UpdateInverseDepth(tracks, *reconstruction, options.num_threads);
+      return fast_summary;
+    }
+  }
+
   BundleAdjuster bundle_adjuster(options, reconstruction);
   if (options.use_inverse_depth_parametrization) {
     // Only the requested views are optimized; all other observing views stay
@@ -158,7 +181,7 @@ BundleAdjustmentSummary BundleAdjustPartialReconstruction(
     UpdateHomogeneousPoint(OptimizedTrackIdVector(bundle_adjuster),
                            *reconstruction);
   } else {
-    UpdateInverseDepth(tracks, *reconstruction);
+    UpdateInverseDepth(tracks, *reconstruction, options.num_threads);
   }
 
   return summary;
@@ -182,6 +205,25 @@ BundleAdjustPartialViewsConstant(const BundleAdjustmentOptions &options,
                                  const std::vector<ViewId> &const_view_ids,
                                  Reconstruction *reconstruction) {
   CHECK_NOTNULL(reconstruction);
+
+  if (options.backend != BundleAdjustmentBackend::GENERAL) {
+    BundleAdjustmentSummary fast_summary;
+    const std::unordered_set<ViewId> var_set(var_view_ids.begin(),
+                                             var_view_ids.end());
+    const std::unordered_set<ViewId> const_set(const_view_ids.begin(),
+                                               const_view_ids.end());
+    const auto& all_tids = reconstruction->TrackIds();
+    const std::unordered_set<TrackId> track_set(all_tids.begin(),
+                                                all_tids.end());
+    const std::unordered_set<TrackId> empty_const_tracks;
+    const std::vector<RelativePoseConstraint> empty_rel;
+    if (TryFastBundleAdjust(options, var_set, const_set, track_set,
+                            empty_const_tracks, empty_rel, reconstruction,
+                            &fast_summary)) {
+      UpdateInverseDepth(all_tids, *reconstruction);
+      return fast_summary;
+    }
+  }
 
   BundleAdjuster bundle_adjuster(options, reconstruction);
   
@@ -220,6 +262,25 @@ BundleAdjustmentSummary BundleAdjustReconstructionWithConstantTracks(
   // with it, so this entry point always optimizes XYZ points.
   BundleAdjustmentOptions ba_options = options;
   ba_options.use_inverse_depth_parametrization = false;
+
+  if (ba_options.backend != BundleAdjustmentBackend::GENERAL) {
+    BundleAdjustmentSummary fast_summary;
+    const std::unordered_set<ViewId> var_views(view_ids.begin(),
+                                               view_ids.end());
+    const std::unordered_set<ViewId> empty_const_views;
+    std::unordered_set<TrackId> var_tracks;
+    var_tracks.reserve(track_ids.size());
+    for (const TrackId tid : track_ids) {
+      if (constant_track_ids.count(tid) == 0) var_tracks.insert(tid);
+    }
+    const std::vector<RelativePoseConstraint> empty_rel;
+    if (TryFastBundleAdjust(ba_options, var_views, empty_const_views,
+                            var_tracks, constant_track_ids, empty_rel,
+                            reconstruction, &fast_summary)) {
+      UpdateInverseDepth(track_ids, *reconstruction);
+      return fast_summary;
+    }
+  }
 
   BundleAdjuster bundle_adjuster(ba_options, reconstruction);
   for (const ViewId view_id : view_ids) {
@@ -359,6 +420,23 @@ BundleAdjustmentSummary BundleAdjustReconstructionWithRelativePoseEdges(
     ba_options.use_inner_iterations = false;
   }
 
+  if (ba_options.backend != BundleAdjustmentBackend::GENERAL) {
+    BundleAdjustmentSummary fast_summary;
+    const std::unordered_set<ViewId> var_views(view_ids.begin(),
+                                               view_ids.end());
+    const std::unordered_set<ViewId> empty_const_views;
+    const std::unordered_set<TrackId> var_tracks(track_ids.begin(),
+                                                 track_ids.end());
+    const std::unordered_set<TrackId> empty_const_tracks;
+    if (TryFastBundleAdjust(ba_options, var_views, empty_const_views,
+                            var_tracks, empty_const_tracks,
+                            relative_pose_constraints, reconstruction,
+                            &fast_summary)) {
+      UpdateInverseDepth(track_ids, *reconstruction);
+      return fast_summary;
+    }
+  }
+
   BundleAdjuster bundle_adjuster(ba_options, reconstruction);
   if (ba_options.use_inverse_depth_parametrization) {
     for (const TrackId track_id : track_ids) {
@@ -405,6 +483,23 @@ BundleAdjustmentSummary BundleAdjustPartialViewsConstantWithRelativePoseEdges(
     ba_options.use_inner_iterations = false;
   }
 
+  if (ba_options.backend != BundleAdjustmentBackend::GENERAL) {
+    BundleAdjustmentSummary fast_summary;
+    const std::unordered_set<ViewId> var_set(var_view_ids.begin(),
+                                             var_view_ids.end());
+    const std::unordered_set<ViewId> const_set(const_view_ids.begin(),
+                                               const_view_ids.end());
+    const std::unordered_set<TrackId> var_tracks(track_ids.begin(),
+                                                 track_ids.end());
+    const std::unordered_set<TrackId> empty_const_tracks;
+    if (TryFastBundleAdjust(ba_options, var_set, const_set, var_tracks,
+                            empty_const_tracks, relative_pose_constraints,
+                            reconstruction, &fast_summary)) {
+      UpdateInverseDepth(track_ids, *reconstruction);
+      return fast_summary;
+    }
+  }
+
   BundleAdjuster bundle_adjuster(ba_options, reconstruction);
   SetupPartialViewsConstantBundleAdjuster(
       ba_options, var_view_ids, const_view_ids, reconstruction, &bundle_adjuster);
@@ -420,6 +515,23 @@ BundleAdjustmentSummary BundleAdjustReconstruction(
     const BundleAdjustmentOptions& options, Reconstruction* reconstruction) {
   const auto& view_ids = reconstruction->ViewIds();
   const auto& track_ids = reconstruction->TrackIds();
+
+  if (options.backend != BundleAdjustmentBackend::GENERAL) {
+    BundleAdjustmentSummary fast_summary;
+    const std::unordered_set<ViewId> var_views(view_ids.begin(),
+                                               view_ids.end());
+    const std::unordered_set<ViewId> empty_const_views;
+    const std::unordered_set<TrackId> var_tracks(track_ids.begin(),
+                                                 track_ids.end());
+    const std::unordered_set<TrackId> empty_const_tracks;
+    const std::vector<RelativePoseConstraint> empty_rel;
+    if (TryFastBundleAdjust(options, var_views, empty_const_views, var_tracks,
+                            empty_const_tracks, empty_rel, reconstruction,
+                            &fast_summary)) {
+      UpdateInverseDepth(track_ids, *reconstruction);
+      return fast_summary;
+    }
+  }
 
   BundleAdjuster bundle_adjuster(options, reconstruction);
   if (options.use_inverse_depth_parametrization) {
@@ -460,6 +572,14 @@ BundleAdjustmentSummary BundleAdjustRigReconstruction(
   const auto& view_ids = reconstruction->ViewIds();
   const auto& track_ids = reconstruction->TrackIds();
 
+  if (ba_options.backend != BundleAdjustmentBackend::GENERAL) {
+    BundleAdjustmentSummary fast_summary;
+    if (TryFastRigBundleAdjust(ba_options, reconstruction, &fast_summary)) {
+      UpdateInverseDepth(track_ids, *reconstruction);
+      return fast_summary;
+    }
+  }
+
   BundleAdjuster bundle_adjuster(ba_options, reconstruction);
   // Register the rig captures before the views and tracks: member views are
   // then excluded from AddView() and attached to the capture poses by AddTrack().
@@ -488,7 +608,7 @@ BundleAdjustmentSummary BundleAdjustView(const BundleAdjustmentOptions& options,
                                          const ViewId view_id,
                                          Reconstruction* reconstruction) {
   BundleAdjustmentOptions ba_options = options;
-  ba_options.linear_solver_type = ceres::DENSE_QR;
+  ba_options.linear_solver_type = theia::opt::DENSE_QR;
   ba_options.use_inner_iterations = false;
   ba_options.use_inverse_depth_parametrization = false;
 
@@ -508,7 +628,7 @@ BundleAdjustmentSummary BundleAdjustViews(
     const std::vector<ViewId>& view_ids_to_optimize,
     Reconstruction* reconstruction) {
   BundleAdjustmentOptions ba_options = options;
-  ba_options.linear_solver_type = ceres::DENSE_QR;
+  ba_options.linear_solver_type = theia::opt::DENSE_QR;
   ba_options.use_inner_iterations = false;
   ba_options.use_inverse_depth_parametrization = false;
 
@@ -530,7 +650,7 @@ BundleAdjustmentSummary BundleAdjustTrack(
     const TrackId track_id,
     Reconstruction* reconstruction) {
   BundleAdjustmentOptions ba_options = options;
-  ba_options.linear_solver_type = ceres::DENSE_QR;
+  ba_options.linear_solver_type = theia::opt::DENSE_QR;
   ba_options.use_inner_iterations = false;
 
   BundleAdjuster bundle_adjuster(ba_options, reconstruction);
@@ -560,7 +680,7 @@ BundleAdjustmentSummary BundleAdjustTrack(
     Matrix3d* empirical_covariance_matrix,
     double* empirical_variance_factor) {
   BundleAdjustmentOptions ba_options = options;
-  ba_options.linear_solver_type = ceres::DENSE_QR;
+  ba_options.linear_solver_type = theia::opt::DENSE_QR;
   ba_options.use_inner_iterations = false;
   ba_options.use_homogeneous_point_parametrization = true;
   ba_options.use_inverse_depth_parametrization = false;
@@ -577,9 +697,7 @@ BundleAdjustmentSummary BundleAdjustTrack(
       summary.success = false;
       *empirical_variance_factor = 1.0;
     } else {
-      // now get redundancy
-      const double redundancy =
-          reconstruction->Track(track_id)->NumViews() * 2 - 3;
+      const double redundancy = bundle_adjuster.Redundancy();
       *empirical_variance_factor = (2.0 * summary.final_cost) / redundancy;
       *empirical_covariance_matrix *= *empirical_variance_factor;
     }
@@ -600,7 +718,7 @@ BundleAdjustmentSummary BundleAdjustTracks(
     std::map<TrackId, Eigen::Matrix3d>* empirical_covariance_matrices,
     double* empirical_variance_factor) {
   BundleAdjustmentOptions ba_options = options;
-  ba_options.linear_solver_type = ceres::DENSE_QR;
+  ba_options.linear_solver_type = theia::opt::DENSE_QR;
   ba_options.use_inner_iterations = false;
   ba_options.use_homogeneous_point_parametrization = true;
   ba_options.use_inverse_depth_parametrization = false; 
@@ -623,11 +741,10 @@ BundleAdjustmentSummary BundleAdjustTracks(
     } else {
       // now get redundancy to calculate empirical covariance matrix
       int nr_obs = 0;
-      double total_nr_vars = tracks_to_optimize.size() * 3.0;
       for (const auto& t : tracks_to_optimize) {
         nr_obs += reconstruction->Track(t)->NumViews();
       }
-      const double redundancy = nr_obs * 2 - total_nr_vars;
+      const double redundancy = bundle_adjuster.Redundancy();
 
       *empirical_variance_factor = (2.0 * summary.final_cost) / redundancy;
       for (auto& cov : *empirical_covariance_matrices) {
@@ -655,7 +772,7 @@ BundleAdjustmentSummary BundleAdjustTracks(
     const std::vector<TrackId>& tracks_to_optimize,
     Reconstruction* reconstruction) {
   BundleAdjustmentOptions ba_options = options;
-  ba_options.linear_solver_type = ceres::DENSE_QR;
+  ba_options.linear_solver_type = theia::opt::DENSE_QR;
   ba_options.use_inner_iterations = false;
 
   BundleAdjuster bundle_adjuster(ba_options, reconstruction);
@@ -688,7 +805,7 @@ BundleAdjustmentSummary BundleAdjustView(const BundleAdjustmentOptions& options,
                                          Matrix6d* empirical_covariance_matrix,
                                          double* empirical_variance_factor) {
   BundleAdjustmentOptions ba_options = options;
-  ba_options.linear_solver_type = ceres::DENSE_QR;
+  ba_options.linear_solver_type = theia::opt::DENSE_QR;
   ba_options.use_inner_iterations = false;
   ba_options.use_inverse_depth_parametrization = false;
 
@@ -705,9 +822,7 @@ BundleAdjustmentSummary BundleAdjustView(const BundleAdjustmentOptions& options,
       summary.success = false;
       *empirical_variance_factor = 1.0;
     } else {
-      // now get redundancy
-      const double redundancy =
-          reconstruction->View(view_id)->NumFeatures() * 2 - 6;
+      const double redundancy = bundle_adjuster.Redundancy();
       *empirical_variance_factor = (2.0 * summary.final_cost) / redundancy;
       *empirical_covariance_matrix *= *empirical_variance_factor;
     }
@@ -722,7 +837,7 @@ BundleAdjustmentSummary BundleAdjustViews(
     std::map<ViewId, Matrix6d>* empirical_covariance_matrices,
     double* empirical_variance_factor) {
   BundleAdjustmentOptions ba_options = options;
-  ba_options.linear_solver_type = ceres::DENSE_QR;
+  ba_options.linear_solver_type = theia::opt::DENSE_QR;
   ba_options.use_inner_iterations = false;
   ba_options.use_inverse_depth_parametrization = false;
 
@@ -742,11 +857,10 @@ BundleAdjustmentSummary BundleAdjustViews(
     } else {
       // now get redundancy to calculate empirical covariance matrix
       int nr_obs = 0;
-      double total_nr_vars = view_ids.size() * 6.0;
       for (const auto& v : view_ids) {
         nr_obs += reconstruction->View(v)->NumFeatures();
       }
-      const double redundancy = nr_obs * 2 - total_nr_vars;
+      const double redundancy = bundle_adjuster.Redundancy();
 
       *empirical_variance_factor = (2.0 * summary.final_cost) / redundancy;
       for (auto& cov : *empirical_covariance_matrices) {

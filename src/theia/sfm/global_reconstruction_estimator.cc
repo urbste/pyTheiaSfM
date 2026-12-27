@@ -35,10 +35,14 @@
 #include "theia/sfm/global_reconstruction_estimator.h"
 
 #include <Eigen/Core>
+#include <Eigen/Eigenvalues>
 #include <iostream>
+#include <cmath>
 #include <memory>
 #include <sstream>  // NOLINT
 
+#include "theia/math/rotation_utils.h"
+#include "theia/math/util.h"
 #include "theia/sfm/bundle_adjustment/bundle_adjustment.h"
 #include "theia/sfm/estimate_track.h"
 #include "theia/sfm/extract_maximally_parallel_rigid_subgraph.h"
@@ -65,10 +69,12 @@
 #include "theia/sfm/set_camera_intrinsics_from_priors.h"
 #include "theia/sfm/set_outlier_tracks_to_unestimated.h"
 #include "theia/sfm/twoview_info.h"
+#include "theia/sfm/view_graph/is_view_graph_parallel_rigid.h"
 #include "theia/sfm/view_graph/orientations_from_maximum_spanning_tree.h"
 #include "theia/sfm/view_graph/remove_disconnected_view_pairs.h"
 #include "theia/sfm/view_graph/view_graph.h"
 #include "theia/solvers/sample_consensus_estimator.h"
+#include "theia/util/map_util.h"
 #include "theia/util/random.h"
 #include "theia/util/timer.h"
 
@@ -110,6 +116,43 @@ void SetUnderconstrainedAsUnestimated(Reconstruction* reconstruction) {
     num_underconstrained_tracks =
         SetUnderconstrainedTracksToUnestimated(reconstruction);
   }
+}
+
+// Whether at least three views have translation directions which are all nearly
+// parallel, e.g. cameras on a line. Such directions leave the spacing of the
+// cameras free although the view graph may be parallel rigid, which only holds
+// for positions in general configuration.
+bool HasOnlyParallelTranslationDirections(
+    const std::unordered_map<ViewIdPair, TwoViewInfo>& view_pairs,
+    const std::unordered_map<ViewId, Vector3d>& orientations) {
+  // The root mean square angle to the common axis below which the directions
+  // count as parallel: of the order of the error of an estimated relative
+  // translation direction, so smaller angles do not tell the spacing.
+  static const double kMaxRmsAngleDegrees = 3.0;
+  std::unordered_set<ViewId> views;
+  Eigen::Matrix3d scatter = Eigen::Matrix3d::Zero();
+  for (const auto& [view_ids, info] : view_pairs) {
+    Eigen::Matrix3d rotation;
+    AngleAxisToRotationMatrix(
+        FindOrDie(orientations, view_ids.first).data(), rotation.data());
+    const Vector3d direction =
+        (rotation.transpose() * info.position_2).normalized();
+    scatter += direction * direction.transpose();
+    views.insert(view_ids.first);
+    views.insert(view_ids.second);
+  }
+  if (views.size() < 3) {
+    return false;
+  }
+  // The largest eigenvalue of the normalized scatter matrix is the mean squared
+  // cosine of the angles to the common axis.
+  const double mean_squared_cosine =
+      Eigen::SelfAdjointEigenSolver<Eigen::Matrix3d>(scatter /
+                                                     view_pairs.size())
+          .eigenvalues()
+          .maxCoeff();
+  const double max_sine = std::sin(DegToRad(kMaxRmsAngleDegrees));
+  return 1.0 - mean_squared_cosine < max_sine * max_sine;
 }
 
 }  // namespace
@@ -170,6 +213,10 @@ ReconstructionEstimatorSummary GlobalReconstructionEstimator::Estimate(
   }
   global_estimator_timings.initial_view_graph_filtering_time =
       timer.ElapsedTimeInSeconds();
+
+  // The global estimator always starts from scratch. Poses and points of an
+  // earlier estimate would otherwise abort it or be kept.
+  SetReconstructionAsUnestimated(reconstruction_);
 
   // Step 2. Calibrate any uncalibrated cameras.
   LOG(INFO) << "Calibrating any uncalibrated cameras.";
@@ -308,7 +355,8 @@ ReconstructionEstimatorSummary GlobalReconstructionEstimator::Estimate(
     int num_points_removed =
         SetOutlierTracksToUnestimated(options_.max_reprojection_error_in_pixels,
                                       options_.min_triangulation_angle_degrees,
-                                      reconstruction_);
+                                      reconstruction_,
+                                      options_.num_threads);
     LOG(INFO) << num_points_removed << " outlier points were removed.";
   }
 
@@ -317,7 +365,8 @@ ReconstructionEstimatorSummary GlobalReconstructionEstimator::Estimate(
                                       &summary.estimated_views);
   GetEstimatedTracksFromReconstruction(*reconstruction_,
                                        &summary.estimated_tracks);
-  summary.success = true;
+  // Fewer than two views are not a reconstruction.
+  summary.success = summary.estimated_views.size() >= 2;
   summary.total_time = total_timer.ElapsedTimeInSeconds();
 
   // Output some timing statistics.
@@ -350,18 +399,10 @@ bool GlobalReconstructionEstimator::FilterInitialViewGraph() {
       options_.view_graph_min_relative_inliers,
       options_.view_graph_max_cycle_rotation_error_degrees, view_graph_,
       reconstruction_);
-  // Remove any view pairs that do not have a sufficient number of inliers.
-  std::unordered_set<ViewIdPair> view_pairs_to_remove;
-  const auto& view_pairs = view_graph_->GetAllEdges();
-  for (const auto& view_pair : view_pairs) {
-    if (view_pair.second.num_verified_matches <
-        options_.min_num_two_view_inliers) {
-      view_pairs_to_remove.insert(view_pair.first);
-    }
-  }
-  for (const ViewIdPair view_id_pair : view_pairs_to_remove) {
-    view_graph_->RemoveEdge(view_id_pair.first, view_id_pair.second);
-  }
+  // Remove any view pairs that do not have a sufficient number of inliers, and
+  // the track observations that only they supported.
+  FilterViewGraphByNumInliers(
+      options_.min_num_two_view_inliers, view_graph_, reconstruction_);
 
   // Only reconstruct the largest connected component.
   RemoveDisconnectedViewPairs(view_graph_);
@@ -507,8 +548,87 @@ bool GlobalReconstructionEstimator::EstimatePosition() {
     }
   }
 
+  // Directions alone cannot determine the positions of a view graph which is
+  // not parallel rigid; the tracks can.
+  const GlobalPositionEstimatorType type =
+      options_.global_position_estimator_type;
+  const bool directions_only =
+      (type == GlobalPositionEstimatorType::LEAST_UNSQUARED_DEVIATION &&
+       !options_.least_unsquared_deviation_position_estimator_options
+            .use_scale_estimates) ||
+      type == GlobalPositionEstimatorType::NONLINEAR;
+  if (options_.use_tracks_for_non_rigid_view_graph && directions_only &&
+      EstimatePositionsOfNonRigidViewGraph()) {
+    return true;
+  }
+
   return position_estimator->EstimatePositions(
       view_pairs, orientations_, &positions_);
+}
+
+bool GlobalReconstructionEstimator::EstimatePositionsOfNonRigidViewGraph() {
+  // A view with a single view pair is never determined by the directions, but it
+  // does not affect the other views and bundle adjustment corrects its
+  // distance. Only the rest of the view graph is tested.
+  const auto& view_pairs = view_graph_->GetAllEdges();
+  std::unordered_map<ViewIdPair, TwoViewInfo> core = view_pairs;
+  std::unordered_map<ViewId, int> degree;
+  size_t num_edges;
+  do {
+    num_edges = core.size();
+    degree.clear();
+    for (const auto& view_pair : core) {
+      ++degree[view_pair.first.first];
+      ++degree[view_pair.first.second];
+    }
+    for (auto it = core.begin(); it != core.end();) {
+      if (degree[it->first.first] < 2 || degree[it->first.second] < 2) {
+        it = core.erase(it);
+      } else {
+        ++it;
+      }
+    }
+  } while (core.size() < num_edges);
+  const bool collinear =
+      HasOnlyParallelTranslationDirections(view_pairs, orientations_);
+  if (!collinear) {
+    if (IsViewGraphParallelRigid(core)) {
+      return false;
+    }
+    // ART is expensive on large view graphs and then rarely places every view.
+    // A few loose views are not worth it: bundle adjustment corrects them.
+    const int num_views = degree.size();
+    const int num_loose_views = num_views - NumViewsInLargeRigidSubgraph(core);
+    if (num_loose_views <=
+        options_.min_loose_view_fraction_for_tracks * num_views) {
+      LOG(INFO) << "The view graph is not parallel rigid, but only "
+                << num_loose_views << " of " << num_views
+                << " views are loose; using the chosen position estimator.";
+      return false;
+    }
+  }
+
+  LOG(INFO) << (collinear ? "All translation directions are nearly parallel."
+                          : "The view graph is not parallel rigid.")
+            << " Estimating the positions with ART from the tracks.";
+  ARTPositionEstimator position_estimator(
+      options_.art_position_estimator_options, *reconstruction_);
+  std::unordered_map<ViewId, Eigen::Vector3d> positions;
+  bool success = position_estimator.EstimatePositions(
+      view_pairs, orientations_, &positions);
+  // The tracks do not always reach all views either. Views with a single view
+  // pair only matter if the directions determine none of the positions.
+  for (const auto& view_pair : collinear ? view_pairs : core) {
+    success = success && ContainsKey(positions, view_pair.first.first) &&
+              ContainsKey(positions, view_pair.first.second);
+  }
+  if (success) {
+    positions_.swap(positions);
+  } else {
+    LOG(INFO) << "ART could not estimate all positions; using the chosen "
+                 "position estimator.";
+  }
+  return success;
 }
 
 void GlobalReconstructionEstimator::EstimateStructure() {
@@ -521,8 +641,9 @@ void GlobalReconstructionEstimator::EstimateStructure() {
   triangulation_options.bundle_adjustment = options_.bundle_adjust_tracks;
   triangulation_options.ba_options = SetBundleAdjustmentOptions(options_, 0);
   triangulation_options.ba_options.num_threads = 1;
-  triangulation_options.ba_options.dense_linear_algebra_library_type = ceres::EIGEN;
-  triangulation_options.ba_options.linear_solver_type = ceres::DENSE_QR;
+  triangulation_options.ba_options.dense_linear_algebra_library_type =
+      theia::opt::EIGEN;
+  triangulation_options.ba_options.linear_solver_type = theia::opt::DENSE_QR;
   triangulation_options.ba_options.verbose = false;
   triangulation_options.num_threads = options_.num_threads;
   triangulation_options.triangulation_method = options_.triangulation_method;

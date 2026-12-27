@@ -1,7 +1,7 @@
 """High-level **pyTheia** package: Structure-from-Motion and geometry for Python.
 
 This is the public import path. The implementation lives in the compiled module
-``pytheia.pytheia`` (pybind11). Typical usage::
+``pytheia.pytheia`` (nanobind). Typical usage::
 
     import pytheia as pt
     rec = pt.sfm.Reconstruction()

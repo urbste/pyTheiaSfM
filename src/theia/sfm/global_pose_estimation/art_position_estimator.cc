@@ -9,7 +9,6 @@
 #include <Eigen/Geometry>
 #include <Eigen/SparseCore>
 #include <Eigen/SparseCholesky>
-#include <ceres/rotation.h>
 #include <glog/logging.h>
 
 #include <algorithm>
@@ -28,6 +27,7 @@
 #include <utility>
 #include <vector>
 
+#include "theia/math/rotation_utils.h"
 #include "theia/sfm/global_pose_estimation/ligt_constraints.h"
 #include "theia/sfm/reconstruction.h"
 #include "theia/sfm/track.h"
@@ -63,7 +63,7 @@ constexpr double kMinBlockScale = 1e-18;
 
 Matrix3d AngleAxisToRotationMatrix(const Vector3d& angle_axis) {
   Matrix3d rotation_matrix;
-  ceres::AngleAxisToRotationMatrix(angle_axis.data(), rotation_matrix.data());
+  theia::AngleAxisToRotationMatrix(angle_axis.data(), rotation_matrix.data());
   return rotation_matrix;
 }
 
@@ -106,6 +106,37 @@ void ComputeARTBlocks(const Vector3d& x_eta,
 // X_a = R_a (X - c_a), a depth-positive point satisfies
 //   z_o x_o = z_a R_oa x_a + R_o b,  R_oa = R_o R_a^T,
 // which is solved for (z_a, z_o) by least squares.
+bool HasPositiveDepths(const Vector3d& x_a_k,
+                       const Vector3d& x_o_k,
+                       const Matrix3d& R_oa,
+                       const Vector3d& t) {
+  const Vector3d a0 = -(R_oa * x_a_k);
+  const Vector3d& a1 = x_o_k;
+  const double g00 = a0.squaredNorm();
+  const double g01 = a0.dot(a1);
+  const double g11 = a1.squaredNorm();
+  const double det = g00 * g11 - g01 * g01;
+  double z0 = 0.0;
+  double z1 = 0.0;
+  if (det > 1e-20 * g00 * g11) {
+    const double r0 = a0.dot(t);
+    const double r1 = a1.dot(t);
+    const double inv_det = 1.0 / det;
+    z0 = (g11 * r0 - g01 * r1) * inv_det;
+    z1 = (g00 * r1 - g01 * r0) * inv_det;
+  } else {
+    Eigen::Matrix<double, 3, 2> A;
+    A.col(0) = a0;
+    A.col(1) = a1;
+    Eigen::JacobiSVD<Eigen::Matrix<double, 3, 2>> svd(
+        A, Eigen::ComputeThinU | Eigen::ComputeThinV);
+    const Eigen::Vector2d z = svd.solve(t);
+    z0 = z(0);
+    z1 = z(1);
+  }
+  return z0 > 0.0 && z1 > 0.0;
+}
+
 int CountPositiveDepths(const std::vector<Vector3d>& x_a,
                         const std::vector<Vector3d>& x_o,
                         const Matrix3d& R_a,
@@ -115,37 +146,37 @@ int CountPositiveDepths(const std::vector<Vector3d>& x_a,
   const Vector3d t = R_o * b;
   int count = 0;
   for (size_t k = 0; k < x_a.size(); ++k) {
-    Eigen::Matrix<double, 3, 2> A;
-    A.col(0) = -(R_oa * x_a[k]);
-    A.col(1) = x_o[k];
-    Eigen::JacobiSVD<Eigen::Matrix<double, 3, 2>> svd(
-        A, Eigen::ComputeThinU | Eigen::ComputeThinV);
-    const Eigen::Vector2d z = svd.solve(t);
-    if (z(0) > 0.0 && z(1) > 0.0) {
+    if (HasPositiveDepths(x_a[k], x_o[k], R_oa, t)) {
       ++count;
     }
   }
   return count;
 }
 
-// Theorem 1 from precomputed blocks. Fills b_ez (unit norm, sign not yet
-// fixed), b_en, T, eigenvalues and eigen_ratio.
-bool SolveARTFromBlocks(const std::vector<Matrix6x3d>& B_k,
-                        const std::vector<Matrix6x3d>& C_k,
-                        const std::vector<double>& weights,
-                        const double min_conditioning,
-                        ARTTripletSolution* sol) {
-  Matrix3d CtC = Matrix3d::Zero();
-  Matrix3d CtB = Matrix3d::Zero();
-  Matrix3d BtB = Matrix3d::Zero();
-  double sum_w = 0.0;
-  for (size_t k = 0; k < B_k.size(); ++k) {
-    const double w = weights[k];
-    sum_w += w;
-    CtC += w * C_k[k].transpose() * C_k[k];
-    CtB += w * C_k[k].transpose() * B_k[k];
-    BtB += w * B_k[k].transpose() * B_k[k];
+int CountPositiveDepthsIndexed(const std::vector<Vector3d>& x_a,
+                               const std::vector<Vector3d>& x_o,
+                               const std::vector<int>& indices,
+                               const Matrix3d& R_a,
+                               const Matrix3d& R_o,
+                               const Vector3d& b) {
+  const Matrix3d R_oa = R_o * R_a.transpose();
+  const Vector3d t = R_o * b;
+  int count = 0;
+  for (const int k : indices) {
+    if (HasPositiveDepths(x_a[k], x_o[k], R_oa, t)) {
+      ++count;
+    }
   }
+  return count;
+}
+
+// Solves Theorem 1 from accumulated normal-equation 3x3 blocks.
+bool SolveARTFromAccumulated(const Matrix3d& CtC,
+                             const Matrix3d& CtB,
+                             const Matrix3d& BtB,
+                             const double sum_w,
+                             const double min_conditioning,
+                             ARTTripletSolution* sol) {
   if (!(sum_w > 0.0)) {
     return false;
   }
@@ -191,6 +222,48 @@ bool SolveARTFromBlocks(const std::vector<Matrix6x3d>& B_k,
   sol->eigen_ratio = values(0) / values(1);
   return sol->b_ez.allFinite() && sol->b_en.allFinite() &&
          std::isfinite(sol->eigen_ratio);
+}
+
+// Theorem 1 from precomputed blocks. Fills b_ez (unit norm, sign not yet
+// fixed), b_en, T, eigenvalues and eigen_ratio.
+bool SolveARTFromBlocks(const std::vector<Matrix6x3d>& B_k,
+                        const std::vector<Matrix6x3d>& C_k,
+                        const std::vector<double>& weights,
+                        const double min_conditioning,
+                        ARTTripletSolution* sol) {
+  Matrix3d CtC = Matrix3d::Zero();
+  Matrix3d CtB = Matrix3d::Zero();
+  Matrix3d BtB = Matrix3d::Zero();
+  double sum_w = 0.0;
+  for (size_t k = 0; k < B_k.size(); ++k) {
+    const double w = weights[k];
+    sum_w += w;
+    CtC.noalias() += w * (C_k[k].transpose() * C_k[k]);
+    CtB.noalias() += w * (C_k[k].transpose() * B_k[k]);
+    BtB.noalias() += w * (B_k[k].transpose() * B_k[k]);
+  }
+  return SolveARTFromAccumulated(CtC, CtB, BtB, sum_w, min_conditioning, sol);
+}
+
+// Unit-weight Theorem 1 over a subset of precomputed blocks indexed by
+// `indices[0..count)`.
+bool SolveARTFromIndexedBlocks(const std::vector<Matrix6x3d>& B_all,
+                               const std::vector<Matrix6x3d>& C_all,
+                               const int* indices,
+                               const size_t count,
+                               const double min_conditioning,
+                               ARTTripletSolution* sol) {
+  Matrix3d CtC = Matrix3d::Zero();
+  Matrix3d CtB = Matrix3d::Zero();
+  Matrix3d BtB = Matrix3d::Zero();
+  for (size_t i = 0; i < count; ++i) {
+    const int k = indices[i];
+    CtC.noalias() += C_all[k].transpose() * C_all[k];
+    CtB.noalias() += C_all[k].transpose() * B_all[k];
+    BtB.noalias() += B_all[k].transpose() * B_all[k];
+  }
+  return SolveARTFromAccumulated(CtC, CtB, BtB, static_cast<double>(count),
+                                 min_conditioning, sol);
 }
 
 // Theorem 1 including the chirality fix (sign of the solution).
@@ -239,8 +312,21 @@ bool SolveReferenceChoice(const std::array<std::vector<Vector3d>, 3>& rays,
                           const ARTPositionEstimator::Options& opt,
                           ReferenceChoice* choice) {
   const int num_tracks = static_cast<int>(rays[0].size());
+  if (num_tracks < opt.min_tracks_per_triplet) {
+    return false;
+  }
   std::vector<int> keep(num_tracks);
   std::iota(keep.begin(), keep.end(), 0);
+
+  // Precompute B_k, C_k, and residual normalizers once for all tracks so they
+  // are reused across robust-start trials and all observation-filter passes.
+  std::vector<Matrix6x3d> B_all(num_tracks), C_all(num_tracks);
+  std::vector<double> denom_all(num_tracks);
+  for (int k = 0; k < num_tracks; ++k) {
+    ComputeARTBlocks(rays[eta][k], rays[zeta][k], rays[nu][k], R[eta], R[zeta],
+                     R[nu], &B_all[k], &C_all[k]);
+    denom_all[k] = B_all[k].norm() + C_all[k].norm() + kEps;
+  }
 
   // Robust start (least median of squares). The first filter pass measures
   // the residuals against a least-squares solution, which gross outliers
@@ -255,40 +341,20 @@ bool SolveReferenceChoice(const std::array<std::vector<Vector3d>, 3>& rays,
   constexpr double kRobustStartGain = 0.5;
   if (opt.num_robust_samples > 0 && opt.num_obs_filter_iterations > 0 &&
       num_tracks >= 2 * kRobustSampleSize) {
-    std::vector<Matrix6x3d> B_all(num_tracks), C_all(num_tracks);
-    for (int k = 0; k < num_tracks; ++k) {
-      ComputeARTBlocks(rays[eta][k], rays[zeta][k], rays[nu][k], R[eta],
-                       R[zeta], R[nu], &B_all[k], &C_all[k]);
-    }
     auto residuals = [&](const ARTTripletSolution& sol) {
       std::vector<double> res(num_tracks);
       for (int k = 0; k < num_tracks; ++k) {
         const Vector6d r = B_all[k] * sol.b_ez + C_all[k] * sol.b_en;
-        res[k] = r.norm() / (B_all[k].norm() + C_all[k].norm() + kEps);
+        res[k] = r.norm() / denom_all[k];
       }
       return res;
-    };
-    auto solve_subset = [&](const std::vector<int>& subset,
-                            ARTTripletSolution* sol) {
-      const size_t n = subset.size();
-      std::vector<Vector3d> a(n), b(n), c(n);
-      std::vector<Matrix6x3d> Bs(n), Cs(n);
-      for (size_t i = 0; i < n; ++i) {
-        a[i] = rays[eta][subset[i]];
-        b[i] = rays[zeta][subset[i]];
-        c[i] = rays[nu][subset[i]];
-        Bs[i] = B_all[subset[i]];
-        Cs[i] = C_all[subset[i]];
-      }
-      return SolveARTWithBlocks(a, b, c, R[eta], R[zeta], R[nu], Bs, Cs,
-                                std::vector<double>(n, 1.0),
-                                opt.min_c_conditioning, sol);
     };
     double best_median = std::numeric_limits<double>::infinity();
     std::vector<double> best_res;
     ARTTripletSolution sol;
     double ls_median = std::numeric_limits<double>::infinity();
-    if (solve_subset(keep, &sol)) {
+    if (SolveARTFromIndexedBlocks(B_all, C_all, keep.data(), keep.size(),
+                                  opt.min_c_conditioning, &sol)) {
       ls_median = Median(residuals(sol));
     }
     std::mt19937 rng(static_cast<unsigned int>(num_tracks) * 7919u + 17u);
@@ -298,9 +364,9 @@ bool SolveReferenceChoice(const std::array<std::vector<Vector3d>, 3>& rays,
         std::uniform_int_distribution<int> pick(i, num_tracks - 1);
         std::swap(pool[i], pool[pick(rng)]);
       }
-      const std::vector<int> subset(pool.begin(),
-                                    pool.begin() + kRobustSampleSize);
-      if (!solve_subset(subset, &sol)) {
+      if (!SolveARTFromIndexedBlocks(B_all, C_all, pool.data(),
+                                     kRobustSampleSize, opt.min_c_conditioning,
+                                     &sol)) {
         continue;
       }
       std::vector<double> res = residuals(sol);
@@ -330,36 +396,40 @@ bool SolveReferenceChoice(const std::array<std::vector<Vector3d>, 3>& rays,
     }
   }
 
+  auto finalize_chirality = [&]() {
+    const int pass_ez = CountPositiveDepthsIndexed(
+        rays[eta], rays[zeta], keep, R[eta], R[zeta], choice->solution.b_ez);
+    const int pass_en = CountPositiveDepthsIndexed(
+        rays[eta], rays[nu], keep, R[eta], R[nu], choice->solution.b_en);
+    if (pass_ez + pass_en < static_cast<int>(keep.size())) {
+      choice->solution.b_ez = -choice->solution.b_ez;
+      choice->solution.b_en = -choice->solution.b_en;
+    }
+  };
+
   for (int pass = 0;; ++pass) {
     if (static_cast<int>(keep.size()) < opt.min_tracks_per_triplet) {
       return false;
     }
     const size_t m = keep.size();
-    std::vector<Vector3d> x_eta(m), x_zeta(m), x_nu(m);
-    std::vector<Matrix6x3d> B_k(m), C_k(m);
-    for (size_t i = 0; i < m; ++i) {
-      const int k = keep[i];
-      x_eta[i] = rays[eta][k];
-      x_zeta[i] = rays[zeta][k];
-      x_nu[i] = rays[nu][k];
-      ComputeARTBlocks(x_eta[i], x_zeta[i], x_nu[i], R[eta], R[zeta], R[nu],
-                       &B_k[i], &C_k[i]);
-    }
-    const std::vector<double> weights(m, 1.0);
-    if (!SolveARTWithBlocks(x_eta, x_zeta, x_nu, R[eta], R[zeta], R[nu], B_k,
-                            C_k, weights, opt.min_c_conditioning,
-                            &choice->solution)) {
+    if (!SolveARTFromIndexedBlocks(B_all, C_all, keep.data(), m,
+                                   opt.min_c_conditioning, &choice->solution)) {
       return false;
     }
 
     // Normalized residuals r_k = ||B_k e + C_k b_en|| / (||B_k|| + ||C_k||).
+    // Note: residual norms are invariant to the sign of (b_ez, b_en), so the
+    // chirality fix is only needed once on the final accepted track set.
     std::vector<double> s(m);
     for (size_t i = 0; i < m; ++i) {
-      Vector6d r = B_k[i] * choice->solution.b_ez + C_k[i] * choice->solution.b_en;
-      s[i] = r.norm() / (B_k[i].norm() + C_k[i].norm() + kEps);
+      const int k = keep[i];
+      const Vector6d r =
+          B_all[k] * choice->solution.b_ez + C_all[k] * choice->solution.b_en;
+      s[i] = r.norm() / denom_all[k];
     }
     const double median = Median(s);
     if (pass >= opt.num_obs_filter_iterations) {
+      finalize_chirality();
       choice->conf = median;
       choice->kept = keep;
       return true;
@@ -380,6 +450,7 @@ bool SolveReferenceChoice(const std::array<std::vector<Vector3d>, 3>& rays,
       }
     }
     if (next.size() == m) {
+      finalize_chirality();
       choice->conf = median;
       choice->kept = keep;
       return true;

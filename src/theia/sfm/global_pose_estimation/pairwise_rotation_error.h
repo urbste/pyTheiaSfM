@@ -36,11 +36,14 @@
 #define THEIA_SFM_GLOBAL_POSE_ESTIMATION_PAIRWISE_ROTATION_ERROR_H_
 
 #include <Eigen/Core>
-#include <ceres/rotation.h>
 
-namespace ceres {
+#include "theia/math/rotation_utils.h"
+
+namespace theia {
+namespace opt {
 class CostFunction;
-}  // namespace ceres
+}  // namespace opt
+}  // namespace theia
 
 namespace theia {
 
@@ -55,8 +58,8 @@ struct PairwiseRotationError {
   template <typename T>
   bool operator()(const T* rotation1, const T* rotation2, T* residuals) const;
 
-  static ceres::CostFunction* Create(const Eigen::Vector3d& relative_rotation,
-                                     const double weight);
+  static theia::opt::CostFunction* Create(
+      const Eigen::Vector3d& relative_rotation, const double weight);
 
   const Eigen::Vector3d relative_rotation_;
   const double weight_;
@@ -69,13 +72,13 @@ bool PairwiseRotationError::operator()(const T* rotation1,
   // Convert angle axis rotations to rotation matrices.
   Eigen::Matrix<T, 3, 3> rotation1_mat, rotation2_mat;
   Eigen::Matrix3d relative_rotation_mat;
-  ceres::AngleAxisToRotationMatrix(
-      rotation1, ceres::ColumnMajorAdapter3x3(rotation1_mat.data()));
-  ceres::AngleAxisToRotationMatrix(
-      rotation2, ceres::ColumnMajorAdapter3x3(rotation2_mat.data()));
-  ceres::AngleAxisToRotationMatrix(
+  theia::AngleAxisToRotationMatrix(
+      rotation1, theia::ColumnMajorAdapter3x3(rotation1_mat.data()));
+  theia::AngleAxisToRotationMatrix(
+      rotation2, theia::ColumnMajorAdapter3x3(rotation2_mat.data()));
+  theia::AngleAxisToRotationMatrix(
       relative_rotation_.data(),
-      ceres::ColumnMajorAdapter3x3(relative_rotation_mat.data()));
+      theia::ColumnMajorAdapter3x3(relative_rotation_mat.data()));
 
   // Compute the loop rotation from the two global rotations.
   const Eigen::Matrix<T, 3, 3> loop_rotation_mat =
@@ -85,8 +88,8 @@ bool PairwiseRotationError::operator()(const T* rotation1,
   const Eigen::Matrix<T, 3, 3> error_rotation_mat =
       loop_rotation_mat * relative_rotation_mat.cast<T>().transpose();
   Eigen::Matrix<T, 3, 1> error_rotation;
-  ceres::RotationMatrixToAngleAxis(
-      ceres::ColumnMajorAdapter3x3(error_rotation_mat.data()),
+  theia::RotationMatrixToAngleAxis(
+      theia::ColumnMajorAdapter3x3(error_rotation_mat.data()),
       error_rotation.data());
   residuals[0] = weight_ * error_rotation(0);
   residuals[1] = weight_ * error_rotation(1);

@@ -16,7 +16,8 @@ bool RefineRelativePoseSampson(const std::vector<Eigen::Vector2d>& x1,
                                double squared_error_thresh,
                                Eigen::Matrix3d* rotation,
                                Eigen::Vector3d* position,
-                               LmStats* stats) {
+                               LmStats* stats,
+                               bool marginalized_loss) {
   CHECK_NOTNULL(rotation);
   CHECK_NOTNULL(position);
   CHECK_EQ(x1.size(), x2.size());
@@ -36,6 +37,7 @@ bool RefineRelativePoseSampson(const std::vector<Eigen::Vector2d>& x1,
   LmOptions opt;
   opt.max_iterations = 15;
   opt.loss_scale = squared_error_thresh;
+  opt.marginalized_loss = marginalized_loss;
 
   const LmStats local_stats = MinimizeLM(refiner, &state, opt);
   if (stats != nullptr) {

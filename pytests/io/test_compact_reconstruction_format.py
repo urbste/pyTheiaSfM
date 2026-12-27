@@ -8,6 +8,7 @@ load to exactly the same content.
 
 import json
 import os
+import re
 import sys
 
 import numpy as np
@@ -86,3 +87,70 @@ def test_synthetic_reconstruction_under_30_bytes_per_observation(tmp_path):
     bytes_per_obs = os.path.getsize(out) / num_obs
     print(f"synthetic: {os.path.getsize(out)} bytes, {num_obs} obs, {bytes_per_obs:.2f} B/obs")
     assert bytes_per_obs < 30.0
+
+
+def _without_orientation_priors(data):
+    """The View layout of files written before August 2025, which has the same
+    version number: no orientation prior after the position and gravity priors."""
+    prior = rb"\x03\0\0\0\x01\0\0\0.{24}\x03\0\0\0\x03\0\0\0.{72}[\0\x01]"
+    return re.subn(b"(" + prior + prior + b")" + prior, rb"\1", data, flags=re.DOTALL)
+
+
+def test_file_without_orientation_priors_loads(tmp_path):
+    with open(LEGACY_RECON, "rb") as f:
+        data, num_views = _without_orientation_priors(f.read())
+    expected = _load_expected()
+    assert num_views == _read(LEGACY_RECON).NumViews() > 0
+    path = tmp_path / "early_2025.recon"
+    path.write_bytes(data)
+    recon = _read(str(path))
+    assert not any(recon.View(v).HasOrientationPrior() for v in recon.ViewIds())
+    actual = dump(recon)
+    assert _drop_orientation_priors(actual) == _drop_orientation_priors(expected)
+
+
+def _drop_orientation_priors(value):
+    if isinstance(value, dict):
+        return {k: _drop_orientation_priors(v) for k, v in value.items() if "orientation_prior" not in k}
+    if isinstance(value, list):
+        return [_drop_orientation_priors(v) for v in value]
+    return value
+
+
+@pytest.mark.parametrize("compact", [False, True])
+def test_broken_files_are_rejected(tmp_path, compact):
+    source = LEGACY_RECON
+    if compact:
+        source = str(tmp_path / "compact.recon")
+        assert pt.io.WriteReconstruction(_read(LEGACY_RECON), source)
+    with open(source, "rb") as f:
+        data = f.read()
+    path = tmp_path / "broken.recon"
+    for size in [0, 1, 5, 20, len(data) // 3, len(data) // 2, len(data) - 1]:
+        path.write_bytes(data[:size])
+        ok, recon = pt.io.ReadReconstruction(str(path))
+        assert not ok
+        assert recon.NumViews() == recon.NumTracks() == 0
+    path.write_bytes(b"\x01" + b"\xff" * 1000)
+    assert not pt.io.ReadReconstruction(str(path))[0]
+
+
+def test_broken_view_graph_is_rejected(tmp_path):
+    graph = pt.sfm.ViewGraph()
+    graph.AddEdge(0, 1, pt.sfm.TwoViewInfo())
+    path = tmp_path / "graph.bin"
+    assert graph.WriteToDisk(str(path))
+    data = path.read_bytes()
+    path.write_bytes(data[: len(data) // 2])
+    assert not pt.sfm.ViewGraph().ReadFromDisk(str(path))
+
+
+def test_new_view_gets_its_own_intrinsics_group(tmp_path):
+    recon = pt.sfm.Reconstruction()
+    recon.AddView("a", 0, 0.0)
+    recon.AddView("b", 1, 1.0)
+    path = str(tmp_path / "groups.recon")
+    assert pt.io.WriteReconstruction(recon, path, True)
+    for r in (recon, _read(path)):
+        view_id = r.AddView("c", 2.0)
+        assert r.CameraIntrinsicsGroupIdFromViewId(view_id) == 2

@@ -41,11 +41,16 @@
 namespace theia {
 class Reconstruction;
 
-// Aligns the reconstructions so that their commons cameras have the closest
-// positions in an L2 sense.
-// Also returns the alignment result, i.e. rotation, translation and scale.
+// Transforms |reconstruction2| so that the positions of the cameras which it
+// shares (by view name) with |reconstruction1| agree as well as possible.
+// If the similarity transformation is not determined by these positions (fewer
+// than 3 common views, or positions on a line), |reconstruction2| stays as it
+// is, the identity is returned and |success| is set to false. Otherwise the
+// rotation, translation and scale which were applied are returned.
 SimilarityTransformation AlignReconstructions(
-    const Reconstruction& reconstruction1, Reconstruction* reconstruction2);
+    const Reconstruction& reconstruction1,
+    Reconstruction* reconstruction2,
+    bool* success = nullptr);
 
 // Aligns the reconstructions so that their commons cameras have the closest
 // positions. This method is robust by using RANSAC to compute similarity
@@ -56,7 +61,8 @@ SimilarityTransformation AlignReconstructions(
 SimilarityTransformation AlignReconstructionsRobust(
     const double robust_error_threshold,
     const Reconstruction& reconstruction1,
-    Reconstruction* reconstruction2);
+    Reconstruction* reconstruction2,
+    bool* success = nullptr);
 
 // Aligns two reconstructions using Sim3. We optimize multiple objectives:
 // 1. The a pose graph as common cameras between both reconstructions need to have identical poses.

@@ -50,10 +50,10 @@
 #define THEIA_SFM_GLOBAL_POSE_ESTIMATION_ROTATION_ONLY_REFINER_H_
 
 #include <Eigen/Core>
-#include <ceres/cost_function.h>
 #include <unordered_map>
 #include <vector>
 
+#include "theia/opt/cost_function.h"
 #include "theia/sfm/reconstruction.h"
 #include "theia/sfm/twoview_info.h"
 #include "theia/sfm/types.h"
@@ -133,7 +133,7 @@ bool ComputeTheorem1Baselines(const std::vector<Eigen::Vector3d>& x_i,
 // tracks (unit IRLS weights). Parameter blocks: angle-axis of R_i, R_l, R_j.
 // 4 residuals per track. The caller owns the result. Used by the unit tests to
 // check the derivatives.
-ceres::CostFunction* CreateTripletCostFunctionForTest(
+theia::opt::CostFunction* CreateTripletCostFunctionForTest(
     const std::vector<Eigen::Vector3d>& x_i,
     const std::vector<Eigen::Vector3d>& x_l,
     const std::vector<Eigen::Vector3d>& x_j,

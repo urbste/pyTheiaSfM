@@ -36,9 +36,12 @@
 #define THEIA_SFM_GLOBAL_POSE_ESTIMATION_ROBUST_ROTATION_ESTIMATOR_H_
 
 #include <Eigen/Core>
+#include <Eigen/SparseCholesky>
 #include <Eigen/SparseCore>
-#include <unordered_map>
 #include <set>
+#include <unordered_map>
+#include <utility>
+#include <vector>
 
 #include "theia/math/util.h"
 #include "theia/sfm/global_pose_estimation/rotation_estimator.h"
@@ -151,25 +154,56 @@ class RobustRotationEstimator : public RotationEstimator {
   // Options for the solver.
   const Options options_;
 
+  // Compact per-edge metadata for the scalar Laplacian L_w = A_s^T W A_s
+  // (exploiting the L_w \otimes I_3 Kronecker structure of the 3N x 3N system).
+  struct EdgeInfo {
+    int idx1 = -1;            // Free-view index in [0, N-1], or < 0 if fixed.
+    int idx2 = -1;            // Free-view index in [0, N-1], or < 0 if fixed.
+    int all_idx1 = -1;        // Index into all_view_orientations_ / view_rot_mats_.
+    int all_idx2 = -1;        // Index into all_view_orientations_ / view_rot_mats_.
+    int diag1_offset = -1;    // valuePtr() offset for (idx1, idx1) in laplacian_.
+    int diag2_offset = -1;    // valuePtr() offset for (idx2, idx2) in laplacian_.
+    int offdiag_offset = -1;  // valuePtr() offset for (min, max) in laplacian_.
+    Eigen::Matrix3d rel_rot_mat;
+  };
+
   // The pairwise relative rotations used to compute the global rotations.
   std::vector<std::pair<ViewIdPair, Eigen::Vector3d> > relative_rotations_;
 
   // The global orientation estimates for each camera.
-  std::unordered_map<ViewId, Eigen::Vector3d>* global_orientations_;
+  std::unordered_map<ViewId, Eigen::Vector3d>* global_orientations_ = nullptr;
 
   // Map of ViewIds to the corresponding positions of the view's orientation in
   // the linear system.
   std::unordered_map<ViewId, int> view_id_to_index_;
-  
-  // The sparse matrix used to maintain the linear system. This is matrix A in
-  // Ax = b.
-  Eigen::SparseMatrix<double> sparse_matrix_;
 
-  // x in the linear system Ax = b.
-  Eigen::VectorXd tangent_space_step_;
+  // Cached pointers to orientations in *global_orientations_. The first
+  // num_free_views_ entries correspond to free views [0, num_free_views_ - 1],
+  // followed by fixed views.
+  std::vector<Eigen::Vector3d*> all_view_orientations_;
 
-  // b in the linear system Ax = b.
-  Eigen::VectorXd tangent_space_residual_;
+  // Scratch buffer holding 3x3 rotation matrices for all views.
+  std::vector<Eigen::Matrix3d> view_rot_mats_;
+
+  // Per-edge incidence, cached rotation matrices, and Laplacian value offsets.
+  std::vector<EdgeInfo> edges_;
+
+  // Number of non-fixed views being estimated (N).
+  int num_free_views_ = 0;
+
+  // Upper-triangular N x N scalar graph Laplacian L_w = A_scalar^T W A_scalar.
+  Eigen::SparseMatrix<double> laplacian_;
+
+  // Reusable sparse Cholesky solver for the N x N scalar Laplacian.
+  Eigen::SimplicialLDLT<Eigen::SparseMatrix<double>, Eigen::Upper>
+      linear_solver_;
+  bool is_pattern_analyzed_ = false;
+
+  // x in the linear system (N x 3, column-major for fast multi-RHS solves).
+  Eigen::Matrix<double, Eigen::Dynamic, 3> tangent_space_step_;
+
+  // b in the linear system (E x 3).
+  Eigen::Matrix<double, Eigen::Dynamic, 3> tangent_space_residual_;
 
   // Set all view_ids that we would like to fix during estimation, e.g. for incremental estimation
   std::set<ViewId> fixed_view_ids_;

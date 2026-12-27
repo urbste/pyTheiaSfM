@@ -42,6 +42,7 @@
 
 #include "theia/matching/feature_correspondence.h"
 #include "theia/sfm/create_and_initialize_ransac_variant.h"
+#include "theia/sfm/estimators/ransac_simd_kernels.h"
 #include "theia/sfm/pose/four_point_homography.h"
 #include "theia/sfm/pose/util.h"
 #include "theia/solvers/estimator.h"
@@ -113,7 +114,85 @@ class HomographyEstimator
         .squaredNorm();
   }
 
+  // Vectorized reprojection residuals for all correspondences at once. Packs
+  // point coordinates in SoA layout lazily on first call and reuses them
+  // across RANSAC iterations with zero intermediate allocations.
+  std::vector<double> Residuals(
+      const std::vector<FeatureCorrespondence>& correspondences,
+      const Eigen::Matrix3d& homography) const override {
+    EnsureCache(correspondences);
+    const size_t n = cached_x1x_.size();
+    std::vector<double> residuals(n);
+    if (n == 0) {
+      return residuals;
+    }
+
+    const double H[9] = {homography(0, 0), homography(0, 1), homography(0, 2),
+                         homography(1, 0), homography(1, 1), homography(1, 2),
+                         homography(2, 0), homography(2, 1), homography(2, 2)};
+    HomographyResidualsSimd(H,
+                            cached_x1x_.data(),
+                            cached_x1y_.data(),
+                            cached_x2x_.data(),
+                            cached_x2y_.data(),
+                            n,
+                            residuals.data());
+    return residuals;
+  }
+
+  bool SupportsFastScore() const override { return true; }
+
+  double FastScore(const std::vector<FeatureCorrespondence>& correspondences,
+                   const Eigen::Matrix3d& homography,
+                   const double error_thresh,
+                   const bool use_mle,
+                   const double best_cost) const override {
+    EnsureCache(correspondences);
+    const size_t n = cached_x1x_.size();
+    if (n == 0) {
+      return 0.0;
+    }
+
+    const double H[9] = {homography(0, 0), homography(0, 1), homography(0, 2),
+                         homography(1, 0), homography(1, 1), homography(1, 2),
+                         homography(2, 0), homography(2, 1), homography(2, 2)};
+    return HomographyFastScoreSimd(H,
+                                   cached_x1x_.data(),
+                                   cached_x1y_.data(),
+                                   cached_x2x_.data(),
+                                   cached_x2y_.data(),
+                                   n,
+                                   error_thresh,
+                                   use_mle,
+                                   best_cost);
+  }
+
  private:
+  void EnsureCache(
+      const std::vector<FeatureCorrespondence>& correspondences) const {
+    const size_t n = correspondences.size();
+    if (cached_correspondences_ != &correspondences ||
+        cached_data_ != correspondences.data() || cached_x1x_.size() != n) {
+      cached_x1x_.resize(n);
+      cached_x1y_.resize(n);
+      cached_x2x_.resize(n);
+      cached_x2y_.resize(n);
+      for (size_t i = 0; i < n; ++i) {
+        cached_x1x_[i] = correspondences[i].feature1.point_.x();
+        cached_x1y_[i] = correspondences[i].feature1.point_.y();
+        cached_x2x_[i] = correspondences[i].feature2.point_.x();
+        cached_x2y_[i] = correspondences[i].feature2.point_.y();
+      }
+      cached_correspondences_ = &correspondences;
+      cached_data_ = correspondences.data();
+    }
+  }
+
+  mutable std::vector<double> cached_x1x_, cached_x1y_, cached_x2x_,
+      cached_x2y_;
+  mutable const std::vector<FeatureCorrespondence>* cached_correspondences_ =
+      nullptr;
+  mutable const FeatureCorrespondence* cached_data_ = nullptr;
   DISALLOW_COPY_AND_ASSIGN(HomographyEstimator);
 };
 

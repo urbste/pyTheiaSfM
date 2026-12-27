@@ -48,11 +48,13 @@ class Reconstruction;
 int SetOutlierTracksToUnestimated(const std::unordered_set<TrackId>& tracks,
                                   const double max_inlier_reprojection_error,
                                   const double min_triangulation_angle_degrees,
-                                  Reconstruction* reconstruction);
+                                  Reconstruction* reconstruction,
+                                  const int num_threads = 1);
 // Same as above, but checks all tracks.
 int SetOutlierTracksToUnestimated(const double max_inlier_reprojection_error,
                                   const double min_triangulation_angle_degrees,
-                                  Reconstruction* reconstruction);
+                                  Reconstruction* reconstruction,
+                                  const int num_threads = 1);
 
 }  // namespace theia
 

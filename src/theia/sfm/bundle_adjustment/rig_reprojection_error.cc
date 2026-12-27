@@ -3,8 +3,8 @@
 
 #include "theia/sfm/bundle_adjustment/rig_reprojection_error.h"
 
-#include <ceres/ceres.h>
-
+#include "theia/math/rotation_utils.h"
+#include "theia/opt/cost_function.h"
 #include "theia/sfm/camera/camera.h"
 #include "theia/sfm/camera/camera_intrinsics_model_type.h"
 #include "theia/sfm/camera/division_undistortion_camera_model.h"
@@ -21,6 +21,7 @@
 
 #include <glog/logging.h>
 #include <Eigen/Dense>
+#include <cmath>
 #include <memory>
 #include <vector>
 
@@ -28,52 +29,34 @@ namespace theia {
 
 namespace {
 
-// Camera extrinsics (position, angle-axis) from the rig capture pose.
-struct ComposeCameraExtrinsicsFromRig {
-  ComposeCameraExtrinsicsFromRig(const Eigen::Matrix3d& R_rig_to_cam,
-                                 const Eigen::Vector3d& position_in_rig)
-      : R_rig_to_cam_(R_rig_to_cam), position_in_rig_(position_in_rig) {}
-
-  template <typename T>
-  bool operator()(const T* capture_pose, T* camera_extrinsics) const {
-    T R_wr[9];  // column major
-    ceres::AngleAxisToRotationMatrix(capture_pose + Camera::ORIENTATION,
-                                     ceres::ColumnMajorAdapter3x3(R_wr));
-    Eigen::Map<const Eigen::Matrix<T, 3, 3>> Rwr(R_wr);
-    const Eigen::Matrix<T, 3, 1> offset =
-        Rwr.transpose() * position_in_rig_.cast<T>();
-    for (int i = 0; i < 3; ++i) {
-      camera_extrinsics[Camera::POSITION + i] =
-          capture_pose[Camera::POSITION + i] + offset[i];
-    }
-    const Eigen::Matrix<T, 3, 3> Rwc = R_rig_to_cam_.cast<T>() * Rwr;
-    T rwc_col_major[9];
-    for (int c = 0; c < 3; ++c) {
-      for (int r = 0; r < 3; ++r) {
-        rwc_col_major[c * 3 + r] = Rwc(r, c);
-      }
-    }
-    ceres::RotationMatrixToAngleAxis(
-        ceres::ColumnMajorAdapter3x3(static_cast<const T*>(rwc_col_major)),
-        camera_extrinsics + Camera::ORIENTATION);
-    return true;
+// Inverse right Jacobian of SO(3): Jr(aa)^{-1} = I + 0.5 [aa]_x + coeff [aa]_x^2,
+// where coeff = (1 - 0.5*theta*cot(0.5*theta)) / theta^2.
+inline Eigen::Matrix3d InvRightJacobianSO3(const double* aa) {
+  const double th2 = aa[0] * aa[0] + aa[1] * aa[1] + aa[2] * aa[2];
+  Eigen::Matrix3d W;
+  W << 0.0, -aa[2], aa[1], aa[2], 0.0, -aa[0], -aa[1], aa[0], 0.0;
+  double coeff;
+  if (th2 < 1e-8) {
+    coeff = 1.0 / 12.0 + th2 / 720.0;
+  } else {
+    const double th = std::sqrt(th2);
+    const double half_th = 0.5 * th;
+    const double cot_half = std::cos(half_th) / std::sin(half_th);
+    coeff = (1.0 - half_th * cot_half) / th2;
   }
+  return Eigen::Matrix3d::Identity() + 0.5 * W + coeff * (W * W);
+}
 
-  const Eigen::Matrix3d R_rig_to_cam_;
-  const Eigen::Vector3d position_in_rig_;
-};
-
-class RigPoseCostFunction : public ceres::CostFunction {
+class RigPoseCostFunction : public theia::opt::CostFunction {
  public:
-  RigPoseCostFunction(ceres::CostFunction* inner,
+  EIGEN_MAKE_ALIGNED_OPERATOR_NEW
+
+  RigPoseCostFunction(theia::opt::CostFunction* inner,
                       const Eigen::Matrix3d& R_rig_to_cam,
                       const Eigen::Vector3d& position_in_rig)
       : inner_(inner),
-        compose_(new ceres::AutoDiffCostFunction<ComposeCameraExtrinsicsFromRig,
-                                                 6,
-                                                 6>(
-            new ComposeCameraExtrinsicsFromRig(R_rig_to_cam,
-                                               position_in_rig))) {
+        R_rig_to_cam_(R_rig_to_cam),
+        position_in_rig_(position_in_rig) {
     set_num_residuals(inner_->num_residuals());
     *mutable_parameter_block_sizes() = inner_->parameter_block_sizes();
     CHECK_EQ(parameter_block_sizes()[0], 6)
@@ -84,17 +67,30 @@ class RigPoseCostFunction : public ceres::CostFunction {
                 double* residuals,
                 double** jacobians) const override {
     const int num_blocks = static_cast<int>(parameter_block_sizes().size());
+    const double* capture_pose = parameters[0];
+    const double* aa_rig = capture_pose + Camera::ORIENTATION;
+
+    Eigen::Matrix3d R_wr;  // column-major, as AngleAxisToRotationMatrix writes.
+    theia::AngleAxisToRotationMatrix(aa_rig, R_wr.data());
+
+    const Eigen::Vector3d c_rig(capture_pose[Camera::POSITION],
+                                capture_pose[Camera::POSITION + 1],
+                                capture_pose[Camera::POSITION + 2]);
+    const Eigen::Vector3d offset = R_wr.transpose() * position_in_rig_;
+    const Eigen::Vector3d c_cam = c_rig + offset;
+    const Eigen::Matrix3d R_wc = R_rig_to_cam_ * R_wr;
+
+    double aa_cam[3];
+    theia::RotationMatrixToAngleAxis(
+        theia::ColumnMajorAdapter3x3(R_wc.data()), aa_cam);
+
     double camera_extrinsics[6];
-    double compose_jacobian[36];  // row major 6x6
-    double* compose_jacobians[1] = {compose_jacobian};
-    const bool need_jacobian = jacobians != nullptr && jacobians[0] != nullptr;
-    const double* capture_pose[1] = {parameters[0]};
-    if (!compose_->Evaluate(capture_pose,
-                            camera_extrinsics,
-                            need_jacobian ? compose_jacobians : nullptr)) {
-      return false;
+    for (int i = 0; i < 3; ++i) {
+      camera_extrinsics[Camera::POSITION + i] = c_cam[i];
+      camera_extrinsics[Camera::ORIENTATION + i] = aa_cam[i];
     }
 
+    const bool need_jacobian = jacobians != nullptr && jacobians[0] != nullptr;
     std::vector<const double*> inner_params(parameters, parameters + num_blocks);
     inner_params[0] = camera_extrinsics;
 
@@ -117,47 +113,50 @@ class RigPoseCostFunction : public ceres::CostFunction {
       return false;
     }
     if (need_jacobian) {
+      Eigen::Matrix<double, 6, 6, Eigen::RowMajor> compose_jacobian;
+      compose_jacobian.setZero();
+      const Eigen::Matrix3d Jr_rig = analytic::RightJacobian(aa_rig);
+      compose_jacobian.block<3, 3>(Camera::POSITION, Camera::POSITION)
+          .setIdentity();
+      compose_jacobian.block<3, 3>(Camera::POSITION, Camera::ORIENTATION)
+          .noalias() = analytic::Skew(offset) * Jr_rig;
+      compose_jacobian.block<3, 3>(Camera::ORIENTATION, Camera::ORIENTATION)
+          .noalias() = InvRightJacobianSO3(aa_cam) * Jr_rig;
+
       Eigen::Map<Eigen::Matrix<double, Eigen::Dynamic, 6, Eigen::RowMajor>>(
-          jacobians[0], num_res, 6) =
+          jacobians[0], num_res, 6)
+          .noalias() =
           Eigen::Map<const Eigen::Matrix<double, Eigen::Dynamic, 6,
                                           Eigen::RowMajor>>(
               inner_jacobian0.data(), num_res, 6) *
-          Eigen::Map<const Eigen::Matrix<double, 6, 6, Eigen::RowMajor>>(
-              compose_jacobian);
+          compose_jacobian;
     }
     return true;
   }
 
  private:
-  std::unique_ptr<ceres::CostFunction> inner_;
-  std::unique_ptr<ceres::CostFunction> compose_;
+  std::unique_ptr<theia::opt::CostFunction> inner_;
+  const Eigen::Matrix3d R_rig_to_cam_;
+  const Eigen::Vector3d position_in_rig_;
 };
 
 }  // namespace
 
-ceres::CostFunction* WrapCostFunctionWithRigPose(
-    ceres::CostFunction* inner,
+theia::opt::CostFunction* WrapCostFunctionWithRigPose(
+    theia::opt::CostFunction* inner,
     const Eigen::Matrix3d& rotation_rig_to_cam,
     const Eigen::Vector3d& position_in_rig) {
   return new RigPoseCostFunction(inner, rotation_rig_to_cam, position_in_rig);
 }
 
-ceres::CostFunction* CreateRigReprojectionErrorCostFunction(
+theia::opt::CostFunction* CreateRigReprojectionErrorCostFunction(
     const CameraIntrinsicsModelType& camera_model_type,
     const Feature& feature,
     const Eigen::Matrix3d& rotation_rig_to_cam,
     const Eigen::Vector3d& position_in_rig) {
-  static const int kResidualSize = 2;
-  static const int kPointSize = 4;
-
-#define THEIA_RIG_REPROJECTION_CASE(MODEL)                                  \
-  return new ceres::AutoDiffCostFunction<RigReprojectionError<MODEL>,       \
-                                         kResidualSize,                     \
-                                         Camera::kExtrinsicsSize,           \
-                                         MODEL::kIntrinsicsSize,            \
-                                         kPointSize>(                       \
-      new RigReprojectionError<MODEL>(feature, rotation_rig_to_cam,         \
-                                      position_in_rig))
+#define THEIA_RIG_REPROJECTION_CASE(MODEL)                          \
+  return new AnalyticRigReprojectionError<MODEL>(                   \
+      feature, rotation_rig_to_cam, position_in_rig)
 
   switch (camera_model_type) {
     case CameraIntrinsicsModelType::PINHOLE:

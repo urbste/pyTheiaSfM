@@ -220,29 +220,38 @@ bool FivePointRelativePose(const std::vector<Vector2d>& image1_points,
   // Step 1. Create the nx9 matrix containing epipolar constraints.
   //   Essential matrix is a linear combination of the 4 vectors spanning the
   //   null space of this matrix.
-  MatrixXd epipolar_constraint(image1_points.size(), 9);
-  for (int i = 0; i < image1_points.size(); i++) {
-    // Fill matrix with the epipolar constraint from q'_t*E*q = 0. Where q is
-    // from the first image, and q' is from the second.
-    epipolar_constraint.row(i) << image2_points[i].x() * image1_points[i].x(),
-        image2_points[i].y() * image1_points[i].x(), image1_points[i].x(),
-        image2_points[i].x() * image1_points[i].y(),
-        image2_points[i].y() * image1_points[i].y(), image1_points[i].y(),
-        image2_points[i].x(), image2_points[i].y(), 1.0;
-  }
-
   Matrix<double, 9, 4> null_space;
 
-  // Extract the null space from a minimal sampling (using LU) or non-minimal
-  // sampling (using SVD).
+  // Extract the null space from a minimal sampling (using stack-allocated LU)
+  // or non-minimal sampling (using SVD).
   if (image1_points.size() == 5) {
-    const Eigen::FullPivLU<MatrixXd> lu(epipolar_constraint);
+    Matrix<double, 5, 9> epipolar_constraint;
+    for (int i = 0; i < 5; i++) {
+      // Fill matrix with the epipolar constraint from q'_t*E*q = 0. Where q is
+      // from the first image, and q' is from the second.
+      epipolar_constraint.row(i) << image2_points[i].x() * image1_points[i].x(),
+          image2_points[i].y() * image1_points[i].x(), image1_points[i].x(),
+          image2_points[i].x() * image1_points[i].y(),
+          image2_points[i].y() * image1_points[i].y(), image1_points[i].y(),
+          image2_points[i].x(), image2_points[i].y(), 1.0;
+    }
+    const Eigen::FullPivLU<Matrix<double, 5, 9>> lu(epipolar_constraint);
     if (lu.dimensionOfKernel() != 4) {
       return false;
     }
     null_space = lu.kernel();
   } else {
-    const Eigen::JacobiSVD<MatrixXd> svd(
+    MatrixXd epipolar_constraint(image1_points.size(), 9);
+    for (size_t i = 0; i < image1_points.size(); i++) {
+      // Fill matrix with the epipolar constraint from q'_t*E*q = 0. Where q is
+      // from the first image, and q' is from the second.
+      epipolar_constraint.row(i) << image2_points[i].x() * image1_points[i].x(),
+          image2_points[i].y() * image1_points[i].x(), image1_points[i].x(),
+          image2_points[i].x() * image1_points[i].y(),
+          image2_points[i].y() * image1_points[i].y(), image1_points[i].y(),
+          image2_points[i].x(), image2_points[i].y(), 1.0;
+    }
+    const Eigen::JacobiSVD<Matrix<double, 9, 9>> svd(
         epipolar_constraint.transpose() * epipolar_constraint,
         Eigen::ComputeFullV);
     null_space = svd.matrixV().rightCols<4>();

@@ -39,13 +39,13 @@
 #include <cereal/cereal.hpp>
 #include <cereal/types/base_class.hpp>
 #include <cereal/types/polymorphic.hpp>
-#include <ceres/ceres.h>
 #include <stdint.h>
 
 #include <Eigen/Core>
 #include <Eigen/Geometry>
 #include <vector>
 
+#include "theia/math/jet.h"
 #include "theia/sfm/camera/camera_intrinsics_model.h"
 #include "theia/sfm/types.h"
 
@@ -350,9 +350,9 @@ bool PinholeRadialTangentialCameraModel::UndistortPoint(
     undistorted_point[1] = (distorted_point[1] - tangential_y) / rd;
 
     // Repeat until convergence.
-    if (ceres::abs(undistorted_point[0] - prev_undistorted_point[0]) <
+    if (theia::abs(undistorted_point[0] - prev_undistorted_point[0]) <
             kUndistortionEpsilon &&
-        ceres::abs(undistorted_point[1] - prev_undistorted_point[1]) <
+        theia::abs(undistorted_point[1] - prev_undistorted_point[1]) <
             kUndistortionEpsilon) {
       break;
     }

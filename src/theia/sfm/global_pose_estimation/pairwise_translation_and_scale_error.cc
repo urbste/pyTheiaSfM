@@ -34,29 +34,77 @@
 
 #include "theia/sfm/global_pose_estimation/pairwise_translation_and_scale_error.h"
 
-#include <ceres/ceres.h>
-#include <ceres/rotation.h>
 #include <glog/logging.h>
 
+#include "theia/math/rotation_utils.h"
+#include "theia/opt/cost_function.h"
+
 namespace theia {
+
+namespace {
+
+class AnalyticPairwiseTranslationAndScaleError
+    : public theia::opt::SizedCostFunction<3, 3, 3, 1> {
+ public:
+  AnalyticPairwiseTranslationAndScaleError(
+      const Eigen::Vector3d& orientation1,
+      const Eigen::Vector3d& relative_translation) {
+    const Eigen::Vector3d orientation1_transpose = -orientation1;
+    theia::AngleAxisRotatePoint(orientation1_transpose.data(),
+                                relative_translation.data(),
+                                relative_translation_.data());
+  }
+  ~AnalyticPairwiseTranslationAndScaleError() override = default;
+
+  bool Evaluate(double const* const* parameters,
+                double* residuals,
+                double** jacobians) const override {
+    const Eigen::Map<const Eigen::Vector3d> p1(parameters[0]);
+    const Eigen::Map<const Eigen::Vector3d> p2(parameters[1]);
+    const double s = parameters[2][0];
+
+    Eigen::Map<Eigen::Vector3d> res(residuals);
+    res = p2 - p1 - s * relative_translation_;
+
+    if (jacobians != nullptr) {
+      if (jacobians[0] != nullptr) {
+        Eigen::Map<Eigen::Matrix<double, 3, 3, Eigen::RowMajor>> J0(
+            jacobians[0]);
+        J0 = -Eigen::Matrix3d::Identity();
+      }
+      if (jacobians[1] != nullptr) {
+        Eigen::Map<Eigen::Matrix<double, 3, 3, Eigen::RowMajor>> J1(
+            jacobians[1]);
+        J1 = Eigen::Matrix3d::Identity();
+      }
+      if (jacobians[2] != nullptr) {
+        Eigen::Map<Eigen::Vector3d> J2(jacobians[2]);
+        J2 = -relative_translation_;
+      }
+    }
+    return true;
+  }
+
+ private:
+  Eigen::Vector3d relative_translation_;
+};
+
+}  // namespace
 
 PairwiseTranslationAndScaleError::PairwiseTranslationAndScaleError(
     const Eigen::Vector3d& orientation1,
     const Eigen::Vector3d& relative_translation) {
   const Eigen::Vector3d orientation1_transpose = -orientation1;
-  ceres::AngleAxisRotatePoint(orientation1_transpose.data(),
+  theia::AngleAxisRotatePoint(orientation1_transpose.data(),
                               relative_translation.data(),
                               relative_translation_.data());
 }
 
-ceres::CostFunction* PairwiseTranslationAndScaleError::Create(
+theia::opt::CostFunction* PairwiseTranslationAndScaleError::Create(
     const Eigen::Vector3d& orientation1,
     const Eigen::Vector3d& relative_translation) {
-  return (
-      new ceres::
-          AutoDiffCostFunction<PairwiseTranslationAndScaleError, 3, 3, 3, 1>(
-              new PairwiseTranslationAndScaleError(orientation1,
-                                                   relative_translation)));
+  return new AnalyticPairwiseTranslationAndScaleError(orientation1,
+                                                      relative_translation);
 }
 
 }  // namespace theia

@@ -35,11 +35,11 @@
 #include <Eigen/Core>
 #include <Eigen/LU>
 #include <algorithm>
-#include <ceres/rotation.h>
 #include <glog/logging.h>
 
 #include "theia/matching/feature_correspondence.h"
 #include "theia/math/util.h"
+#include "theia/sfm/bundle_adjustment/bundle_adjuster.h"
 #include "theia/sfm/bundle_adjustment/bundle_adjustment.h"
 #include "theia/sfm/camera/camera.h"
 #include "theia/sfm/pose/test_util.h"
@@ -256,4 +256,89 @@ TEST(OptimizeTracks, Noise_INVERSE_DEPTH) {
   static const int kNumPoints = 100;
   TestOptimizeTracks(kNumPoints, kPixelNoise, TrackParametrizationType::INVERSE_DEPTH);
 }
+// Three cameras and noisy observations of num_points points, the same for every
+// call.
+void CovarianceScene(const int num_points, Reconstruction* reconstruction) {
+  RandomNumberGenerator scene_rng(7);
+  std::vector<ViewId> view_ids;
+  for (int i = 0; i < 3; i++) {
+    const ViewId vid = reconstruction->AddView(std::to_string(i), 0, i);
+    Camera* camera = reconstruction->MutableView(vid)->MutableCamera();
+    camera->SetImageSize(1000, 1000);
+    camera->SetFocalLength(500);
+    camera->SetPrincipalPoint(500, 500);
+    camera->SetPosition(Eigen::Vector3d(i - 1.0, 0.0, 0.0));
+    reconstruction->MutableView(vid)->SetEstimated(true);
+    view_ids.push_back(vid);
+  }
+  for (int i = 0; i < num_points; i++) {
+    const Eigen::Vector3d point(scene_rng.RandDouble(-2.0, 2.0),
+                                scene_rng.RandDouble(-2.0, 2.0),
+                                scene_rng.RandDouble(4.0, 10.0));
+    const TrackId tid = reconstruction->AddTrack();
+    reconstruction->MutableTrack(tid)->SetPoint(point.homogeneous());
+    reconstruction->MutableTrack(tid)->SetEstimated(true);
+    for (const ViewId vid : view_ids) {
+      Eigen::Vector2d pixel;
+      reconstruction->View(vid)->Camera().ProjectPoint(point.homogeneous(),
+                                                       &pixel);
+      AddNoiseToProjection(0.5, &scene_rng, &pixel);
+      reconstruction->AddObservation(vid, tid, Feature(pixel));
+    }
+  }
+}
+
+// The covariance of a track is that of the Euclidean point, whether its block is
+// optimized on the sphere or as a plain 4-vector.
+TEST(BundleAdjustment, TrackCovarianceIsEuclidean) {
+  // 60 tracks take the sparse path of the covariance estimation.
+  for (const int num_points : {1, 60}) {
+    std::map<TrackId, Eigen::Matrix3d> covariances[2];
+    for (const bool homogeneous : {false, true}) {
+      Reconstruction reconstruction;
+      CovarianceScene(num_points, &reconstruction);
+      BundleAdjustmentOptions options;
+      options.use_homogeneous_point_parametrization = homogeneous;
+      options.function_tolerance = 1e-12;
+      BundleAdjuster bundle_adjuster(options, &reconstruction);
+      const std::vector<TrackId> track_ids = reconstruction.TrackIds();
+      for (const TrackId tid : track_ids) bundle_adjuster.AddTrack(tid);
+      EXPECT_TRUE(bundle_adjuster.Optimize().success);
+      EXPECT_EQ(bundle_adjuster.Redundancy(), num_points * (3 * 2 - 3) +
+                                                  (homogeneous ? 0 : -num_points));
+      EXPECT_TRUE(bundle_adjuster.GetCovarianceForTracks(
+          track_ids, &covariances[homogeneous]));
+      Eigen::Matrix3d single;
+      EXPECT_TRUE(
+          bundle_adjuster.GetCovarianceForTrack(track_ids[0], &single));
+      EXPECT_TRUE(single.isApprox(covariances[homogeneous][track_ids[0]], 1e-6));
+    }
+    EXPECT_EQ(covariances[0].size(), num_points);
+    for (const auto& id_and_covariance : covariances[0]) {
+      const Eigen::Matrix3d& euclidean =
+          covariances[1].at(id_and_covariance.first);
+      EXPECT_TRUE(id_and_covariance.second.isApprox(euclidean, 1e-4))
+          << id_and_covariance.second << "\n\n" << euclidean;
+    }
+  }
+}
+
+TEST(BundleAdjustment, NoTrackCovarianceWithoutEuclideanPoint) {
+  Reconstruction reconstruction;
+  CovarianceScene(2, &reconstruction);
+  const std::vector<TrackId> track_ids = reconstruction.TrackIds();
+  BundleAdjustmentOptions options;
+  options.use_inverse_depth_parametrization = true;
+  BundleAdjuster bundle_adjuster(options, &reconstruction);
+  EXPECT_TRUE(bundle_adjuster.AddInvTrack(track_ids[0], true));
+  Eigen::Matrix3d covariance;
+  std::map<TrackId, Eigen::Matrix3d> covariances;
+  EXPECT_FALSE(
+      bundle_adjuster.GetCovarianceForTrack(track_ids[0], &covariance));
+  EXPECT_FALSE(
+      bundle_adjuster.GetCovarianceForTrack(track_ids[1], &covariance));
+  EXPECT_FALSE(
+      bundle_adjuster.GetCovarianceForTracks(track_ids, &covariances));
+}
+
 }  // namespace theia

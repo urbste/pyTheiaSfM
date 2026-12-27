@@ -35,11 +35,18 @@
 #include "theia/sfm/bundle_adjustment/bundle_adjuster.h"
 
 #include <algorithm>
-#include <ceres/ceres.h>
+#include <cmath>
 #include <glog/logging.h>
 #include <memory>
 #include <unordered_set>
 #include <vector>
+
+#include "theia/opt/covariance.h"
+#include "theia/opt/loss_function.h"
+#include "theia/opt/manifold.h"
+#include "theia/opt/problem.h"
+#include "theia/opt/solver.h"
+#include "theia/opt/solver_types.h"
 
 #include "theia/sfm/bundle_adjustment/bundle_adjustment.h"
 #include "theia/sfm/bundle_adjustment/create_loss_function.h"
@@ -70,13 +77,14 @@ namespace theia {
 namespace {
 // Set the solver options to defaults.
 void SetSolverOptions(const BundleAdjustmentOptions& options,
-                      ceres::Solver::Options* solver_options) {
+                      theia::opt::Solver::Options* solver_options) {
   solver_options->linear_solver_type = options.linear_solver_type;
   solver_options->preconditioner_type = options.preconditioner_type;
   solver_options->visibility_clustering_type =
       options.visibility_clustering_type;
-  solver_options->logging_type =
-      options.verbose ? ceres::PER_MINIMIZER_ITERATION : ceres::SILENT;
+  solver_options->logging_type = options.verbose
+                                     ? theia::opt::PER_MINIMIZER_ITERATION
+                                     : theia::opt::SILENT;
   solver_options->num_threads = options.num_threads;
   solver_options->max_num_iterations = options.max_num_iterations;
   solver_options->max_solver_time_in_seconds =
@@ -94,7 +102,7 @@ void SetSolverOptions(const BundleAdjustmentOptions& options,
   // Solver options takes ownership of the ordering so that we can order the BA
   // problem by points and cameras.
   solver_options->linear_solver_ordering.reset(
-      new ceres::ParameterBlockOrdering);
+      new theia::opt::ParameterBlockOrdering);
 }
 }  // namespace
 
@@ -118,9 +126,9 @@ BundleAdjuster::BundleAdjuster(const BundleAdjustmentOptions& options,
         options.loss_function_type, options.robust_loss_width_point_prior);
   }
 
-  ceres::Problem::Options problem_options;
-  problem_options.loss_function_ownership = ceres::DO_NOT_TAKE_OWNERSHIP;
-  problem_.reset(new ceres::Problem(problem_options));
+  theia::opt::Problem::Options problem_options;
+  problem_options.loss_function_ownership = theia::opt::DO_NOT_TAKE_OWNERSHIP;
+  problem_.reset(new theia::opt::Problem(problem_options));
 
   // Set solver options.
   SetSolverOptions(options, &solver_options_);
@@ -172,7 +180,8 @@ void BundleAdjuster::AddView(const ViewId view_id) {
 
     // Add depth priors
     // a depth of zero does not make much sense for a camera
-    if (options_.use_depth_priors && feature->depth_prior() != 0.0) {
+    if (options_.use_depth_priors && feature->depth_prior() != 0.0 &&
+        feature->depth_prior_variance() > 0.0) {
       AddDepthPriorErrorResidual(*feature, camera, track);
     }
   }
@@ -236,7 +245,8 @@ void BundleAdjuster::AddTrack(const TrackId track_id) {
     const auto rig_view = rig_views_.find(view_id);
     if (rig_view != rig_views_.end()) {
       AddRigReprojectionErrorResidual(*feature, rig_view->second, camera, track);
-      if (options_.use_depth_priors && feature->depth_prior() != 0.0) {
+      if (options_.use_depth_priors && feature->depth_prior() != 0.0 &&
+          feature->depth_prior_variance() > 0.0) {
         problem_->AddResidualBlock(
             WrapCostFunctionWithRigPose(DepthPriorError::Create(*feature),
                                         rig_view->second.rotation_rig_to_cam,
@@ -261,6 +271,12 @@ void BundleAdjuster::AddTrack(const TrackId track_id) {
     const CameraIntrinsicsGroupId intrinsics_group_id =
         reconstruction_->CameraIntrinsicsGroupIdFromViewId(view_id);
     potentially_constant_camera_intrinsics_groups_.emplace(intrinsics_group_id);
+
+    // The depth prior of a constant view constrains the point.
+    if (options_.use_depth_priors && feature->depth_prior() != 0.0 &&
+        feature->depth_prior_variance() > 0.0) {
+      AddDepthPriorErrorResidual(*feature, camera, track);
+    }
   }
 
   SetTrackVariable(track_id);
@@ -506,7 +522,7 @@ void BundleAdjuster::AddRigReprojectionErrorResidual(const Feature& feature,
   // The standard (analytic or autodiff) reprojection error of the view's
   // camera, composed with the fixed sensor extrinsics: the first parameter
   // block becomes the pose of the rig body.
-  ceres::CostFunction* inner = nullptr;
+  theia::opt::CostFunction* inner = nullptr;
   if (options_.analytic_jacobians && !options_.orthographic_camera) {
     inner = CreateAnalyticReprojectionErrorCostFunction(
         camera->GetCameraIntrinsicsModelType(), feature);
@@ -527,7 +543,7 @@ void BundleAdjuster::AddRigReprojectionErrorResidual(const Feature& feature,
 
 void BundleAdjuster::AddRigViewPriors(View* view, const RigViewInfo& rig_view) {
   double* pose = capture_poses_.at(rig_view.capture_id).data();
-  const auto wrap = [&](ceres::CostFunction* cf) {
+  const auto wrap = [&](theia::opt::CostFunction* cf) {
     return WrapCostFunctionWithRigPose(
         cf, rig_view.rotation_rig_to_cam, rig_view.position_in_rig);
   };
@@ -538,7 +554,7 @@ void BundleAdjuster::AddRigViewPriors(View* view, const RigViewInfo& rig_view) {
         NULL, pose);
   }
   if (options_.use_gravity_priors && view->HasGravityPrior()) {
-    ceres::CostFunction* cf =
+    theia::opt::CostFunction* cf =
         options_.gravity_prior_error_type ==
                 GravityPriorErrorType::DIRECTION_CROSS
             ? GravityDirectionError::Create(
@@ -598,20 +614,10 @@ BundleAdjustmentSummary BundleAdjuster::Optimize() {
   // residual block are not part of the problem. Drop them from the ordering.
   RemoveBlocksNotInProblemFromOrdering();
 
-  // NOTE: csweeney found a thread on the Ceres Solver email group that
-  // indicated using the reverse BA order (i.e., using cameras then points) is a
-  // good idea for inner iterations.
-  if (solver_options_.use_inner_iterations && 
-      !options_.use_inverse_depth_parametrization) {
-    solver_options_.inner_iteration_ordering.reset(
-        new ceres::ParameterBlockOrdering(*parameter_ordering_));
-    solver_options_.inner_iteration_ordering->Reverse();
-  }
-
   // Solve the problem.
   const double internal_setup_time = timer_.ElapsedTimeInSeconds();
-  ceres::Solver::Summary solver_summary;
-  ceres::Solve(solver_options_, problem_.get(), &solver_summary);
+  theia::opt::Solver::Summary solver_summary;
+  theia::opt::Solve(solver_options_, problem_.get(), &solver_summary);
   LOG_IF(INFO, options_.verbose) << solver_summary.FullReport();
 
   // Set the BundleAdjustmentSummary.
@@ -619,6 +625,8 @@ BundleAdjustmentSummary BundleAdjuster::Optimize() {
   summary.setup_time_in_seconds =
       internal_setup_time + solver_summary.preprocessor_time_in_seconds;
   summary.solve_time_in_seconds = solver_summary.total_time_in_seconds;
+  summary.num_iterations = solver_summary.num_successful_steps +
+                           solver_summary.num_unsuccessful_steps;
   summary.initial_cost = solver_summary.initial_cost;
   summary.final_cost = solver_summary.final_cost;
 
@@ -669,9 +677,9 @@ void BundleAdjuster::RemoveBlocksNotInProblemFromOrdering() {
 }
 
 void BundleAdjuster::SetCameraExtrinsicsParameterization() {
-  // Collect all constant extrinsics parameters in a single subset. Ceres only
-  // keeps one manifold per parameter block, so setting the orientation,
-  // position and tz subsets one after another would overwrite each other.
+  // Collect all constant extrinsics parameters in a single subset. Only one
+  // manifold is kept per parameter block, so setting the orientation, position
+  // and tz subsets one after another would overwrite each other.
   std::vector<int> constant_parameters;
   if (options_.constant_camera_orientation) {
     for (int i = 0; i < 3; ++i) {
@@ -703,7 +711,7 @@ void BundleAdjuster::SetCameraExtrinsicsParameterization() {
 
   for (double* extrinsics : extrinsics_blocks) {
     // Views without any residual (e.g. no estimated tracks) were never added
-    // to the problem; Ceres aborts if we set a manifold on them.
+    // to the problem; do not set a manifold on an unknown block.
     if (!problem_->HasParameterBlock(extrinsics)) {
       continue;
     }
@@ -715,8 +723,8 @@ void BundleAdjuster::SetCameraExtrinsicsParameterization() {
     } else {
       problem_->SetManifold(
           extrinsics,
-          new ceres::SubsetManifold(Camera::kExtrinsicsSize,
-                                    constant_parameters));
+          new theia::opt::SubsetManifold(Camera::kExtrinsicsSize,
+                                         constant_parameters));
     }
   }
 }
@@ -782,11 +790,11 @@ void BundleAdjuster::SetCameraIntrinsicsParameterization() {
             camera_intrinsics->mutable_parameters());
       }
     } else if (constant_intrinsics.size() > 0) {
-      ceres::SubsetManifold* subset_parameterization =
-          new ceres::SubsetManifold(camera_intrinsics->NumParameters(),
-                                            constant_intrinsics);
+      theia::opt::SubsetManifold* subset_parameterization =
+          new theia::opt::SubsetManifold(camera_intrinsics->NumParameters(),
+                                         constant_intrinsics);
       problem_->SetManifold(camera_intrinsics->mutable_parameters(),
-                                    subset_parameterization);
+                            subset_parameterization);
     }
   }
 
@@ -833,8 +841,8 @@ void BundleAdjuster::SetCameraExtrinsicsConstant(const ViewId view_id) {
   Camera* camera = view->MutableCamera();
   double* extrinsics = camera->mutable_extrinsics();
   // A constant view whose observations were all removed (and that has no gravity
-  // prior) has no residual block yet; Ceres aborts on SetParameterBlockConstant
-  // for an unknown block. An isolated constant block is harmless.
+  // prior) has no residual block yet; ensure the block exists before marking
+  // it constant. An isolated constant block is harmless.
   if (!problem_->HasParameterBlock(extrinsics)) {
     problem_->AddParameterBlock(extrinsics, Camera::kExtrinsicsSize);
   }
@@ -877,9 +885,9 @@ void BundleAdjuster::EnsureViewExtrinsicsInProblem(const ViewId view_id) {
 void BundleAdjuster::SetCameraPositionConstant(const ViewId view_id) {
   static const std::vector<int> position_parameters = {
       Camera::POSITION + 0, Camera::POSITION + 1, Camera::POSITION + 2};
-  ceres::SubsetManifold* subset_parameterization =
-      new ceres::SubsetManifold(Camera::kExtrinsicsSize,
-                                        position_parameters);
+  theia::opt::SubsetManifold* subset_parameterization =
+      new theia::opt::SubsetManifold(Camera::kExtrinsicsSize,
+                                     position_parameters);
   View* view = reconstruction_->MutableView(view_id);
   Camera* camera = view->MutableCamera();
   problem_->SetManifold(camera->mutable_extrinsics(),
@@ -891,9 +899,9 @@ void BundleAdjuster::SetCameraOrientationConstant(const ViewId view_id) {
       Camera::ORIENTATION + 0,
       Camera::ORIENTATION + 1,
       Camera::ORIENTATION + 2};
-  ceres::SubsetManifold* subset_parameterization =
-      new ceres::SubsetManifold(Camera::kExtrinsicsSize,
-                                        orientation_parameters);
+  theia::opt::SubsetManifold* subset_parameterization =
+      new theia::opt::SubsetManifold(Camera::kExtrinsicsSize,
+                                     orientation_parameters);
   View* view = reconstruction_->MutableView(view_id);
   Camera* camera = view->MutableCamera();
   problem_->SetManifold(camera->mutable_extrinsics(),
@@ -902,9 +910,9 @@ void BundleAdjuster::SetCameraOrientationConstant(const ViewId view_id) {
 
 void BundleAdjuster::SetTzConstant(const ViewId view_id) {
     static const std::vector<int> position_parameters = {Camera::POSITION + 2};
-    ceres::SubsetManifold* subset_parameterization =
-        new ceres::SubsetManifold(Camera::kExtrinsicsSize,
-                                          position_parameters);
+    theia::opt::SubsetManifold* subset_parameterization =
+        new theia::opt::SubsetManifold(Camera::kExtrinsicsSize,
+                                       position_parameters);
     View* view = reconstruction_->MutableView(view_id);
     Camera* camera = view->MutableCamera();
     problem_->SetManifold(camera->mutable_extrinsics(),
@@ -931,8 +939,8 @@ void BundleAdjuster::SetTrackVariable(const TrackId track_id) {
 
 void BundleAdjuster::SetHomogeneousPointParametrization(
     const TrackId track_id) {
-  ceres::Manifold* point_parametrization =
-      new ceres::SphereManifold<4>();
+  theia::opt::Manifold* point_parametrization =
+      new theia::opt::SphereManifold<4>();
   Track* track = reconstruction_->MutableTrack(track_id);
   problem_->SetManifold(track->MutablePoint()->data(),
                         point_parametrization);
@@ -976,7 +984,7 @@ void BundleAdjuster::AddReprojectionErrorResidual(const Feature& feature,
   // Add the residual for the track to the problem. The shared intrinsics
   // parameter block will be set to constant after the loop if no optimized
   // cameras share the same camera intrinsics.
-  ceres::CostFunction* cost_function = nullptr;
+  theia::opt::CostFunction* cost_function = nullptr;
   if (options_.analytic_jacobians && !options_.orthographic_camera) {
     cost_function = CreateAnalyticReprojectionErrorCostFunction(
         camera->GetCameraIntrinsicsModelType(), feature);
@@ -1002,7 +1010,7 @@ void BundleAdjuster::AddInvReprojectionErrorResidual(const Feature& feature,
   // parameter block will be set to constant after the loop if no optimized
   // cameras share the same camera intrinsics.
   if (camera_ref == camera_other) {
-      ceres::CostFunction* pose_cf = nullptr;
+      theia::opt::CostFunction* pose_cf = nullptr;
       if (options_.analytic_jacobians) {
         pose_cf = CreateAnalyticInvReprojectionPoseErrorCostFunction(
             camera_ref->GetCameraIntrinsicsModelType(), feature, ref_bearing);
@@ -1018,7 +1026,7 @@ void BundleAdjuster::AddInvReprojectionErrorResidual(const Feature& feature,
         camera_ref->mutable_intrinsics(),
         track->MutableInverseDepth());
   } else {
-    ceres::CostFunction* inv_cf = nullptr;
+    theia::opt::CostFunction* inv_cf = nullptr;
     if (options_.analytic_jacobians) {
       inv_cf = CreateAnalyticInvReprojectionErrorCostFunction(
           camera_other->GetCameraIntrinsicsModelType(), feature, ref_bearing);
@@ -1051,7 +1059,7 @@ void BundleAdjuster::AddGravityPriorErrorResidual(View* view, Camera* camera) {
   const Eigen::Vector3d& gravity_prior = view->GetGravityPrior();
   const Eigen::Matrix3d& gravity_sqrt_information =
       view->GetGravityPriorSqrtInformation();
-  ceres::CostFunction* cost_function = NULL;
+  theia::opt::CostFunction* cost_function = nullptr;
   if (options_.gravity_prior_error_type ==
       GravityPriorErrorType::DIRECTION_CROSS) {
     cost_function = GravityDirectionError::Create(
@@ -1148,70 +1156,150 @@ void BundleAdjuster::AddScaledRelativePoseConstraint(
       camera_j->mutable_extrinsics());
 }
 
-bool BundleAdjuster::GetCovarianceForTrack(const TrackId track_id,
-                                           Matrix3d* covariance_matrix) {
+namespace {
+
+// The covariance of the Euclidean point X / w from the covariance of its
+// homogeneous parameter block (X, w) in the tangent space. The scale of an
+// unconstrained 4-vector, which no residual determines, is projected out.
+Eigen::Matrix3d EuclideanPointCovariance(
+    const theia::opt::Problem& problem,
+    const theia::opt::Covariance& covariance,
+    const double* point) {
+  using RowMajorMatrix =
+      Eigen::Matrix<double, Eigen::Dynamic, Eigen::Dynamic, Eigen::RowMajor>;
+  const theia::opt::Manifold* manifold = problem.GetManifold(point);
+  const int size = manifold == nullptr ? 4 : manifold->TangentSize();
+  RowMajorMatrix tangent_covariance(size, size);
+  covariance.GetCovarianceMatrixInTangentSpace({point},
+                                               tangent_covariance.data());
+  RowMajorMatrix plus_jacobian = RowMajorMatrix::Identity(4, size);
+  if (manifold != nullptr) {
+    manifold->PlusJacobian(point, plus_jacobian.data());
+  }
+  Eigen::Matrix<double, 3, 4> dehomogenize;
+  dehomogenize.leftCols<3>().setIdentity();
+  dehomogenize.col(3) = -Eigen::Map<const Eigen::Vector3d>(point) / point[3];
+  dehomogenize /= point[3];
+  const Eigen::MatrixXd jacobian = dehomogenize * plus_jacobian;
+  return jacobian * tangent_covariance * jacobian.transpose();
+}
+
+}  // namespace
+
+bool BundleAdjuster::HasPointCovariance(const TrackId track_id) const {
   const Track* track = reconstruction_->Track(track_id);
-  *covariance_matrix = Matrix3d::Identity();
-  ceres::Covariance covariance_estimator(covariance_options_);
-
-  std::vector<std::pair<const double*, const double*>> covariance_blocks = {
-      std::make_pair(track->Point().data(), track->Point().data())};
-
-  if (problem_->HasParameterBlock(track->Point().data()) &&
-      !problem_->IsParameterBlockConstant(track->Point().data())) {
-    if (!covariance_estimator.Compute(covariance_blocks, problem_.get())) {
-      return false;
+  const double* point = track->Point().data();
+  if (!problem_->HasParameterBlock(point)) {
+    if (problem_->HasParameterBlock(&track->InverseDepth())) {
+      LOG(ERROR) << "No covariance estimation for track " << track_id
+                 << ": it is parametrized with an inverse depth. Add it with "
+                    "AddTrack() instead.";
+    } else {
+      LOG(ERROR) << "No covariance estimation for track " << track_id
+                 << ": it is not part of the problem.";
     }
-    covariance_estimator.GetCovarianceMatrixInTangentSpace(
-        {track->Point().data()}, (*covariance_matrix).data());
-
-    return true;
-  } else {
     return false;
   }
+  if (problem_->IsParameterBlockConstant(point)) {
+    LOG(ERROR) << "No covariance estimation for track " << track_id
+               << ": it is constant.";
+    return false;
+  }
+  if (std::abs(point[3]) <= 1e-12 * track->Point().norm()) {
+    LOG(ERROR) << "No covariance estimation for track " << track_id
+               << ": the point is at infinity.";
+    return false;
+  }
+  return true;
+}
+
+bool BundleAdjuster::GetCovarianceForTrack(const TrackId track_id,
+                                           Matrix3d* covariance_matrix) {
+  *covariance_matrix = Matrix3d::Identity();
+  if (!HasPointCovariance(track_id)) {
+    return false;
+  }
+  const double* point = reconstruction_->Track(track_id)->Point().data();
+  theia::opt::Covariance covariance_estimator(covariance_options_);
+  if (!covariance_estimator.Compute({{point, point}}, problem_.get())) {
+    return false;
+  }
+  *covariance_matrix =
+      EuclideanPointCovariance(*problem_, covariance_estimator, point);
+  return true;
 }
 
 bool BundleAdjuster::GetCovarianceForTracks(
     const std::vector<TrackId>& track_ids,
     std::map<TrackId, Eigen::Matrix3d>* covariance_matrices) {
-  ceres::Covariance covariance_estimator(covariance_options_);
+  theia::opt::Covariance covariance_estimator(covariance_options_);
   std::vector<std::pair<const double*, const double*>> covariance_blocks;
-  std::vector<TrackId> est_track_ids;
   for (const auto& t_id : track_ids) {
-    const Track* track = reconstruction_->Track(t_id);
-    if (problem_->HasParameterBlock(track->Point().data()) &&
-        !problem_->IsParameterBlockConstant(track->Point().data())) {
-      est_track_ids.push_back(t_id);
-      covariance_blocks.push_back(
-          std::make_pair(track->Point().data(), track->Point().data()));
-    } else {
-      LOG(ERROR)
-          << "There was a track that could not be found in the reconstruction "
-             "or is set to fixed! No covariance estimation possible.\n";
+    if (!HasPointCovariance(t_id)) {
       return false;
     }
+    const double* point = reconstruction_->Track(t_id)->Point().data();
+    covariance_blocks.push_back(std::make_pair(point, point));
   }
 
   if (!covariance_estimator.Compute(covariance_blocks, problem_.get())) {
     return false;
   }
 
-  for (size_t i = 0; i < est_track_ids.size(); ++i) {
-    Eigen::Matrix3d cov_mat;
-    covariance_estimator.GetCovarianceMatrixInTangentSpace(
-        {covariance_blocks[i].first}, cov_mat.data());
-    covariance_matrices->insert(std::make_pair(est_track_ids[i], cov_mat));
+  for (size_t i = 0; i < track_ids.size(); ++i) {
+    covariance_matrices->insert(std::make_pair(
+        track_ids[i],
+        EuclideanPointCovariance(*problem_,
+                                 covariance_estimator,
+                                 covariance_blocks[i].first)));
   }
 
   return true;
 }
 
+int BundleAdjuster::Redundancy() const {
+  int redundancy = 0;
+  for (const auto& block : problem_->residual_blocks()) {
+    if (block->active) {
+      redundancy += block->cost_function->num_residuals();
+    }
+  }
+  for (const auto& block : problem_->parameter_blocks()) {
+    if (!block->is_constant) {
+      redundancy -= block->TangentSize();
+    }
+  }
+  return redundancy;
+}
+
+namespace {
+
+// The 6x6 covariance of camera extrinsics from the covariance in their tangent
+// space, with zeros for the constant parameters.
+Matrix6d ExtrinsicsCovariance(const theia::opt::Problem& problem,
+                              const theia::opt::Covariance& covariance,
+                              const double* extrinsics) {
+  using RowMajorMatrix =
+      Eigen::Matrix<double, Eigen::Dynamic, Eigen::Dynamic, Eigen::RowMajor>;
+  const theia::opt::Manifold* manifold = problem.GetManifold(extrinsics);
+  const int size = manifold == nullptr ? 6 : manifold->TangentSize();
+  RowMajorMatrix tangent_covariance(size, size);
+  covariance.GetCovarianceMatrixInTangentSpace({extrinsics},
+                                               tangent_covariance.data());
+  if (manifold == nullptr) return tangent_covariance;
+  RowMajorMatrix jacobian(6, size);
+  manifold->PlusJacobian(extrinsics, jacobian.data());
+  return jacobian * tangent_covariance * jacobian.transpose();
+}
+
+}  // namespace
+
 bool BundleAdjuster::GetCovarianceForView(const ViewId view_id,
                                           Matrix6d* covariance_matrix) {
-  const auto camera = reconstruction_->View(view_id)->Camera();
+  const auto& camera = reconstruction_->View(view_id)->Camera();
   *covariance_matrix = Matrix6d::Identity();
 
-  ceres::Covariance covariance_estimator(covariance_options_);
+  theia::opt::Covariance covariance_estimator(covariance_options_);
 
   std::vector<std::pair<const double*, const double*>> covariance_blocks = {
       std::make_pair(camera.extrinsics(), camera.extrinsics())};
@@ -1221,8 +1309,8 @@ bool BundleAdjuster::GetCovarianceForView(const ViewId view_id,
     if (!covariance_estimator.Compute(covariance_blocks, problem_.get())) {
       return false;
     }
-    covariance_estimator.GetCovarianceMatrixInTangentSpace(
-        {camera.extrinsics()}, (*covariance_matrix).data());
+    *covariance_matrix = ExtrinsicsCovariance(
+        *problem_, covariance_estimator, camera.extrinsics());
     return true;
   } else {
     return false;
@@ -1232,7 +1320,7 @@ bool BundleAdjuster::GetCovarianceForView(const ViewId view_id,
 bool BundleAdjuster::GetCovarianceForViews(
     const std::vector<ViewId>& view_ids,
     std::map<ViewId, Matrix6d>* covariance_matrices) {
-  ceres::Covariance covariance_estimator(covariance_options_);
+  theia::opt::Covariance covariance_estimator(covariance_options_);
   std::vector<std::pair<const double*, const double*>> covariance_blocks;
   std::vector<ViewId> est_view_ids;
   for (const auto& v_id : view_ids) {
@@ -1254,10 +1342,11 @@ bool BundleAdjuster::GetCovarianceForViews(
   }
 
   for (size_t i = 0; i < est_view_ids.size(); ++i) {
-    Matrix6d cov_mat;
-    covariance_estimator.GetCovarianceMatrixInTangentSpace(
-        {covariance_blocks[i].first}, cov_mat.data());
-    covariance_matrices->insert(std::make_pair(est_view_ids[i], cov_mat));
+    covariance_matrices->insert(std::make_pair(
+        est_view_ids[i],
+        ExtrinsicsCovariance(*problem_,
+                             covariance_estimator,
+                             covariance_blocks[i].first)));
   }
 
   return true;

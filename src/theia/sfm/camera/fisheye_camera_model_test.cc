@@ -35,9 +35,11 @@
 #include <Eigen/Dense>
 
 #include "gtest/gtest.h"
-#include <ceres/rotation.h>
 #include <math.h>
+#include <vector>
 
+#include "theia/math/jet.h"
+#include "theia/sfm/bundle_adjustment/analytic_reprojection_error.h"
 #include "theia/sfm/camera/fisheye_camera_model.h"
 #include "theia/test/test_utils.h"
 #include "theia/util/random.h"
@@ -323,6 +325,135 @@ TEST(FisheyeCameraModel, ReprojectionFourDistortion) {
   camera.SetPrincipalPoint(kPrincipalPoint[0], kPrincipalPoint[1]);
   camera.SetRadialDistortion(0.01, 0.001, 0.001, 0.001);
   ReprojectionTest(camera);
+}
+
+FisheyeCameraModel NearAxisCamera() {
+  FisheyeCameraModel camera;
+  camera.SetFocalLength(1000.0);
+  camera.SetAspectRatio(1.1);
+  camera.SetSkew(0.01);
+  camera.SetPrincipalPoint(600.0, 400.0);
+  camera.SetRadialDistortion(0.01, 0.001, 0.001, 0.001);
+  return camera;
+}
+
+TEST(FisheyeCameraModel, ProjectionIndependentOfRayLength) {
+  const FisheyeCameraModel camera = NearAxisCamera();
+  // Rays (x / z, y / z) on, near and away from the optical axis.
+  const std::vector<Vector2d> rays = {{0.0, 0.0},
+                                      {1e-10, 0.0},
+                                      {2e-9, -3e-9},
+                                      {3e-8, 1e-8},
+                                      {3e-5, -4e-5},
+                                      {0.05, 0.0},
+                                      {0.5, -0.3}};
+  const std::vector<double> scales = {
+      1e-6, 1e-4, 0.0019, 0.0021, 1.0, 1e3, 1e6};
+  for (const Vector2d& ray : rays) {
+    const Vector3d point(ray.x(), ray.y(), 1.0);
+    const Vector2d expected = camera.CameraToImageCoordinates(point);
+    for (const double scale : scales) {
+      // A negative scale gives a point with z < 0 on the same line.
+      for (const double sign : {1.0, -1.0}) {
+        const Vector2d pixel =
+            camera.CameraToImageCoordinates(sign * scale * point);
+        EXPECT_LT((pixel - expected).norm(), 1e-8)
+            << "ray: " << ray.transpose() << " scale: " << sign * scale;
+      }
+    }
+  }
+
+  // The camera center has no projection and maps to the principal point.
+  EXPECT_EQ(camera.CameraToImageCoordinates(Vector3d::Zero()),
+            Vector2d(600.0, 400.0));
+}
+
+TEST(FisheyeCameraModel, ContinuousAcrossNearAxisThreshold) {
+  const FisheyeCameraModel camera = NearAxisCamera();
+  for (const double z : {1e-3, 1.0, 1e3, -1.0}) {
+    const double threshold = 1e-8 * std::abs(z);
+    const Vector3d inside(0.6 * threshold * (1.0 - 1e-6),
+                          0.8 * threshold * (1.0 - 1e-6),
+                          z);
+    const Vector3d outside(0.6 * threshold * (1.0 + 1e-6),
+                           0.8 * threshold * (1.0 + 1e-6),
+                           z);
+    EXPECT_LT((camera.CameraToImageCoordinates(inside) -
+               camera.CameraToImageCoordinates(outside))
+                  .norm(),
+              1e-9)
+        << "z: " << z;
+  }
+}
+
+TEST(FisheyeCameraModel, NearAxisDerivatives) {
+  static const int kNumIntrinsics = FisheyeCameraModel::kIntrinsicsSize;
+  using JetT = theia::Jet<double, 3 + kNumIntrinsics>;
+  const FisheyeCameraModel camera = NearAxisCamera();
+  const std::vector<Vector3d> points = {{0.0, 0.0, 2.0},
+                                        {0.0, 0.0, -2.0},
+                                        {0.0, 0.0, 1e-3},
+                                        {1e-9, -2e-9, 1.5},
+                                        {1e-9, -2e-9, -1.5},
+                                        {3e-8, 0.0, 1.5},
+                                        {1e-5, 2e-5, 0.5},
+                                        {9.5e-5, 0.0, 0.0019},
+                                        {9.5e-5, 0.0, -0.0019}};
+  for (const Vector3d& point : points) {
+    double intrinsics[kNumIntrinsics];
+    JetT jet_intrinsics[kNumIntrinsics];
+    for (int i = 0; i < kNumIntrinsics; i++) {
+      intrinsics[i] = camera.GetParameter(i);
+      jet_intrinsics[i] = JetT(intrinsics[i], 3 + i);
+    }
+    const JetT jet_point[3] = {
+        JetT(point.x(), 0), JetT(point.y(), 1), JetT(point.z(), 2)};
+    JetT jet_pixel[2];
+    ASSERT_TRUE(FisheyeCameraModel::CameraToPixelCoordinates(
+        jet_intrinsics, jet_point, jet_pixel));
+
+    double pixel[2];
+    Eigen::Matrix<double, 2, 3> point_jacobian;
+    Eigen::Matrix<double, 2, kNumIntrinsics> intrinsics_jacobian;
+    ASSERT_TRUE(analytic::AnalyticModel<FisheyeCameraModel>::Project(
+        intrinsics,
+        point.data(),
+        pixel,
+        &point_jacobian,
+        &intrinsics_jacobian));
+
+    // On the axis the projection is (x / z, y / z) to first order.
+    if (point.x() == 0.0 && point.y() == 0.0) {
+      Eigen::Matrix<double, 2, 3> expected;
+      expected << 1000.0, 0.01, 0.0, 0.0, 1100.0, 0.0;
+      expected /= point.z();
+      EXPECT_LT((point_jacobian - expected).norm(), 1e-9 * expected.norm())
+          << point.transpose();
+    }
+
+    // The point derivatives scale with focal length / depth.
+    const double tolerance = 1e-6 * 1000.0 / std::abs(point.z());
+    const double step = 1e-6 * std::abs(point.z());
+    for (int row = 0; row < 2; row++) {
+      EXPECT_NEAR(jet_pixel[row].a, pixel[row], 1e-8) << point.transpose();
+      for (int i = 0; i < 3; i++) {
+        const Vector3d offset = step * Vector3d::Unit(i);
+        const double numeric =
+            (camera.CameraToImageCoordinates(point + offset)[row] -
+             camera.CameraToImageCoordinates(point - offset)[row]) /
+            (2.0 * step);
+        EXPECT_NEAR(jet_pixel[row].v[i], point_jacobian(row, i), tolerance)
+            << point.transpose() << " d" << row << " / dq" << i;
+        EXPECT_NEAR(numeric, point_jacobian(row, i), tolerance)
+            << point.transpose() << " d" << row << " / dq" << i;
+      }
+      for (int i = 0; i < kNumIntrinsics; i++) {
+        EXPECT_NEAR(
+            jet_pixel[row].v[3 + i], intrinsics_jacobian(row, i), 1e-8)
+            << point.transpose() << " d" << row << " / dK" << i;
+      }
+    }
+  }
 }
 
 }  // namespace theia

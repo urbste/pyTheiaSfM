@@ -45,6 +45,7 @@
 #include "theia/sfm/estimators/feature_correspondence_2d_3d.h"
 #include "theia/sfm/reconstruction.h"
 #include "theia/sfm/reconstruction_estimator_utils.h"
+#include "theia/sfm/track.h"
 #include "theia/sfm/types.h"
 #include "theia/solvers/sample_consensus_estimator.h"
 
@@ -54,6 +55,9 @@ namespace {
 bool DoesViewHaveKnownIntrinsics(const Reconstruction& reconstruction,
                                  const ViewId view_id) {
   const View* view = reconstruction.View(view_id);
+  if (view == nullptr) {
+    return false;
+  }
   // Return true if the EXIF data provides a focal length guess
   if (view->CameraIntrinsicsPrior().focal_length.is_set) {
     return true;
@@ -66,8 +70,11 @@ bool DoesViewHaveKnownIntrinsics(const Reconstruction& reconstruction,
   const std::unordered_set<ViewId> views_in_intrinsics_group =
       reconstruction.GetViewsInCameraIntrinsicGroup(intrinsics_group_id);
   for (const ViewId shared_intrinsics_view_id : views_in_intrinsics_group) {
-    const View* view = reconstruction.View(view_id);
-    if (view->IsEstimated() && view_id != shared_intrinsics_view_id) {
+    if (shared_intrinsics_view_id == view_id) {
+      continue;
+    }
+    const View* shared_view = reconstruction.View(shared_intrinsics_view_id);
+    if (shared_view != nullptr && shared_view->IsEstimated()) {
       return true;
     }
   }
@@ -76,39 +83,42 @@ bool DoesViewHaveKnownIntrinsics(const Reconstruction& reconstruction,
 
 void GetNormalized2D3DMatches(const Reconstruction& reconstruction,
                               const View& view,
-                              std::vector<FeatureCorrespondence2D3D>* matches) {
+                              std::vector<FeatureCorrespondence2D3D>* matches,
+    std::vector<TrackId>* track_ids) {
   const Camera& camera = view.Camera();
+  const Eigen::Vector2d principal_point(camera.PrincipalPointX(),
+                                        camera.PrincipalPointY());
   const auto& tracks_in_view = view.TrackIds();
   matches->reserve(tracks_in_view.size());
   for (const TrackId track_id : tracks_in_view) {
     const Track* track = reconstruction.Track(track_id);
     // We only use 3D points that have been estimated.
-    if (!track->IsEstimated()) {
+    if (track == nullptr || !track->IsEstimated()) {
       continue;
     }
 
     FeatureCorrespondence2D3D correspondence;
     const Feature& feature = *view.GetFeature(track_id);
     // Simply shift the pixel to remove the effect of the principal point.
-    correspondence.feature =
-        feature.point_ -
-        Eigen::Vector2d(camera.PrincipalPointX(), camera.PrincipalPointY());
+    correspondence.feature = feature.point_ - principal_point;
     correspondence.world_point = track->Point().hnormalized();
     matches->emplace_back(correspondence);
+    track_ids->emplace_back(track_id);
   }
 }
 
 void GetIntrinsicsNormalized2D3DMatches(
     const Reconstruction& reconstruction,
     const View& view,
-    std::vector<FeatureCorrespondence2D3D>* matches) {
+    std::vector<FeatureCorrespondence2D3D>* matches,
+    std::vector<TrackId>* track_ids) {
   const Camera& camera = view.Camera();
   const auto& tracks_in_view = view.TrackIds();
   matches->reserve(tracks_in_view.size());
   for (const TrackId track_id : tracks_in_view) {
     const Track* track = reconstruction.Track(track_id);
     // We only use 3D points that have been estimated.
-    if (!track->IsEstimated()) {
+    if (track == nullptr || !track->IsEstimated()) {
       continue;
     }
 
@@ -119,6 +129,7 @@ void GetIntrinsicsNormalized2D3DMatches(
         camera.PixelToNormalizedCoordinates(feature.point_).hnormalized();
     correspondence.world_point = track->Point().hnormalized();
     matches->emplace_back(correspondence);
+    track_ids->emplace_back(track_id);
   }
 }
 
@@ -126,15 +137,17 @@ bool EstimateCameraPose(const bool known_intrinsics,
                         const LocalizeViewToReconstructionOptions& options,
                         const Reconstruction& reconstruction,
                         View* view,
+                        std::vector<TrackId>* track_ids,
                         RansacSummary* summary) {
   Camera* camera = view->MutableCamera();
 
   // Gather all 2D-3D correspondences.
   std::vector<FeatureCorrespondence2D3D> matches;
   if (known_intrinsics) {
-    GetIntrinsicsNormalized2D3DMatches(reconstruction, *view, &matches);
+    GetIntrinsicsNormalized2D3DMatches(
+        reconstruction, *view, &matches, track_ids);
   } else {
-    GetNormalized2D3DMatches(reconstruction, *view, &matches);
+    GetNormalized2D3DMatches(reconstruction, *view, &matches, track_ids);
   }
 
   // Exit early if there are not enough putative matches.
@@ -238,8 +251,9 @@ bool LocalizeViewToReconstruction(
 
   // If localization failed or did not produce a sufficient number of inliers
   // then return false.
+  std::vector<TrackId> track_ids;
   bool success = EstimateCameraPose(
-      known_intrinsics, options, *reconstruction, view, summary);
+      known_intrinsics, options, *reconstruction, view, &track_ids, summary);
   if (!success || summary->inliers.size() < options.min_num_inliers) {
     VLOG(2) << "Failed to localize view id " << view_to_localize
             << " with only " << summary->inliers.size() << " out of "
@@ -250,9 +264,27 @@ bool LocalizeViewToReconstruction(
   // Bundle adjust the view if desired.
   view->SetEstimated(true);
   if (options.bundle_adjust_view) {
-    const BundleAdjustmentSummary summary =
+    // Refine the pose with the inliers only. The other correspondences are
+    // wrong and can be arbitrarily far off (e.g. a point behind the camera),
+    // so they can move a correct pose far away even with a robust loss.
+    std::vector<bool> is_inlier(track_ids.size(), false);
+    for (const int inlier : summary->inliers) {
+      is_inlier[inlier] = true;
+    }
+    std::vector<class Track*> outlier_tracks;
+    for (size_t i = 0; i < track_ids.size(); ++i) {
+      if (!is_inlier[i]) {
+        outlier_tracks.emplace_back(
+            reconstruction->MutableTrack(track_ids[i]));
+        outlier_tracks.back()->SetEstimated(false);
+      }
+    }
+    const BundleAdjustmentSummary ba_summary =
         BundleAdjustView(options.ba_options, view_to_localize, reconstruction);
-    success = summary.success;
+    for (class Track* track : outlier_tracks) {
+      track->SetEstimated(true);
+    }
+    success = ba_summary.success;
   }
 
   VLOG(2) << "Estimated the camera pose for view " << view_to_localize

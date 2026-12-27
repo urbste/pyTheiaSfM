@@ -31,10 +31,11 @@
 #ifndef THEIA_SFM_BUNDLE_ADJUSTMENT_SCALED_RELATIVE_POSE_ERROR_H_
 #define THEIA_SFM_BUNDLE_ADJUSTMENT_SCALED_RELATIVE_POSE_ERROR_H_
 
-#include <ceres/ceres.h>
 #include <Eigen/Core>
 #include <Sophus/sophus/se3.hpp>
 
+#include "theia/math/jet.h"
+#include "theia/opt/cost_function.h"
 #include "theia/sfm/camera/camera.h"
 
 namespace theia {
@@ -71,8 +72,8 @@ struct ScaledRelativePoseError {
                                                   Camera::ORIENTATION);
 
     for (int k = 0; k < 3; ++k) {
-      if (!ceres::isfinite(aa_i[k]) || !ceres::isfinite(aa_j[k]) ||
-          !ceres::isfinite(center_i[k]) || !ceres::isfinite(center_j[k])) {
+      if (!theia::isfinite(aa_i[k]) || !theia::isfinite(aa_j[k]) ||
+          !theia::isfinite(center_i[k]) || !theia::isfinite(center_j[k])) {
         return false;
       }
     }
@@ -99,7 +100,7 @@ struct ScaledRelativePoseError {
 
     const Eigen::Matrix<T, 6, 1> log_error = error.log();
     for (int k = 0; k < 6; ++k) {
-      if (!ceres::isfinite(log_error[k])) {
+      if (!theia::isfinite(log_error[k])) {
         return false;
       }
     }
@@ -123,7 +124,7 @@ struct ScaledRelativePoseError {
       residuals.template segment<3>(3) =
           T(translation_direction_sqrt_weight_) * dir_pred.cross(dir_meas);
       residuals(6) = T(translation_magnitude_sqrt_weight_) *
-                     ceres::log(pred_norm / meas_norm);
+                     theia::log(pred_norm / meas_norm);
     }
 
     return true;
@@ -131,17 +132,17 @@ struct ScaledRelativePoseError {
 
   EIGEN_MAKE_ALIGNED_OPERATOR_NEW
 
-  static ceres::CostFunction* Create(
+  static theia::opt::CostFunction* Create(
       const Sophus::SE3d& measured_i_to_j,
       double rotation_sqrt_weight,
       double translation_direction_sqrt_weight,
       double translation_magnitude_sqrt_weight) {
     static const int kParameterSize = 6;
     static const int kNumResiduals = 7;
-    return new ceres::AutoDiffCostFunction<ScaledRelativePoseError,
-                                           kNumResiduals,
-                                           kParameterSize,
-                                           kParameterSize>(
+    return new theia::opt::AutoDiffCostFunction<ScaledRelativePoseError,
+                                                kNumResiduals,
+                                                kParameterSize,
+                                                kParameterSize>(
         new ScaledRelativePoseError(measured_i_to_j,
                                     rotation_sqrt_weight,
                                     translation_direction_sqrt_weight,

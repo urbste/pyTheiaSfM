@@ -36,7 +36,7 @@ These headers power Theia’s solvers and pipelines; **most are not bound to Pyt
 | Polynomials | `polynomial.h`, `closed_form_polynomial_solver.h`, `find_polynomial_roots_*.h`, **`sturm.h`** | Closed-form and generic root finding; Sturm bracketing for the 5-pt essential solver |
 | Rotation / geometry | `rotation.h` | Angle-axis alignment, relative rotation utilities (partially in Python) |
 | $L_1$ / optimization | `l1_solver.h`, `constrained_l1_solver.h`, `qp_solver.h` | $L_1$ minimization, QP interfaces |
-| Dense LM (RANSAC LO) | `lmlsq/lm_optimizer.h`, `lmlsq/normal_accumulator.h`, `lmlsq/robust_loss.h`, `lmlsq/lm_options.h` | Tiny Levenberg–Marquardt for geometric `RefineModel` (not Ceres); see [below](#section-dense-lm-lmlsq) |
+| Dense LM (RANSAC LO) | `lmlsq/lm_optimizer.h`, `lmlsq/normal_accumulator.h`, `lmlsq/robust_loss.h`, `lmlsq/lm_options.h` | Tiny Levenberg–Marquardt for geometric `RefineModel` (not the general `theia::opt` solver); see [below](#section-dense-lm-lmlsq) |
 | Linear algebra | `matrix/linear_operator.h`, `matrix/sparse_*.h`, `matrix/rq_decomposition.h`, `matrix/gauss_jordan.h`, `matrix/matrix_square_root.h`, `nullspace.h` | Operators, sparse Cholesky, RQ, Gauss–Jordan, square root |
 | Graph | `graph/connected_components.h`, `graph/minimum_spanning_tree.h`, `graph/normalized_graph_cut.h`, `graph/triplet_extractor.h` | Graph algorithms used in SfM |
 | Probability / sampling | `probability/sequential_probability_ratio.h`, `reservoir_sampler.h`, `distribution.h`, `histogram.h` | SPRT (RANSAC), sampling, distributions |
@@ -126,17 +126,19 @@ Internally: build Sturm chain → count sign changes on a Cauchy bound → isola
 
 **Headers:** [`theia/math/lmlsq/`](https://github.com/urbste/pyTheiaSfM/tree/master/src/theia/math/lmlsq) — `lm_optimizer.h`, `normal_accumulator.h`, `robust_loss.h`, `lm_options.h`. Adapted from PoseLib’s dense LM (BSD-3-Clause).
 
-Tiny Levenberg–Marquardt for **small** geometric models (5–9 parameters) used by estimator `RefineModel` when `RansacParameters.use_lo=true`. This is **not** a substitute for Ceres full bundle adjustment; see [RANSAC — local optimization](ransac.md#ransac-local-optimization) and [Pose — dense LM refiners](pose.md#section-dense-lm-pose-refinement).
+Tiny Levenberg–Marquardt for **small** geometric models (5–9 parameters) used by estimator `RefineModel` when `RansacParameters.use_lo=true`. This is **not** a substitute for full bundle adjustment; see [RANSAC — local optimization](ransac.md#ransac-local-optimization) and [Pose — dense LM refiners](pose.md#section-dense-lm-pose-refinement).
 
 ```cpp
 struct LmOptions {
   size_t max_iterations = 25;
   double loss_scale = 1.0;  // truncation on squared residual; <=0 = trivial loss
+  bool marginalized_loss = false;  // MAGSAC++ loss with threshold loss_scale
   double gradient_tol = 1e-12;
   double step_tol = 1e-8;
   double relative_cost_tol = 1e-10;
   double initial_lambda = 1e-3;
-  // ...
+  double min_lambda = 1e-10;
+  double max_lambda = 1e10;
 };
 
 struct LmStats { /* iterations, costs, lambda, norms */ };
@@ -146,7 +148,7 @@ template <typename Problem, typename Model = typename Problem::Model>
 LmStats MinimizeLM(Problem& problem, Model* parameters, const LmOptions& opt);
 ```
 
-`NormalAccumulator` builds dense \(J^\top J\) / \(J^\top r\) with optional `TruncatedLoss`. Pose refiners live under `theia/sfm/pose/refine_*.h`, not in `math/`.
+`NormalAccumulator` builds dense \(J^\top J\) / \(J^\top r\) with a truncated, marginalized (MAGSAC++) or trivial loss, averaged over the residuals. The other solvers are described in [The native optimizer](optimizer.md). Pose refiners live under `theia/sfm/pose/refine_*.h`, not in `math/`.
 
 ## Matrix Methods {#section-matrix_methods}
 
@@ -178,6 +180,8 @@ This class finds the dominant eigenvalue/eigenvector pair of a given matrix usin
 Perform traditional Gauss-Jordan elimination on an Eigen3 matrix. If `max_rows` is specified, it will on perform Gauss-Jordan on the first `max_rows` number of rows. This is useful for problems where your system is extremely overdetermined and you do not need all rows to be solved.
 
 ## Sequential Probability Ratio Test {#section-sprt}
+
+The RANSAC estimators do not call these functions.
 
 Modified version of Wald's [SPRT](http://en.wikipedia.org/wiki/Sequential_probability_ratio_test) as [Matas](bibliography.md#Matas) et. al. implement it in "Randomized RANSAC with Sequential Probability Ratio Test"
 

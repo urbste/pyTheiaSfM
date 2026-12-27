@@ -32,6 +32,7 @@
 // Please contact the author of this library if you have any questions.
 // Author: Victor Fragoso (victor.fragoso@mail.wvu.edu)
 
+#include <gflags/gflags.h>
 #include <glog/logging.h>
 #include <string>
 #include <unordered_map>

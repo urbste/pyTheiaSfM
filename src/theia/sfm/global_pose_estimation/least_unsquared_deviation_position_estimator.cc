@@ -36,13 +36,13 @@
 
 #include <Eigen/Core>
 #include <Eigen/SparseCore>
-#include <ceres/rotation.h>
 
 #include <unordered_map>
 #include <unordered_set>
 #include <vector>
 
 #include "theia/math/constrained_l1_solver.h"
+#include "theia/math/rotation_utils.h"
 #include "theia/sfm/twoview_info.h"
 #include "theia/sfm/types.h"
 #include "theia/util/map_util.h"
@@ -57,9 +57,9 @@ using Eigen::Vector3d;
 Vector3d GetRotatedTranslation(const Vector3d& rotation_angle_axis,
                                const Vector3d& translation) {
   Matrix3d rotation;
-  ceres::AngleAxisToRotationMatrix(
+  theia::AngleAxisToRotationMatrix(
       rotation_angle_axis.data(),
-      ceres::ColumnMajorAdapter3x3(rotation.data()));
+      theia::ColumnMajorAdapter3x3(rotation.data()));
   return rotation.transpose() * translation;
 }
 

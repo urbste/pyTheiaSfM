@@ -40,6 +40,7 @@
 
 #include <cstdio>
 #include <cstdlib>
+#include <exception>
 #include <fstream>   // NOLINT
 #include <iostream>  // NOLINT
 #include <string>
@@ -49,6 +50,30 @@
 #include "theia/sfm/reconstruction.h"
 
 namespace theia {
+namespace {
+
+// Returns false and leaves the reconstruction empty if the content does not have
+// the expected layout.
+bool ReadArchive(std::istream* input_reader,
+                 const bool without_orientation_prior,
+                 Reconstruction* reconstruction,
+                 std::string* error) {
+  internal::reading_views_without_orientation_prior = without_orientation_prior;
+  bool success = true;
+  try {
+    // Make sure that Cereal is able to finish executing before returning.
+    cereal::PortableBinaryInputArchive input_archive(*input_reader);
+    input_archive(*reconstruction);
+  } catch (const std::exception& e) {
+    *error = e.what();
+    *reconstruction = Reconstruction();
+    success = false;
+  }
+  internal::reading_views_without_orientation_prior = false;
+  return success;
+}
+
+}  // namespace
 
 bool ReadReconstruction(const std::string& input_file,
                         Reconstruction* reconstruction) {
@@ -66,13 +91,21 @@ bool ReadReconstruction(const std::string& input_file,
     return false;
   }
 
-  // Make sure that Cereal is able to finish executing before returning.
-  {
-    cereal::PortableBinaryInputArchive input_archive(input_reader);
-    input_archive(*reconstruction);
+  std::string error;
+  if (ReadArchive(&input_reader, false, reconstruction, &error)) {
+    return true;
   }
-
-  return true;
+  // Files from before August 2025 have no orientation priors, which the version
+  // number does not tell.
+  input_reader.clear();
+  input_reader.seekg(0);
+  std::string unused_error;
+  if (ReadArchive(&input_reader, true, reconstruction, &unused_error)) {
+    return true;
+  }
+  LOG(ERROR) << "Could not read a reconstruction from " << input_file << ": "
+             << error;
+  return false;
 }
 
 }  // namespace theia

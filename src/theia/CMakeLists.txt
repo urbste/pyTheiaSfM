@@ -42,6 +42,7 @@ set(THEIA_SRC
   io/imported_reconstruction.cc
   io/populate_image_sizes.cc
   io/read_1dsfm.cc
+  io/read_bal_file.cc
   io/read_bundler_files.cc
   io/read_calibration.cc
   io/read_colmap_files.cc
@@ -81,9 +82,15 @@ set(THEIA_SRC
   math/riemannian_staircase.cc
   math/matrix/matrix_square_root.cc
   mvs/view_selection_mvsnet.cc
+  opt/covariance.cc
+  opt/solver.cc
   sfm/bundle_adjustment/bundle_adjust_two_views.cc
   sfm/bundle_adjustment/bundle_adjuster.cc
   sfm/bundle_adjustment/bundle_adjustment.cc
+  sfm/bundle_adjustment/fast_bal_solver.cc
+  sfm/bundle_adjustment/fast_bundle_adjuster.cc
+  sfm/bundle_adjustment/fast_bundle_adjuster_intrinsics.cc
+  sfm/bundle_adjustment/fast_rig_bundle_adjuster.cc
   sfm/bundle_adjustment/create_loss_function.cc
   sfm/bundle_adjustment/loss_functions.cc
   sfm/bundle_adjustment/optimize_relative_position_with_known_rotation.cc
@@ -135,7 +142,6 @@ set(THEIA_SRC
   sfm/find_common_tracks_in_views.cc
   sfm/find_common_views_by_name.cc
   sfm/global_pose_estimation/compute_triplet_baseline_ratios.cc
-  sfm/global_pose_estimation/bata_position_estimator.cc
   sfm/global_pose_estimation/glomap_position_estimator.cc
   sfm/global_pose_estimation/hybrid_rotation_estimator.cc
   sfm/global_pose_estimation/irls_rotation_local_refiner.cc
@@ -237,6 +243,7 @@ set(THEIA_SRC
   sfm/two_view_match_geometric_verification.cc
   sfm/twoview_info.cc
   sfm/view_graph/orientations_from_maximum_spanning_tree.cc
+  sfm/view_graph/is_view_graph_parallel_rigid.cc
   sfm/view_graph/remove_disconnected_view_pairs.cc
   sfm/view_graph/view_graph.cc
   sfm/view_graph/view_graph_from_reconstruction.cc
@@ -246,6 +253,7 @@ set(THEIA_SRC
   solvers/prosac_sampler.cc
   solvers/random_sampler.cc
   util/filesystem.cc
+  util/logging.cc
   util/random.cc
   util/stringprintf.cc
   util/threadpool.cc
@@ -268,12 +276,13 @@ set(PYTHEIA_SRC
 
 
 set(THEIA_LIBRARY_DEPENDENCIES
-  ${CERES_LIBRARIES}
-  ${GFLAGS_LIBRARIES}
-  ${GLOG_LIBRARIES}
-  #${SUITESPARSE_LIBRARIES}
   stlplus3
+  Threads::Threads
 )
+if (ANDROID)
+  # miniglog writes to logcat through liblog.
+  list(APPEND THEIA_LIBRARY_DEPENDENCIES log)
+endif (ANDROID)
 
 
 if (PYTHON_BUILD)
@@ -305,6 +314,10 @@ else ()
 endif ()
 
 add_library(${CMAKE_PROJECT_NAME} ${THEIA_LIBRARY_SOURCE})
+target_include_directories(${CMAKE_PROJECT_NAME} BEFORE PUBLIC
+  $<BUILD_INTERFACE:${CMAKE_SOURCE_DIR}/libraries/miniglog>
+  $<INSTALL_INTERFACE:${CMAKE_INSTALL_INCLUDEDIR}/theia/libraries/miniglog>
+)
 # Build-tree includes only ($<BUILD_INTERFACE:...>); not exported via
 # TheiaExport (avoid linking a separate INTERFACE target into the export set).
 target_include_directories(${CMAKE_PROJECT_NAME} PRIVATE
@@ -317,7 +330,7 @@ target_include_directories(${CMAKE_PROJECT_NAME} PRIVATE
   $<BUILD_INTERFACE:${CMAKE_SOURCE_DIR}/libraries/cereal/include>
   $<BUILD_INTERFACE:${CMAKE_SOURCE_DIR}/libraries/stlplus3>
 )
-# PUBLIC: consumers of libTHEIA get Ceres/gflags/glog/stlplus3 transitively.
+# PUBLIC: consumers of libTHEIA get stlplus3 and Threads transitively.
 target_link_libraries(${CMAKE_PROJECT_NAME} PUBLIC ${THEIA_LIBRARY_DEPENDENCIES})
 
 set_target_properties(${CMAKE_PROJECT_NAME} PROPERTIES
@@ -326,8 +339,6 @@ set_target_properties(${CMAKE_PROJECT_NAME} PROPERTIES
   )
 
 target_compile_definitions(${CMAKE_PROJECT_NAME} PRIVATE
-  THEIA_CERES_HAS_CUDA_DENSE=${THEIA_CERES_HAS_CUDA_DENSE_VALUE}
-  THEIA_CERES_HAS_CUDA_SPARSE=${THEIA_CERES_HAS_CUDA_SPARSE_VALUE}
   THEIA_WITH_CUDA_SOLVERS=${THEIA_WITH_CUDA_SOLVERS_VALUE})
 
 install(TARGETS ${CMAKE_PROJECT_NAME}
@@ -347,6 +358,7 @@ if (BUILD_TESTING)
       ${CMAKE_PROJECT_NAME}
       ${THEIA_LIBRARY_DEPENDENCIES})
     target_include_directories(${TEST_NAME}_test BEFORE PRIVATE
+      ${CMAKE_SOURCE_DIR}/libraries/miniglog
       ${CMAKE_SOURCE_DIR}
       ${CMAKE_SOURCE_DIR}/include
       ${CMAKE_SOURCE_DIR}/src
@@ -370,7 +382,7 @@ if (BUILD_TESTING)
 #  gtest(math/find_polynomial_roots_jenkins_traub)
 #  gtest(math/graph/connected_components)
 #  gtest(math/graph/minimum_spanning_tree)
-#  gtest(math/graph/normalized_graph_cut)
+  gtest(math/graph/normalized_graph_cut)
 #  gtest(math/graph/triplet_extractor)
 #  gtest(math/l1_solver)
   gtest(math/lmlsq/lm_optimizer)
@@ -380,64 +392,70 @@ if (BUILD_TESTING)
 #  gtest(math/probability/sprt)
 #  gtest(math/qp_solver)
 #  gtest(math/reservoir_sampler)
-#  gtest(math/rotation)
-#  gtest(sfm/bundle_adjustment/bundle_adjustment)
-#  gtest(sfm/bundle_adjustment/optimize_relative_position_with_known_rotation)
-#  gtest(sfm/camera/camera)
-#  gtest(sfm/camera/division_undistortion_camera_model)
+  gtest(math/rotation)
+  gtest(sfm/bundle_adjustment/bundle_adjustment)
+  gtest(sfm/bundle_adjustment/camera_projection_avx2)
+  if (BUILD_WITH_MARCH_NATIVE AND NOT MSVC)
+    # The scalar reference has to round as in the wheels, which have no FMA.
+    set_source_files_properties(
+      sfm/bundle_adjustment/camera_projection_avx2_test.cc
+      PROPERTIES COMPILE_FLAGS -ffp-contract=off)
+  endif (BUILD_WITH_MARCH_NATIVE AND NOT MSVC)
+  gtest(sfm/bundle_adjustment/optimize_relative_position_with_known_rotation)
+  gtest(sfm/camera/camera)
+  gtest(sfm/camera/division_undistortion_camera_model)
  # gtest(sfm/camera/double_sphere_camera_model)
 #  gtest(sfm/camera/extended_unified_camera_model)
-#  gtest(sfm/camera/fisheye_camera_model)
-#  gtest(sfm/camera/fov_camera_model)
-#  gtest(sfm/camera/full_opencv_camera_model)
-#  gtest(sfm/camera/rad_tan_thin_prism_fisheye_camera_model)
-#  gtest(sfm/camera/radial_fisheye_camera_model)
-#  gtest(sfm/camera/thin_prism_fisheye_camera_model)
-#  gtest(sfm/camera/orthographic_camera_model)
-#  gtest(sfm/camera/pinhole_camera_model)
-#  gtest(sfm/camera/pinhole_radial_tangential_camera_model)
+  gtest(sfm/camera/fisheye_camera_model)
+  gtest(sfm/camera/fov_camera_model)
+  gtest(sfm/camera/full_opencv_camera_model)
+  gtest(sfm/camera/rad_tan_thin_prism_fisheye_camera_model)
+  gtest(sfm/camera/radial_fisheye_camera_model)
+  gtest(sfm/camera/thin_prism_fisheye_camera_model)
+  gtest(sfm/camera/orthographic_camera_model)
+  gtest(sfm/camera/pinhole_camera_model)
+  gtest(sfm/camera/pinhole_radial_tangential_camera_model)
 #  gtest(sfm/camera/projection_matrix_utils)
-#  gtest(sfm/estimators/estimate_absolute_pose_with_known_orientation)
+  gtest(sfm/estimators/estimate_absolute_pose_with_known_orientation)
   gtest(sfm/estimators/estimate_calibrated_absolute_pose)
-#  gtest(sfm/estimators/estimate_dominant_plane_from_points)
+  gtest(sfm/estimators/estimate_dominant_plane_from_points)
   gtest(sfm/estimate_twoview_info)
   gtest(sfm/estimators/estimate_essential_matrix)
-#  gtest(sfm/estimators/estimate_fundamental_matrix)
-#  gtest(sfm/estimators/estimate_radial_dist_uncalibrated_absolute_pose)
-#  gtest(sfm/estimators/estimate_radial_distortion_homography)
-#  gtest(sfm/estimators/estimate_homography)
+  gtest(sfm/estimators/estimate_fundamental_matrix)
+  gtest(sfm/estimators/estimate_radial_dist_uncalibrated_absolute_pose)
+  gtest(sfm/estimators/estimate_radial_distortion_homography)
+  gtest(sfm/estimators/estimate_homography)
   gtest(sfm/estimators/estimate_monodepth_relative_pose)
   gtest(sfm/estimators/estimate_relative_pose)
   gtest(sfm/rig/rig_utils)
-#  gtest(sfm/estimators/estimate_relative_pose_with_known_orientation)
-#  gtest(sfm/estimators/estimate_rigid_transformation_2d_3d)
-#  gtest(sfm/estimators/estimate_similarity_transformation_2d_3d)
-#  gtest(sfm/estimators/estimate_triangulation)
-#  gtest(sfm/estimators/estimate_uncalibrated_absolute_pose)
+  gtest(sfm/estimators/estimate_relative_pose_with_known_orientation)
+  gtest(sfm/estimators/estimate_rigid_transformation_2d_3d)
+  gtest(sfm/estimators/estimate_similarity_transformation_2d_3d)
+  gtest(sfm/estimators/estimate_triangulation)
+  gtest(sfm/estimators/estimate_uncalibrated_absolute_pose)
 #  gtest(sfm/estimators/estimate_uncalibrated_relative_pose)
 #  gtest(sfm/exif_reader)
-#  gtest(sfm/extract_maximally_parallel_rigid_subgraph)
-#  gtest(sfm/filter_view_graph_cycles_by_rotation)
+  gtest(sfm/extract_maximally_parallel_rigid_subgraph)
+  gtest(sfm/filter_view_graph_cycles_by_rotation)
 #  gtest(sfm/filter_view_pairs_from_orientation)
-#  gtest(sfm/filter_view_pairs_from_relative_translation)
+  gtest(sfm/filter_view_pairs_from_relative_translation)
 #  gtest(sfm/find_common_tracks_in_views)
 #  gtest(sfm/find_common_views_by_name)
-#  gtest(sfm/global_pose_estimation/compute_triplet_baseline_ratios)
+  gtest(sfm/global_pose_estimation/compute_triplet_baseline_ratios)
   gtest(sfm/global_pose_estimation/glomap_position_estimator)
   gtest(sfm/global_pose_estimation/art_position_estimator)
   gtest(sfm/global_pose_estimation/rotation_only_refiner)
 #  gtest(sfm/global_pose_estimation/hybrid_rotation_estimator)
-#  gtest(sfm/global_pose_estimation/lagrange_dual_rotation_estimator)
+  gtest(sfm/global_pose_estimation/lagrange_dual_rotation_estimator)
   gtest(sfm/global_pose_estimation/least_unsquared_deviation_position_estimator)
 #  gtest(sfm/global_pose_estimation/LiGT_position_estimator)
 #  gtest(sfm/global_pose_estimation/linear_position_estimator)
-#  gtest(sfm/global_pose_estimation/linear_rotation_estimator)
+  gtest(sfm/global_pose_estimation/linear_rotation_estimator)
 #  gtest(sfm/global_pose_estimation/nonlinear_position_estimator)
-#  gtest(sfm/global_pose_estimation/pairwise_rotation_error)
-#  gtest(sfm/global_pose_estimation/pairwise_translation_and_scale_error)
-#  gtest(sfm/global_pose_estimation/pairwise_translation_error)
-#  gtest(sfm/global_pose_estimation/robust_rotation_estimator)
-# gtest(sfm/global_pose_estimation/bata_position_estimator)
+  gtest(sfm/global_pose_estimation/pairwise_rotation_error)
+  gtest(sfm/global_pose_estimation/pairwise_translation_and_scale_error)
+  gtest(sfm/global_pose_estimation/pairwise_translation_error)
+  gtest(sfm/global_pose_estimation/robust_rotation_estimator)
 #  gtest(sfm/gps_converter)
 #  gtest(sfm/hybrid_reconstruction_estimator)
 #  gtest(sfm/incremental_reconstruction_estimator)
@@ -452,13 +470,13 @@ if (BUILD_TESTING)
   gtest(sfm/pose/five_point_one_point_generalized_relative_pose)
 #  gtest(sfm/pose/four_point_focal_length)
 #  gtest(sfm/pose/four_point_focal_length_radial_distortion)
-#  gtest(sfm/pose/four_point_homography)
+  gtest(sfm/pose/four_point_homography)
 #  gtest(sfm/pose/four_point_relative_pose_partial_rotation)
 #  gtest(sfm/pose/fundamental_matrix_util)
   gtest(sfm/pose/mlpnp)
   gtest(sfm/pose/upmlpnp)
 #  gtest(sfm/pose/orthographic_four_point)
-#  gtest(sfm/pose/perspective_three_point)
+  gtest(sfm/pose/perspective_three_point)
 #  gtest(sfm/pose/position_from_two_rays)
 #  gtest(sfm/pose/relative_pose_from_two_points_with_known_rotation)
   gtest(sfm/pose/relative_pose_monodepth_3pt)
@@ -466,7 +484,7 @@ if (BUILD_TESTING)
   gtest(sfm/pose/refine_monodepth_relative_pose)
   gtest(sfm/pose/refine_relative_pose)
   gtest(sfm/pose/util)
-#  gtest(sfm/pose/seven_point_fundamental_matrix)
+  gtest(sfm/pose/seven_point_fundamental_matrix)
 #  gtest(sfm/pose/sim_transform_partial_rotation)
 #  gtest(sfm/pose/six_point_radial_distortion_homography)
 #  gtest(sfm/pose/sqpnp)
@@ -474,19 +492,20 @@ if (BUILD_TESTING)
  # gtest(sfm/pose/two_point_pose_partial_rotation)
 #  gtest(sfm/pose/upnp)
 #  gtest(sfm/reconstruction)
-#  gtest(sfm/track)
-#  gtest(sfm/track_builder)
-#  gtest(sfm/transformation/align_point_clouds)
+  gtest(sfm/track)
+  gtest(sfm/localize_view_to_reconstruction)
+  gtest(sfm/track_builder)
+  gtest(sfm/transformation/align_point_clouds)
 #  gtest(sfm/transformation/align_reconstructions)
 #  gtest(sfm/transformation/align_reconstructions_pose_graph_optim)
-#  gtest(sfm/transformation/align_rotations)
+  gtest(sfm/transformation/align_rotations)
 #  gtest(sfm/transformation/gdls_similarity_transform)
-#  gtest(sfm/triangulation/triangulation)
-#  gtest(sfm/twoview_info)
-#  gtest(sfm/view)
-#  gtest(sfm/view_graph/orientations_from_maximum_spanning_tree)
+  gtest(sfm/triangulation/triangulation)
+  gtest(sfm/twoview_info)
+  gtest(sfm/view)
+  gtest(sfm/view_graph/orientations_from_maximum_spanning_tree)
 #  gtest(sfm/view_graph/remove_disconnected_view_pairs)
- # gtest(sfm/view_graph/view_graph_from_reconstruction)
+  gtest(sfm/view_graph/view_graph_from_reconstruction)
 #  gtest(sfm/view_graph/view_graph)
   gtest(solvers/exhaustive_ransac)
   gtest(solvers/exhaustive_sampler)

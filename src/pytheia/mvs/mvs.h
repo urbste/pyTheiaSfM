@@ -31,14 +31,12 @@
 
 #pragma once
 
-#include "../pytheia_pybind.h"
-
-namespace py = pybind11;
+#include "../bindings.h"
 
 namespace pytheia {
 namespace mvs {
 
-void pytheia_mvs(py::module& m);
+void pytheia_mvs(nb::module_& m);
 
 }  // namespace mvs
 }  // namespace pytheia

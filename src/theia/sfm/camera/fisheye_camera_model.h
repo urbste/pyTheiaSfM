@@ -41,10 +41,10 @@
 #include <cereal/cereal.hpp>
 #include <cereal/types/base_class.hpp>
 #include <cereal/types/polymorphic.hpp>
-#include <ceres/jet.h>
 #include <stdint.h>
 #include <vector>
 
+#include "theia/math/jet.h"
 #include "theia/sfm/camera/camera_intrinsics_model.h"
 #include "theia/sfm/camera/distortion_inversion.h"
 #include "theia/sfm/camera_intrinsics_prior.h"
@@ -242,7 +242,7 @@ template <typename T>
 bool FisheyeCameraModel::DistortPoint(const T* intrinsic_parameters,
                                       const T* undistorted_point,
                                       T* distorted_point) {
-  static const T kVerySmallNumber = T(1e-8);
+  static const T kVerySmallNumber = T(1e-16);
   const T& radial_distortion1 =
       intrinsic_parameters[FisheyeCameraModel::RADIAL_DISTORTION_1];
   const T& radial_distortion2 =
@@ -255,19 +255,25 @@ bool FisheyeCameraModel::DistortPoint(const T* intrinsic_parameters,
   const T r_sq = undistorted_point[0] * undistorted_point[0] +
                  undistorted_point[1] * undistorted_point[1];
 
-  // If the radius of the undistorted is too small then the divide by r below is
-  // unstable. In this case, the point is very close to the center of distortion
-  // and so we can assume there is no distortion.
-  if (r_sq < kVerySmallNumber) {
-    distorted_point[0] = undistorted_point[0];
-    distorted_point[1] = undistorted_point[1];
+  // The divide by r below is unstable close to the optical axis. There is no
+  // distortion there, so only project with x/z, y/z, which is also right for
+  // z < 0. The camera center (z == 0) has no projection and is passed through.
+  const T& z = undistorted_point[2];
+  if (r_sq <= kVerySmallNumber * z * z) {
+    if (z == T(0.0)) {
+      distorted_point[0] = undistorted_point[0];
+      distorted_point[1] = undistorted_point[1];
+    } else {
+      distorted_point[0] = undistorted_point[0] / z;
+      distorted_point[1] = undistorted_point[1] / z;
+    }
     return true;
   }
 
-  const T r_numerator = ceres::sqrt(r_sq);
+  const T r_numerator = theia::sqrt(r_sq);
   // Using atan2 should be more stable than dividing by the denominator for
   // small z-values (i.e. viewing angles approaching 180 deg FOV).
-  const T theta = ceres::atan2(r_numerator, ceres::abs(undistorted_point[2]));
+  const T theta = theia::atan2(r_numerator, theia::abs(undistorted_point[2]));
   const T theta_sq = theta * theta;
   const T theta_d =
       theta * (1.0 + radial_distortion1 * theta_sq +

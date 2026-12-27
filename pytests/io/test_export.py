@@ -526,6 +526,49 @@ def test_export_resizes_and_scales_intrinsics(tmp_path):
         assert cam["params"][0] == pytest.approx(FOCAL * 0.5)
 
 
+def test_export_resize_without_undistortion_scales_observations(tmp_path):
+    pytest.importorskip("cv2")
+    pytest.importorskip("PIL.Image")
+    from pytheia.export import export_for_gaussian_splatting
+
+    k1, k2 = -0.05, 0.01
+    recon, _, _ = _make_recon(k1=k1, k2=k2)
+    image_dir = tmp_path / "input"
+    _write_random_images(str(image_dir))
+    out = tmp_path / "scene_small_distorted"
+    export_for_gaussian_splatting(
+        recon,
+        str(out),
+        str(image_dir),
+        undistort=False,
+        max_image_size=320,
+        format="colmap",
+    )
+    sparse = out / "sparse" / "0"
+    cameras = _read_cameras_bin(str(sparse / "cameras.bin"))
+    images = _read_images_bin(str(sparse / "images.bin"))
+    points = _read_points_bin(str(sparse / "points3D.bin"))
+
+    num_checked = 0
+    for img in images:
+        R, _ = _quat_rot_and_center(img)
+        # OPENCV model: distortion is kept, intrinsics are halved.
+        fx, fy, cx, cy, out_k1, out_k2 = cameras[img["camera_id"]]["params"][:6]
+        assert (out_k1, out_k2) == pytest.approx((k1, k2))
+        for x, y, p3d_id in img["points2d"]:
+            if p3d_id < 0:
+                continue
+            xc = R @ points[p3d_id]["xyz"] + img["tvec"]
+            xn, yn = xc[0] / xc[2], xc[1] / xc[2]
+            r2 = xn * xn + yn * yn
+            d = 1.0 + out_k1 * r2 + out_k2 * r2 * r2
+            np.testing.assert_allclose(
+                [x, y], [fx * xn * d + cx, fy * yn * d + cy], atol=1e-6
+            )
+            num_checked += 1
+    assert num_checked > 0
+
+
 def test_export_transforms_format(tmp_path):
     pytest.importorskip("cv2")
     pytest.importorskip("PIL.Image")

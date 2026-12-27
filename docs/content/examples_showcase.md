@@ -17,6 +17,14 @@ Typical extras: `pip install -r pyexamples/requirements.txt`. ZED extraction nee
 
 Use these when you want a quick sanity check without installing Torch-based matchers (OpenCV fountain / IO exporters need only light deps).
 
+### Full pipeline from images
+
+[`pytests/sfm_pipeline.py`](https://github.com/urbste/pyTheiaSfM/blob/master/pytests/sfm_pipeline.py) runs global, hybrid or incremental SfM with OpenCV feature detection and matching. Download the south_building dataset from [the COLMAP datasets](https://demuc.de/colmap/datasets/), extract it and run:
+
+```bash
+python pytests/sfm_pipeline.py --image_path /path/to/south-building/images/
+```
+
 ## `examples/` (showcase)
 
 - **[vismatch + SfM](examples_vismatch_sfm.md)** — **Strecha scene root** (`images/` + `K.txt`, `gt_dense_cameras/*.camera`), Sim3 alignment, **average camera-center error** vs GT, optional **Rerun**, PLY/recon exports. Sources: [`examples/vismatch_sfm/`](https://github.com/urbste/pyTheiaSfM/tree/master/examples/vismatch_sfm) ([vismatch](https://github.com/gmberton/vismatch), optional [Rerun](https://rerun.io/)).

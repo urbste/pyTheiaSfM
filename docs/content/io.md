@@ -105,4 +105,4 @@ ok = pt.io.WriteSdfStudio("/path/to/images", recon, (2.0, 6.0), 1.0)
 
 ## Not exposed in Python
 
-The C++ tree also includes helpers such as **`WriteMatchesAndGeometry`** and **`WriteCalibration`** ([`write_matches.h`](https://github.com/urbste/pyTheiaSfM/blob/master/src/theia/io/write_matches.h), [`write_calibration.h`](https://github.com/urbste/pyTheiaSfM/blob/master/src/theia/io/write_calibration.h)) without pybind entries in `io.cc`. Use the C++ API or extend the bindings if you need those.
+The C++ tree also includes helpers such as **`WriteMatchesAndGeometry`** and **`WriteCalibration`** ([`write_matches.h`](https://github.com/urbste/pyTheiaSfM/blob/master/src/theia/io/write_matches.h), [`write_calibration.h`](https://github.com/urbste/pyTheiaSfM/blob/master/src/theia/io/write_calibration.h)) without Python bindings in `io.cc`. Use the C++ API or extend the bindings if you need those.

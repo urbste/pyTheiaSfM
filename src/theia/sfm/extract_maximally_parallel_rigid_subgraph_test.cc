@@ -34,10 +34,10 @@
 
 #include <Eigen/Core>
 #include <Eigen/Geometry>
-#include <ceres/rotation.h>
 #include <unordered_map>
 #include <vector>
 
+#include "theia/math/rotation_utils.h"
 #include "theia/math/util.h"
 #include "theia/sfm/extract_maximally_parallel_rigid_subgraph.h"
 #include "theia/sfm/types.h"
@@ -75,13 +75,13 @@ TwoViewInfo CreateTwoViewInfo(
   TwoViewInfo info;
 
   Matrix3d orientation1, orientation2;
-  ceres::AngleAxisToRotationMatrix(
+  theia::AngleAxisToRotationMatrix(
       FindOrDie(orientations, view_id_pair.first).data(), orientation1.data());
-  ceres::AngleAxisToRotationMatrix(
+  theia::AngleAxisToRotationMatrix(
       FindOrDie(orientations, view_id_pair.second).data(), orientation2.data());
   const Matrix3d relative_rotation_mat =
       orientation2 * orientation1.transpose();
-  ceres::RotationMatrixToAngleAxis(relative_rotation_mat.data(),
+  theia::RotationMatrixToAngleAxis(relative_rotation_mat.data(),
                                    info.rotation_2.data());
 
   const Vector3d position = (FindOrDie(positions, view_id_pair.second) -

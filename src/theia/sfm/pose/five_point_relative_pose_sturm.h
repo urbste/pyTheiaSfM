@@ -33,6 +33,17 @@ namespace theia {
 // image pair; FivePointRelativePose() remains the solver of record for the
 // public API and for n > 5 samples.
 //
+// Zero-allocation overload for hot loops (e.g. RANSAC inner loop).
+// Params:
+//   x1h: Array of 5 homogeneous (or bearing-vector) coordinates in image 1.
+//   x2h: Array of 5 homogeneous (or bearing-vector) coordinates in image 2.
+//   essential_matrices: Output buffer of at least 10 essential matrices.
+// Returns: the number of real solutions found (0 to 10); the first return-value
+//   entries of essential_matrices are populated.
+int FivePointRelativePoseSturm(const Eigen::Vector3d x1h[5],
+                               const Eigen::Vector3d x2h[5],
+                               Eigen::Matrix3d essential_matrices[10]);
+
 // Params:
 //   x1h: Homogeneous (or bearing-vector) coordinates of 5 features in image 1.
 //   x2h: Homogeneous (or bearing-vector) coordinates of 5 features in image 2.

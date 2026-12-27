@@ -35,14 +35,100 @@
 #ifndef THEIA_SFM_BUNDLE_ADJUSTMENT_GRAVITY_DIRECTION_ERROR_H_
 #define THEIA_SFM_BUNDLE_ADJUSTMENT_GRAVITY_DIRECTION_ERROR_H_
 
-#include <ceres/ceres.h>
-#include <ceres/rotation.h>
+#include <cmath>
 
 #include <Eigen/Core>
 
+#include "theia/math/rotation_utils.h"
+#include "theia/opt/cost_function.h"
 #include "theia/sfm/camera/camera.h"
 
 namespace theia {
+
+namespace gravity_dir_detail {
+
+inline Eigen::Matrix3d Skew(const Eigen::Vector3d& v) {
+  Eigen::Matrix3d S;
+  S << 0.0, -v[2], v[1], v[2], 0.0, -v[0], -v[1], v[0], 0.0;
+  return S;
+}
+
+inline Eigen::Matrix3d RightJacobian(const double* aa) {
+  const double th2 = aa[0] * aa[0] + aa[1] * aa[1] + aa[2] * aa[2];
+  double A, B;
+  if (th2 < 1e-8) {
+    A = 0.5 - th2 / 24.0;
+    B = 1.0 / 6.0 - th2 / 120.0;
+  } else {
+    const double th = std::sqrt(th2);
+    A = (1.0 - std::cos(th)) / th2;
+    B = (th - std::sin(th)) / (th2 * th);
+  }
+  Eigen::Matrix3d W;
+  W << 0.0, -aa[2], aa[1], aa[2], 0.0, -aa[0], -aa[1], aa[0], 0.0;
+  return Eigen::Matrix3d::Identity() - A * W + B * (W * W);
+}
+
+inline Eigen::Vector3d SafeNormalize(const Eigen::Vector3d& v) {
+  const double n = v.norm();
+  return (n > 1e-12) ? (v / n) : v;
+}
+
+}  // namespace gravity_dir_detail
+
+class AnalyticGravityDirectionError
+    : public theia::opt::SizedCostFunction<3, 6> {
+ public:
+  AnalyticGravityDirectionError(
+      const Eigen::Vector3d& gravity_world_direction,
+      const Eigen::Vector3d& gravity_prior,
+      const Eigen::Matrix3d& gravity_prior_sqrt_information)
+      : gravity_world_direction_(gravity_world_direction),
+        g_prior_unit_(gravity_dir_detail::SafeNormalize(gravity_prior)),
+        gravity_prior_sqrt_information_(gravity_prior_sqrt_information),
+        s_cross_g_prior_(gravity_prior_sqrt_information *
+                         gravity_dir_detail::Skew(g_prior_unit_)),
+        skew_g_world_(gravity_dir_detail::Skew(gravity_world_direction)) {}
+  ~AnalyticGravityDirectionError() override = default;
+
+  bool Evaluate(double const* const* parameters,
+                double* residuals,
+                double** jacobians) const override {
+    const double* aa = parameters[0] + Camera::ORIENTATION;
+    Eigen::Matrix3d R;
+    theia::AngleAxisToRotationMatrix(aa, R.data());
+    const Eigen::Vector3d v = R * gravity_world_direction_;
+    const double norm = v.norm();
+    const Eigen::Vector3d g_pred = (norm > 1e-12) ? (v / norm) : v;
+
+    Eigen::Map<Eigen::Vector3d> res(residuals);
+    res = gravity_prior_sqrt_information_ * g_prior_unit_.cross(g_pred);
+
+    if (jacobians != nullptr && jacobians[0] != nullptr) {
+      Eigen::Map<Eigen::Matrix<double, 3, 6, Eigen::RowMajor>> J(jacobians[0]);
+      J.block<3, 3>(0, Camera::POSITION).setZero();
+      const Eigen::Matrix3d dv_daa =
+          -R * skew_g_world_ * gravity_dir_detail::RightJacobian(aa);
+      if (norm > 1e-12) {
+        const Eigen::Matrix3d dg_dv =
+            (1.0 / norm) *
+            (Eigen::Matrix3d::Identity() - g_pred * g_pred.transpose());
+        J.block<3, 3>(0, Camera::ORIENTATION) =
+            s_cross_g_prior_ * dg_dv * dv_daa;
+      } else {
+        J.block<3, 3>(0, Camera::ORIENTATION) = s_cross_g_prior_ * dv_daa;
+      }
+    }
+    return true;
+  }
+
+ private:
+  const Eigen::Vector3d gravity_world_direction_;
+  const Eigen::Vector3d g_prior_unit_;
+  const Eigen::Matrix3d gravity_prior_sqrt_information_;
+  const Eigen::Matrix3d s_cross_g_prior_;
+  const Eigen::Matrix3d skew_g_world_;
+};
 
 // 2-DOF gravity direction error using the cross product of unit vectors.
 // For aligned g_prior and g_pred, g_prior x g_pred = 0. Roll about gravity
@@ -63,7 +149,7 @@ struct GravityDirectionError {
 
     Eigen::Matrix<T, 3, 1> g_world = gravity_world_direction_.cast<T>();
     Eigen::Matrix<T, 3, 1> g_pred;
-    ceres::AngleAxisRotatePoint(camera_extrinsics + Camera::ORIENTATION,
+    theia::AngleAxisRotatePoint(camera_extrinsics + Camera::ORIENTATION,
                                 g_world.data(),
                                 g_pred.data());
     NormalizeVector(&g_pred);
@@ -76,18 +162,13 @@ struct GravityDirectionError {
     return true;
   }
 
-  static ceres::CostFunction* Create(
+  static theia::opt::CostFunction* Create(
       const Eigen::Vector3d& gravity_world_direction,
       const Eigen::Vector3d& gravity_prior,
       const Eigen::Matrix3d& gravity_prior_sqrt_information) {
-    static const int kParameterSize = 6;
-    static const int kNumResiduals = 3;
-    return new ceres::AutoDiffCostFunction<GravityDirectionError,
-                                           kNumResiduals,
-                                           kParameterSize>(
-        new GravityDirectionError(gravity_world_direction,
-                                  gravity_prior,
-                                  gravity_prior_sqrt_information));
+    return new AnalyticGravityDirectionError(gravity_world_direction,
+                                             gravity_prior,
+                                             gravity_prior_sqrt_information);
   }
 
  private:

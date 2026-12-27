@@ -53,7 +53,7 @@ int PruneTracksToViewGraph(const ViewGraph& view_graph,
     if (track == nullptr) {
       continue;
     }
-    const std::unordered_set<ViewId> track_views = track->ViewIds();
+    const auto track_views = track->ViewIds();
     std::vector<ViewId> unsupported;
     for (const ViewId v : track_views) {
       bool supported = false;
@@ -82,6 +82,25 @@ int PruneTracksToViewGraph(const ViewGraph& view_graph,
     }
   }
   return num_removed_observations;
+}
+
+int FilterViewGraphByNumInliers(const int min_num_inliers,
+                                ViewGraph* view_graph,
+                                Reconstruction* reconstruction) {
+  CHECK_NOTNULL(view_graph);
+  std::vector<ViewIdPair> to_remove;
+  for (const auto& edge : view_graph->GetAllEdges()) {
+    if (edge.second.num_verified_matches < min_num_inliers) {
+      to_remove.push_back(edge.first);
+    }
+  }
+  for (const ViewIdPair& pair : to_remove) {
+    view_graph->RemoveEdge(pair.first, pair.second);
+  }
+  if (reconstruction != nullptr && !to_remove.empty()) {
+    PruneTracksToViewGraph(*view_graph, reconstruction);
+  }
+  return static_cast<int>(to_remove.size());
 }
 
 void FilterViewGraphForEstimation(

@@ -6,9 +6,9 @@
 #include <Eigen/Dense>
 
 #include "gtest/gtest.h"
-#include <ceres/jet.h>
 #include <math.h>
 
+#include "theia/math/jet.h"
 #include "theia/sfm/camera/radial_fisheye_camera_model.h"
 #include "theia/util/random.h"
 
@@ -160,7 +160,7 @@ TEST(RadialFisheyeCameraModel, ProjectionJetMatchesFiniteDifference) {
   camera.SetPrincipalPoint(500.0, 350.0);
   camera.SetRadialDistortion(0.02, -0.003);
 
-  using JetT = ceres::Jet<double, RadialFisheyeCameraModel::kIntrinsicsSize>;
+  using JetT = theia::Jet<double, RadialFisheyeCameraModel::kIntrinsicsSize>;
   JetT jet_params[RadialFisheyeCameraModel::kIntrinsicsSize];
   for (int i = 0; i < RadialFisheyeCameraModel::kIntrinsicsSize; ++i) {
     jet_params[i] = JetT(camera.GetParameter(i), i);

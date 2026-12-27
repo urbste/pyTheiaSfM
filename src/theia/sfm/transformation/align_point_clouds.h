@@ -37,9 +37,10 @@
 
 #include <Eigen/Core>
 #include <vector>
-#include <ceres/ceres.h>
 #include <sophus/sim3.hpp>
 #include <sophus/types.hpp>
+
+#include "theia/opt/solver_types.h"
 
 namespace theia {
 
@@ -51,7 +52,12 @@ namespace theia {
 // where A is "left" and B is "right". Implementation is based on the paper by
 // Umeyama "Least-squares estimation of transformation parameters between two
 // point patterns".
-void AlignPointCloudsUmeyama(const std::vector<Eigen::Vector3d>& left,
+//
+// Coplanar points are sufficient. Returns false, with the identity as result, if
+// the transformation is not determined: the point sets are empty or differ in
+// size, or one of them is collinear or a single point (two points are always
+// collinear).
+bool AlignPointCloudsUmeyama(const std::vector<Eigen::Vector3d>& left,
                              const std::vector<Eigen::Vector3d>& right,
                              Eigen::Matrix3d* rotation,
                              Eigen::Vector3d* translation,
@@ -61,7 +67,7 @@ void AlignPointCloudsUmeyama(const std::vector<Eigen::Vector3d>& left,
 // The previous objective function E = Sum(|| yi - (c.R.xi + T) ||^2) becomes
 // Sum(wi * || yi - (c.R.xi + T) ||^2)
 // The weights must be positive
-void AlignPointCloudsUmeyamaWithWeights(
+bool AlignPointCloudsUmeyamaWithWeights(
     const std::vector<Eigen::Vector3d>& left,
     const std::vector<Eigen::Vector3d>& right,
     const std::vector<double>& weights,
@@ -87,6 +93,7 @@ struct Sim3AlignmentOptions {
   // Point weights and thresholds
   double point_weight = 1.0;
   double huber_threshold = 0.1;
+  // Ignored: no part of the alignment uses it.
   double outlier_threshold = 1.0;
   
   // Target normals for point-to-plane alignment
@@ -94,8 +101,8 @@ struct Sim3AlignmentOptions {
   const std::vector<double>* point_weights = nullptr;
   
   // Solver options
-  ceres::LinearSolverType linear_solver_type = ceres::SPARSE_SCHUR;
-  ceres::MinimizerType minimizer_type = ceres::TRUST_REGION;
+  theia::opt::LinearSolverType linear_solver_type = theia::opt::SPARSE_SCHUR;
+  theia::opt::MinimizerType minimizer_type = theia::opt::TRUST_REGION;
   int max_iterations = 100;
   bool verbose = false;
 

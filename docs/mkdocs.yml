@@ -52,7 +52,9 @@ nav:
       - Overview: examples_showcase.md
       - "vismatch + SfM": examples_vismatch_sfm.md
   - Building: building.md
+  - Differences to TheiaSfM: differences.md
   - Python API overview: python_wrapper.md
+  - Threads and the GIL: threading.md
   - Browser viewer: viewer.md
   - Agent usage guide: agent_usage.md
   - Command line interface: cli.md
@@ -60,6 +62,7 @@ nav:
   - Importers (COLMAP, OpenMVG): importers.md
   - API Reference:
       - Overview: api.md
+      - Methods in 2.0: methods.md
       - Image (Python): image.md
       - Ransac: ransac.md
       - Pose: pose.md
@@ -75,6 +78,7 @@ nav:
       - Matching: matching.md
       - MVS: mvs.md
       - Bundle adjustment: bundle_adjustment.md
+      - The native optimizer: optimizer.md
       - Cross-run alignment: cross_run_alignment.md
       - Transformations: transformations.md
       - IO: io.md
@@ -82,6 +86,7 @@ nav:
   - Performance: performance.md
   - Contributing: contributions.md
   - Releases: releases.md
+  - Migrating to 2.0: migrating.md
   - Bibliography: bibliography.md
   - License: license.md
 

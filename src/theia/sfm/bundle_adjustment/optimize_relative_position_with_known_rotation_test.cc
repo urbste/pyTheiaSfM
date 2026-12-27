@@ -35,10 +35,10 @@
 #include <Eigen/Core>
 #include <Eigen/LU>
 #include <algorithm>
-#include <ceres/rotation.h>
 #include <glog/logging.h>
 
 #include "theia/matching/feature_correspondence.h"
+#include "theia/math/rotation_utils.h"
 #include "theia/math/util.h"
 #include "theia/sfm/bundle_adjustment/optimize_relative_position_with_known_rotation.h"
 #include "theia/sfm/camera/camera.h"
@@ -66,7 +66,7 @@ void GetRelativeTranslationFromCameras(const Camera& camera1,
                                        Eigen::Vector3d* relative_position) {
   const Eigen::Vector3d rotated_relative_position =
       camera2.GetPosition() - camera1.GetPosition();
-  ceres::AngleAxisRotatePoint(camera1.GetOrientationAsAngleAxis().data(),
+  theia::AngleAxisRotatePoint(camera1.GetOrientationAsAngleAxis().data(),
                               rotated_relative_position.data(),
                               relative_position->data());
   relative_position->normalize();

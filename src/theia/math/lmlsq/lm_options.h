@@ -15,6 +15,9 @@ struct LmOptions {
   // Truncation threshold on squared residual (matches RANSAC error_thresh for
   // Sampson distance). Set <= 0 to use a trivial (non-robust) loss.
   double loss_scale = 1.0;
+  // Use the MAGSAC++ loss (see MarginalizedLoss) with the threshold loss_scale
+  // instead of the truncated loss.
+  bool marginalized_loss = false;
   double gradient_tol = 1e-12;
   double step_tol = 1e-8;
   double relative_cost_tol = 1e-10;

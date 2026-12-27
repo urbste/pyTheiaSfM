@@ -34,7 +34,6 @@
 
 #include "theia/sfm/global_pose_estimation/hybrid_rotation_estimator.h"
 
-#include <ceres/rotation.h>
 #include <glog/logging.h>
 #include <omp.h>
 
@@ -47,6 +46,8 @@
 
 #include "spectra/include/MatOp/SparseSymMatProd.h"
 #include "spectra/include/SymEigsSolver.h"
+
+#include "theia/math/rotation_utils.h"
 
 #include "theia/math/bcm_sdp_solver.h"
 #include "theia/math/rank_restricted_sdp_solver.h"

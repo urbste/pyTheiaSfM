@@ -38,8 +38,33 @@
 #include <Eigen/Dense>
 #include <cereal/archives/portable_binary.hpp>
 #include <cereal/cereal.hpp>
+#include <cstdint>
+#include <limits>
+#include <string>
 
 namespace cereal {
+
+// Fixed-size types ignore a wrong size in release builds, so reading a file with
+// an unexpected layout would write past their end.
+template <class Matrix>
+void ResizeToSerializedSize(const int32_t rows, const int32_t cols, Matrix* m) {
+  const bool valid =
+      rows >= 0 && cols >= 0 &&
+      (Matrix::RowsAtCompileTime == Eigen::Dynamic ||
+       rows == Matrix::RowsAtCompileTime) &&
+      (Matrix::ColsAtCompileTime == Eigen::Dynamic ||
+       cols == Matrix::ColsAtCompileTime) &&
+      (Matrix::MaxRowsAtCompileTime == Eigen::Dynamic ||
+       rows <= Matrix::MaxRowsAtCompileTime) &&
+      (Matrix::MaxColsAtCompileTime == Eigen::Dynamic ||
+       cols <= Matrix::MaxColsAtCompileTime) &&
+      static_cast<int64_t>(rows) * cols <= std::numeric_limits<int32_t>::max();
+  if (!valid) {
+    throw Exception("Unexpected matrix size " + std::to_string(rows) + " x " +
+                    std::to_string(cols) + " in the archive.");
+  }
+  m->resize(rows, cols);
+}
 
 // This code is really ugly, but it allows for Eigen types to be read from or
 // written to disk using the Cereal IO library.
@@ -79,9 +104,9 @@ load(Archive& ar,
   int32_t cols;
   ar(rows);
   ar(cols);
-  m.resize(rows, cols);
+  ResizeToSerializedSize(rows, cols, &m);
   ar(binary_data(m.data(),
-                 static_cast<std::size_t>(rows * cols * sizeof(_Scalar))));
+                 static_cast<std::size_t>(rows) * cols * sizeof(_Scalar)));
 }
 
 template <class Archive,
@@ -120,9 +145,9 @@ load(Archive& ar,
   int32_t cols;
   ar(rows);
   ar(cols);
-  m.resize(rows, cols);
+  ResizeToSerializedSize(rows, cols, &m);
   ar(binary_data(m.data(),
-                 static_cast<std::size_t>(rows * cols * sizeof(_Scalar))));
+                 static_cast<std::size_t>(rows) * cols * sizeof(_Scalar)));
 }
 
 }  // namespace cereal

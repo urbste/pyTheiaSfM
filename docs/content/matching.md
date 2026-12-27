@@ -37,7 +37,7 @@ Options for **Theia’s** batch matcher (C++). pyTheia exposes a **subset** of f
 | **`use_lowes_ratio`** / **`lowes_ratio`** | Lowe’s ratio test on descriptor distances. |
 | **`perform_geometric_verification`** | Run 2-view geometry after putative matching. |
 | **`min_num_feature_matches`** | Minimum matches to keep an edge. |
-| **`geometric_verification_options`** | **`pytheia.sfm.GeometricVerificationOptions`** (thresholds, RANSAC, etc.). |
+| **`geometric_verification_options`** | **`pytheia.sfm.TwoViewMatchGeometricVerificationOptions`** (thresholds, RANSAC, etc.). |
 
 Other C++ fields (out-of-core paths, cache directories) exist in [`feature_matcher_options.h`](https://github.com/urbste/pyTheiaSfM/blob/master/src/theia/matching/feature_matcher_options.h) but are **not** bound in Python.
 

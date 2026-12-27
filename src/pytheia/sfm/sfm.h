@@ -34,14 +34,33 @@
 
 #pragma once
 
-#include "../pytheia_pybind.h"
-
-namespace py = pybind11;
+#include "../bindings.h"
 
 namespace pytheia {
 namespace sfm {
 
-void pytheia_sfm(py::module& m);
+// Registers the sfm submodule by calling the functions below.
+void pytheia_sfm(nb::module_& m);
 
-}
+// One function per file in this folder, named after it. They take the sfm
+// submodule.
+void BindCameraModels(nb::module_& m);
+void BindCamera(nb::module_& m);
+void BindPose(nb::module_& m);
+void BindTransformation(nb::module_& m);
+void BindRansacEstimators(nb::module_& m);
+void BindTriangulation(nb::module_& m);
+void BindTwoView(nb::module_& m);
+void BindViewGraph(nb::module_& m);
+void BindViewTrack(nb::module_& m);
+void BindReconstruction(nb::module_& m);
+void BindBundleAdjustment(nb::module_& m);
+void BindPositionEstimation(nb::module_& m);
+void BindRotationEstimation(nb::module_& m);
+void BindReconstructionEstimatorOptions(nb::module_& m);
+void BindReconstructionEstimator(nb::module_& m);
+void BindInitFreeOptions(nb::module_& m);
+void BindInitFree(nb::module_& m);
+
+}  // namespace sfm
 }  // namespace pytheia

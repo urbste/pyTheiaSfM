@@ -1,4 +1,4 @@
-from __future__ import annotations
-__all__: list[str] = ['ViewSelectionMVSNet']
-def ViewSelectionMVSNet(*args, **kwargs):
-    ...
+import pytheia.pytheia.sfm
+
+
+def ViewSelectionMVSNet(reconstruction: pytheia.pytheia.sfm.Reconstruction, num_neighbors: int, theta0: float, sigma1: float, sigma2: float) -> dict[int, dict[float, int]]: ...

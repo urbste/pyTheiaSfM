@@ -1,231 +1,196 @@
-from __future__ import annotations
-from . import Sophus
-__all__: list[str] = ['AlignOrientations', 'AlignRotations', 'ApplyRelativeRotation', 'FindQuadraticPolynomialRoots', 'MultiplyRotations', 'RelativeRotationFromTwoRotations', 'RelativeTranslationFromTwoPositions', 'SE3FromRotationTranslation', 'SE3d', 'Sim3FromRotationTranslationScale', 'Sim3d', 'Sophus']
-class SE3d:
-    @staticmethod
-    def __init__(*args, **kwargs):
-        """
-        Default constructor
-        Constructor from SO3 and translation
-        Constructor from quaternion and translation
-        Constructor from rotation matrix and translation
-        Constructor from rotation matrix and translation
-        Constructor from quaternion [w, x, y, z] and translation
-        """
-    @staticmethod
-    def __mul__(*args, **kwargs):
-        ...
-    @staticmethod
-    def __repr__(*args, **kwargs):
-        ...
-    @staticmethod
-    def adjoint(*args, **kwargs):
-        """
-        Get adjoint matrix
-        """
-    @staticmethod
-    def exp(*args, **kwargs):
-        """
-        Exponential map
-        """
-    @staticmethod
-    def inverse(*args, **kwargs):
-        """
-        Get inverse transformation
-        """
-    @staticmethod
-    def log(*args, **kwargs):
-        """
-        Get Lie algebra (tangent vector)
-        """
-    @staticmethod
-    def matrix(*args, **kwargs):
-        """
-        Get 4x4 transformation matrix
-        """
-    @staticmethod
-    def matrix3x4(*args, **kwargs):
-        """
-        Get 3x4 matrix
-        """
-    @staticmethod
-    def params(*args, **kwargs):
-        """
-        Get internal parameters
-        """
-    @staticmethod
-    def rot_x(*args, **kwargs):
-        """
-        Rotation around X axis
-        """
-    @staticmethod
-    def rot_y(*args, **kwargs):
-        """
-        Rotation around Y axis
-        """
-    @staticmethod
-    def rot_z(*args, **kwargs):
-        """
-        Rotation around Z axis
-        """
-    @staticmethod
-    def rotation_matrix(*args, **kwargs):
-        """
-        Get 3x3 rotation matrix
-        """
-    @staticmethod
-    def set_quaternion(*args, **kwargs):
-        """
-        Set quaternion
-        """
-    @staticmethod
-    def set_rotation_matrix(*args, **kwargs):
-        """
-        Set rotation matrix
-        """
-    @staticmethod
-    def trans(*args, **kwargs):
-        """
-        Translation
-        Translation
-        """
-    @staticmethod
-    def trans_x(*args, **kwargs):
-        """
-        Translation along X axis
-        """
-    @staticmethod
-    def trans_y(*args, **kwargs):
-        """
-        Translation along Y axis
-        """
-    @staticmethod
-    def trans_z(*args, **kwargs):
-        """
-        Translation along Z axis
-        """
-    @staticmethod
-    def translation(*args, **kwargs):
-        """
-        Get translation vector
-        """
-class Sim3d:
-    @staticmethod
-    def __init__(*args, **kwargs):
-        """
-        Default constructor
-        Constructor from quaternion and translation
-        Constructor from rotation matrix, translation, and scale
-        Constructor from quaternion [w, x, y, z], translation, and scale
-        Constructor from tangent vector using exponential map
-        """
-    @staticmethod
-    def __mul__(*args, **kwargs):
-        ...
-    @staticmethod
-    def __repr__(*args, **kwargs):
-        ...
-    @staticmethod
-    def adjoint(*args, **kwargs):
-        """
-        Get adjoint matrix
-        """
-    @staticmethod
-    def exp(*args, **kwargs):
-        """
-        Exponential map
-        """
-    @staticmethod
-    def inverse(*args, **kwargs):
-        """
-        Get inverse transformation
-        """
-    @staticmethod
-    def log(*args, **kwargs):
-        """
-        Get Lie algebra (tangent vector)
-        """
-    @staticmethod
-    def matrix(*args, **kwargs):
-        """
-        Get 4x4 transformation matrix
-        """
-    @staticmethod
-    def matrix3x4(*args, **kwargs):
-        """
-        Get 3x4 matrix
-        """
-    @staticmethod
-    def params(*args, **kwargs):
-        """
-        Get internal parameters
-        """
-    @staticmethod
-    def quaternion(*args, **kwargs):
-        """
-        Get quaternion
-        """
-    @staticmethod
-    def scale(*args, **kwargs):
-        """
-        Get scale factor
-        """
-    @staticmethod
-    def set_quaternion(*args, **kwargs):
-        """
-        Set quaternion
-        """
-    @staticmethod
-    def set_rotation_matrix(*args, **kwargs):
-        """
-        Set rotation matrix
-        """
-    @staticmethod
-    def set_scale(*args, **kwargs):
-        """
-        Set scale factor
-        """
-    @staticmethod
-    def set_scaled_rotation_matrix(*args, **kwargs):
-        """
-        Set scaled rotation matrix
-        """
-    @staticmethod
-    def translation(*args, **kwargs):
-        """
-        Get translation vector
-        """
-def AlignOrientations(*args, **kwargs):
-    """
-    This functions takes as input a dictionary of view_ids to global orientations that should be aligned. Then it calls AlignRotations internally.
-    """
-def AlignRotations(*args, **kwargs):
+from collections.abc import Iterable, Mapping
+from typing import Annotated, overload
+
+import numpy
+import numpy.typing
+from numpy.typing import NDArray
+
+from pytheia.pytheia.math import Sophus as Sophus
+
+
+def FindQuadraticPolynomialRoots(polynomial: numpy.typing.ArrayLike, real: numpy.typing.ArrayLike, imaginary: numpy.typing.ArrayLike) -> None: ...
+
+def AlignRotations(gt_rotations: Iterable[numpy.typing.ArrayLike], rotation: Iterable[numpy.typing.ArrayLike]) -> None:
     """
     Solves a nonlinear least squares problem so that: rotations * R = gt_rotations.
     """
-def ApplyRelativeRotation(*args, **kwargs):
+
+def AlignOrientations(gt_rotations: Mapping[int, numpy.typing.ArrayLike], rotations: Mapping[int, numpy.typing.ArrayLike]) -> dict[int, Annotated[NDArray[numpy.float64], dict(shape=(3), order='C')]]:
     """
-    returns R2 = R12 * R1
+    This functions takes as input a dictionary of view_ids to global orientations that should be aligned. Then it calls AlignRotations internally.
     """
-def FindQuadraticPolynomialRoots(*args, **kwargs):
-    ...
-def MultiplyRotations(*args, **kwargs):
-    """
-    return R = R1 * R2
-    """
-def RelativeRotationFromTwoRotations(*args, **kwargs):
-    """
-    returns R12 = R2 * R1^T
-    """
-def RelativeTranslationFromTwoPositions(*args, **kwargs):
-    """
-    returns t12 = R1*(p2-p1)
-    """
-def SE3FromRotationTranslation(*args, **kwargs):
-    """
-    Create SE3 from rotation matrix and translation vector
-    """
-def Sim3FromRotationTranslationScale(*args, **kwargs):
-    """
-    Create Sim3 from rotation matrix, translation vector, and scale factor
-    """
+
+def MultiplyRotations(rotation1: numpy.typing.ArrayLike, rotation2: numpy.typing.ArrayLike) -> Annotated[NDArray[numpy.float64], dict(shape=(3), order='C')]:
+    """return R = R1 * R2"""
+
+def RelativeRotationFromTwoRotations(rotation1: numpy.typing.ArrayLike, rotation2: numpy.typing.ArrayLike) -> Annotated[NDArray[numpy.float64], dict(shape=(3), order='C')]:
+    """returns R12 = R2 * R1^T"""
+
+def ApplyRelativeRotation(rotation1: numpy.typing.ArrayLike, relative_rotation: numpy.typing.ArrayLike) -> Annotated[NDArray[numpy.float64], dict(shape=(3), order='C')]:
+    """returns R2 = R12 * R1"""
+
+def RelativeTranslationFromTwoPositions(position1: numpy.typing.ArrayLike, position2: numpy.typing.ArrayLike, rotation1: numpy.typing.ArrayLike) -> Annotated[NDArray[numpy.float64], dict(shape=(3), order='C')]:
+    """returns t12 = R1*(p2-p1)"""
+
+class SE3d:
+    @overload
+    def __init__(self) -> None: ...
+
+    @overload
+    def __init__(self, rotation_matrix: numpy.typing.ArrayLike, translation: numpy.typing.ArrayLike) -> None: ...
+
+    @overload
+    def __init__(self, quaternion: numpy.typing.ArrayLike, translation: numpy.typing.ArrayLike) -> None:
+        """quaternion is [w, x, y, z]."""
+
+    def matrix(self) -> Annotated[NDArray[numpy.float64], dict(shape=(4, 4), order='F')]:
+        """Get 4x4 transformation matrix"""
+
+    def matrix3x4(self) -> Annotated[NDArray[numpy.float64], dict(shape=(3, 4), order='F')]:
+        """Get 3x4 matrix"""
+
+    def rotation_matrix(self) -> Annotated[NDArray[numpy.float64], dict(shape=(3, 3), order='F')]:
+        """Get 3x3 rotation matrix"""
+
+    def translation(self) -> Annotated[NDArray[numpy.float64], dict(shape=(3), order='C')]:
+        """Get translation vector"""
+
+    def inverse(self) -> SE3d:
+        """Get inverse transformation"""
+
+    def log(self) -> Annotated[NDArray[numpy.float64], dict(shape=(6), order='C')]:
+        """Get Lie algebra (tangent vector)"""
+
+    def adjoint(self) -> Annotated[NDArray[numpy.float64], dict(shape=(6, 6), order='F')]:
+        """Get adjoint matrix"""
+
+    def params(self) -> Annotated[NDArray[numpy.float64], dict(shape=(7), order='C')]:
+        """Get internal parameters"""
+
+    def set_quaternion(self, quat: numpy.typing.ArrayLike) -> None:
+        """Set the rotation from a quaternion [w, x, y, z]"""
+
+    def set_rotation_matrix(self, R: numpy.typing.ArrayLike) -> None:
+        """Set rotation matrix"""
+
+    @overload
+    def __mul__(self, other: SE3d) -> SE3d: ...
+
+    @overload
+    def __mul__(self, point: numpy.typing.ArrayLike) -> Annotated[NDArray[numpy.float64], dict(shape=(3), order='C')]: ...
+
+    @overload
+    def __mul__(self, hpoint: numpy.typing.ArrayLike) -> Annotated[NDArray[numpy.float64], dict(shape=(4), order='C')]: ...
+
+    def __repr__(self) -> str: ...
+
+    @staticmethod
+    def exp(tangent: numpy.typing.ArrayLike) -> SE3d:
+        """Exponential map"""
+
+    @staticmethod
+    def rot_x(x: float) -> SE3d:
+        """Rotation around X axis"""
+
+    @staticmethod
+    def rot_y(y: float) -> SE3d:
+        """Rotation around Y axis"""
+
+    @staticmethod
+    def rot_z(z: float) -> SE3d:
+        """Rotation around Z axis"""
+
+    @overload
+    @staticmethod
+    def trans(xyz: numpy.typing.ArrayLike) -> SE3d: ...
+
+    @overload
+    @staticmethod
+    def trans(x: float, y: float, z: float) -> SE3d:
+        """Translation"""
+
+    @staticmethod
+    def trans_x(x: float) -> SE3d:
+        """Translation along X axis"""
+
+    @staticmethod
+    def trans_y(y: float) -> SE3d:
+        """Translation along Y axis"""
+
+    @staticmethod
+    def trans_z(z: float) -> SE3d:
+        """Translation along Z axis"""
+
+class Sim3d:
+    @overload
+    def __init__(self) -> None: ...
+
+    @overload
+    def __init__(self, rotation_matrix: numpy.typing.ArrayLike, translation: numpy.typing.ArrayLike, scale: float) -> None: ...
+
+    @overload
+    def __init__(self, quaternion: numpy.typing.ArrayLike, translation: numpy.typing.ArrayLike, scale: float) -> None:
+        """quaternion is [w, x, y, z]."""
+
+    @overload
+    def __init__(self, tangent_vector: numpy.typing.ArrayLike) -> None: ...
+
+    def matrix(self) -> Annotated[NDArray[numpy.float64], dict(shape=(4, 4), order='F')]:
+        """Get 4x4 transformation matrix"""
+
+    def matrix3x4(self) -> Annotated[NDArray[numpy.float64], dict(shape=(3, 4), order='F')]:
+        """Get 3x4 matrix"""
+
+    def quaternion(self) -> Annotated[NDArray[numpy.float64], dict(shape=(4), order='C')]:
+        """Rotation as a unit quaternion [w, x, y, z]; see scale() for the scale"""
+
+    def translation(self) -> Annotated[NDArray[numpy.float64], dict(shape=(3), order='C')]:
+        """Get translation vector"""
+
+    def scale(self) -> float:
+        """Get scale factor"""
+
+    def inverse(self) -> Sim3d:
+        """Get inverse transformation"""
+
+    def log(self) -> Annotated[NDArray[numpy.float64], dict(shape=(7), order='C')]:
+        """Get Lie algebra (tangent vector)"""
+
+    def adjoint(self) -> Annotated[NDArray[numpy.float64], dict(shape=(7, 7), order='F')]:
+        """Get adjoint matrix"""
+
+    def params(self) -> Annotated[NDArray[numpy.float64], dict(shape=(7), order='C')]:
+        """Get internal parameters"""
+
+    def set_quaternion(self, quat: numpy.typing.ArrayLike) -> None:
+        """Set the rotation from a quaternion [w, x, y, z]; the scale is kept"""
+
+    def set_rotation_matrix(self, R: numpy.typing.ArrayLike) -> None:
+        """Set rotation matrix"""
+
+    def set_scaled_rotation_matrix(self, sR: numpy.typing.ArrayLike) -> None:
+        """Set scaled rotation matrix"""
+
+    def set_scale(self, scale: float) -> None:
+        """Set scale factor"""
+
+    @overload
+    def __mul__(self, other: Sim3d) -> Sim3d: ...
+
+    @overload
+    def __mul__(self, point: numpy.typing.ArrayLike) -> Annotated[NDArray[numpy.float64], dict(shape=(3), order='C')]: ...
+
+    @overload
+    def __mul__(self, hpoint: numpy.typing.ArrayLike) -> Annotated[NDArray[numpy.float64], dict(shape=(4), order='C')]: ...
+
+    def __repr__(self) -> str: ...
+
+    @staticmethod
+    def exp(tangent: numpy.typing.ArrayLike) -> Sim3d:
+        """Exponential map"""
+
+def Sim3FromRotationTranslationScale(rotation: numpy.typing.ArrayLike, translation: numpy.typing.ArrayLike, scale: float) -> Sim3d:
+    """Create Sim3 from rotation matrix, translation vector, and scale factor"""
+
+def SE3FromRotationTranslation(rotation: numpy.typing.ArrayLike, translation: numpy.typing.ArrayLike) -> SE3d:
+    """Create SE3 from rotation matrix and translation vector"""

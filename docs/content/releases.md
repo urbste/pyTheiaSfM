@@ -4,6 +4,181 @@ This page records **pyTheia** releases. It no longer mirrors the historical [The
 
 ---
 
+## 2.0.0 (2026-12-27) {#release-2-0-0}
+
+Native optimization backend (Ceres Solver removed), SIMD fast bundle adjustment, and broad performance and memory optimizations across the global, incremental, triangulation, track-building, and RANSAC/pose pipelines.
+
+See [Migrating to 2.0](migrating.md) for what to change in existing code.
+
+### Track building from arrays
+
+- **`TrackBuilder.AddFeatureCorrespondences(view_id1, view_id2, points1, points2)`** takes two (N, 2) arrays of pixel coordinates and adds all matches of a view pair in one call, without the GIL.
+
+### Faster bundle adjustment for all camera models
+
+- **AVX2 kernels for the projection and its Jacobians**, for all 11 non-orthographic camera models. The native bundle adjusters evaluate four observations at once, in the cost, the Jacobians, the Schur complement and the back-substitution. The kernels are selected at run time, so the portable wheels use them as well. Before, a large part of these loops ran as SSE2 code even on processors with AVX2.
+- Time per iteration on one thread, compared with before: 1.3× faster for the standard solver with `PINHOLE` cameras and about 2× with `FISHEYE` and `FULL_OPENCV`, 1.8-1.9× with variable intrinsics, 1.8× for BAL files with 9 parameters per camera, and 2.2-2.8× for camera rigs. See the [measurements](performance.md#section-ba-simd).
+- Problems with several camera models gain less, since only observations of the same model are evaluated together.
+- Results agree with those of the scalar code up to rounding. ARM64 and x86-64 processors without AVX2 run the same code as before.
+- **`THEIA_DISABLE_AVX2_BA=1`** (environment variable) turns the kernels off, e.g. to compare results. See [Performance](performance.md#section-ba-simd).
+- The native bundle adjuster projects `PINHOLE` cameras inline, without computing the intrinsics Jacobian it does not use.
+- The native bundle adjusters and the initialization-free solvers run their parallel loops on the shared thread pool instead of starting threads in every iteration.
+
+### Incremental and hybrid speed
+
+- **Partial bundle adjustment selects views by covisibility:** the newest view and the views sharing the most estimated tracks with it, instead of the most recently added ones.
+- **Smaller and rarer intermediate adjustments by default:** `partial_bundle_adjustment_num_views` is 6 (was 20) and `full_bundle_adjustment_growth_percent` is 10 (was 5).
+- **Localization uses P3P (`PnPType.KNEIP`) by default** instead of DLS, which is 100 times or more slower inside RANSAC. Set `localization_pnp_type` to select another solver.
+- Problem setup, outlier removal and the inverse-depth update of bundle adjustment run in parallel, and parallel chunks are balanced by their work.
+
+### Bundle adjustment termination
+
+- **The native solvers stop at the minimum.** Before, only an accepted step could end a solve (`function_tolerance`), so a converged problem, where most steps are rejected, often ran until `max_num_iterations`. A rejected step now ends the solve if both the change of the cost and the predicted reduction are within `function_tolerance`.
+- **Looser termination for intermediate adjustments** in incremental and hybrid SfM: `ReconstructionEstimatorOptions.intermediate_bundle_adjustment_function_tolerance` (1e-3) and `intermediate_bundle_adjustment_max_num_iterations` (50). The adjustments which finish the reconstruction, and `BundleAdjustReconstruction` called directly, converge as before.
+- **`BundleAdjustmentSummary.num_iterations`** reports the number of Levenberg-Marquardt iterations.
+
+### Packaging
+
+- **scikit-build-core replaces `setup.py`.** `pip install .` and `pip install -e .` work as before; builds no longer write into the source tree. `build_and_install.sh`, the scripts in `pypackage/`, the `Dockerfile` and the `GENERATE_STUBS` variable are gone. See [Building](building.md#section-python-package).
+- **Wheels** (Linux x86_64, manylinux_2_28): CPython 3.10, 3.11, one stable ABI wheel for 3.12 and newer, and free-threaded 3.14t and 3.15t. They are built and tested with cibuildwheel.
+- **Source distribution** on PyPI for other platforms.
+
+### Dependencies and logging
+
+- **No external libraries besides Eigen 5.0+.** Ceres Solver, SuiteSparse, glog and gflags are no longer needed. The only external build dependency is header-only Eigen 5.0+ (automatically fetched by CMake if not installed locally, plus CMake, a C++17 compiler, the system thread library, Python 3.10+ and nanobind for the bindings). All Eigen 5.0 SVD deprecation warnings are resolved and the CI/Docker wheel builds now run directly on `quay.io/pypa/manylinux_2_28_x86_64` with Eigen 5.0.1. Bundle adjustment has no CUDA backend any more. See [Building](building.md#section-dependencies).
+- **Native logging.** `theia::SetVlogLevel`, `theia::SetMinLogLevel` and `theia::SetLogSink`, and the environment variables `THEIA_VLOG` and `THEIA_MINLOGLEVEL` (`GLOG_v` and `GLOG_minloglevel` are still honoured). Messages go to stderr. `<glog/logging.h>` and `<gflags/gflags.h>` shims keep existing includes working, and the native apps accept `--v` and `--minloglevel`. See [Logging](building.md#section-logging).
+- **C++ tests build without Ceres**, and 48 more gtest suites are enabled in CMake.
+
+- **Licence texts:** the wheels and the source distribution carry the licences of the code they contain (see [License](license.md)).
+
+### Bindings which could not be used before
+
+- `FeatureMatcherOptions.geometric_verification_options` (`sfm.TwoViewMatchGeometricVerificationOptions`), `sfm.ComputeTripletBaselineRatios` (with the new `sfm.ViewTriplet`) and `sfm.EstimateRadialHomographyMatrix` (returns `sfm.RadialHomographyResult`) can be called.
+- `sfm.BundleAdjuster(options, reconstruction)` can be constructed from Python.
+- `math.Sim3d.quaternion()` returns, and `SE3d.set_quaternion` and `Sim3d.set_quaternion` take, a quaternion `[w, x, y, z]`. The constructor overloads which took unbound C++ types are gone.
+- `CrossReconstructionSim3PoseGraphOptimizer.variable_poses()` returns copies. Before, the arrays pointed into the optimizer and dangled after `set_variable_reconstruction`.
+
+### Python bindings: nanobind
+
+The bindings moved from pybind11 to [nanobind](https://nanobind.readthedocs.io) 3.1.0. Module, class, method and argument names are unchanged.
+
+- **Python 3.10 or newer is required**; 1.x was the last series for Python 3.9. NumPy 1.23 or newer is now a declared runtime dependency.
+- **Typed stubs.** The `.pyi` files are generated by the build and carry argument and return types (before, every function was `(*args, **kwargs)`).
+- **Smaller extension and cheaper calls.** The extension is about 2 MB smaller (14.4 MB, x86-64 Linux, gcc 11). Simple getters are about 2 times and setters which take a vector 5 to 11 times faster; calls dominated by C++ work are unchanged.
+
+What behaves differently:
+
+| Before (pybind11) | Now (nanobind) |
+|---|---|
+| `E.A == 1` was `False`; `E.A < E.B` raised | Enums are `IntEnum`s: `E.A == 1` is `True`, ordering and arithmetic work, and members of different enums with the same value compare equal |
+| `E(1000)` created an unnamed value | raises `ValueError` |
+| Eigen fields (`feature.point`) were read-only arrays | writable in place: `feature.point[0] = 1.0` changes the object |
+| `None` passed for a `bool` meant `False` | `TypeError` |
+| `None` for some pointer arguments crashed the interpreter | `TypeError` |
+| `bytes` were accepted for `str` | `TypeError` |
+| `np.bool_` was accepted for `int` arguments | `TypeError` |
+| `np.float32` was accepted (and truncated) for `int` arguments | `TypeError` |
+| big-endian arrays, and lists of strings, were converted to Eigen types | `TypeError` |
+
+Position estimators and `TrackEstimator` now keep the `Reconstruction` they were created with alive.
+
+### Threads and free-threaded Python
+
+- **Long running calls release the GIL**: bundle adjustment, the reconstruction, rotation, position and RANSAC estimators, triangulation, the alignment optimizers, matching and file I/O. Before, they blocked all other Python threads.
+- **Free-threaded CPython** (3.14t) is supported; importing pytheia leaves the GIL off.
+- **You have to lock shared objects.** Different objects may be used from different threads, but no thread may touch a reconstruction while a call modifies it. Reconstructions made by `CreateEstimatedSubreconstruction` share camera intrinsics with their source. See [Threads and the GIL](threading.md).
+- Fixed races between threads in `View.GetTrack` and in reading and writing reconstructions and view graphs (cereal is now built thread safe).
+
+### Behaviour changes
+
+- **Two-view geometry is scored with MAGSAC++** (`EstimateTwoViewInfoOptions.use_magsac`, default `True`). `max_sampson_error_pixels` still decides which matches are inliers, but no longer how the models are ranked and refined: matches close to the threshold count less than accurate ones. Poses are more accurate, so results differ from before; set it to `False` for the previous scoring. `RansacParameters.use_magsac` (default `False`) does the same for other estimators.
+- **Incremental SfM adds weakly connected views at the end** (`localize_views_with_few_correspondences`, default `True`): once no view can be added as usual, views with known intrinsics which see fewer than `min_num_absolute_pose_inliers` points are localized if at least 6 correspondences and more than half of them agree with the pose.
+- **The global estimator uses the tracks for view graphs which are not parallel rigid** (`use_tracks_for_non_rigid_view_graph`, default `True`): where the directions of the relative translations cannot determine all camera positions, ART replaces the least unsquared deviation or nonlinear position estimator. See [Global pose estimation](global_pose_estimation.md#parallel-rigidity).
+- **Not for a few loose views** (`min_loose_view_fraction_for_tracks`, default 0.1): the tracks are only used if more than this fraction of the views lies outside a large rigid part of the view graph. On tourist photo collections ART cost much more time and memory than the chosen estimator, and its result was often discarded. Set it to 0 for the old behaviour.
+- **Incremental SfM starts from a pair with a large triangulation angle** (`min_initial_pair_triangulation_angle_degrees`, default 16): pairs with many matches are often near duplicate images, from which the estimator registered only a handful of views on such collections. The limit is halved if no pair works. Set it to 0 for the old behaviour.
+- **Cameras on a line:** if all translation directions are nearly parallel, the global estimator takes the positions from the tracks (ART). Before, the least unsquared deviation and nonlinear position estimators returned a model without views, reported as a success.
+- **The global and incremental estimators report `success = False`** if fewer than two views are estimated.
+- **C++: `RevisedLeastUnsquaredDeviationPositionEstimator` (BATA) is removed.** It was not available in Python and no pipeline used it.
+- **`View.GetFeature(track_id)` returns a copy** (or `None`) in Python, not a reference into the view. Features are now stored in a packed array, so a reference could dangle after a feature is added or removed. Use `View.UpdateFeature` to change a stored feature.
+- **C++: feature pointers are no longer stable.** A pointer from `View::GetFeature` is invalid after `AddFeature` or `RemoveFeature` on the same view.
+- **`min_num_two_view_inliers` (default 30) applies to the incremental estimator** as well, and both the incremental and the global estimator now remove the track observations that only the dropped view pairs supported. The incremental estimator therefore needs `TwoViewInfo.num_verified_matches` to be set: pairs below the minimum (including those where it was left at 0) are dropped. Before, the incremental estimator used every view pair, and the matches of weak (often wrong) pairs stayed in the tracks.
+- **`min_num_absolute_pose_inliers` defaults to 15** (was 30), used by the incremental and hybrid estimators. With 30, views that observe few triangulated points were never added: on one 14-view ETH3D scene the incremental estimator registered 9 views with 30 and all 14 with 15. Set it to 30 for the old behaviour.
+- **The incremental estimator ends with a retriangulation of all tracks and a full bundle adjustment**, and then tries the remaining views again. Before, tracks that had failed or been removed were not retried while the model grew by less than `full_bundle_adjustment_growth_percent`, so views could be left out and the last views never got a full bundle adjustment.
+- **`FISHEYE` cameras project points close to the optical axis correctly.** Before, a point closer than 1e-4 to the axis (in scene units) was projected to `(X, Y)` instead of `(X/Z, Y/Z)`: at most about 0.1 px off at f = 1000 for depths above 1, but by large errors in scenes of very small scale. The projection, in the camera model and in the analytic Jacobians of bundle adjustment, no longer depends on the length of the ray.
+- **RANSAC estimators return `success = False`** if there are fewer data than the minimal sample, no model was accepted, or the final model has fewer inliers than the sample size. Before, they returned `True` with an uninitialized or unsupported model, or aborted the process on too few data. `max_iterations` below `min_iterations` now limits the iterations instead of aborting.
+- **Failed checks raise `RuntimeError` in Python** instead of aborting the interpreter (`CHECK` and `LOG(FATAL)`). C++ builds abort as before. Exceptions from the library's worker threads are passed on to the caller.
+
+### Performance & Memory
+
+- **Runtime-dispatched SIMD RANSAC scoring, zero-allocation SoA early bailout, and $T_{1,1}$ test.** `SampleConsensusEstimator` supports a direct zero-allocation `Estimator::FastScore()` hook for `InlierSupport` and `MLEQualityMeasurement` (keeping `LMedQualityMeasurement` and custom metrics unchanged). `RelativePoseEstimator`, `EssentialMatrixEstimator`, `FundamentalMatrixEstimator`, `HomographyEstimator`, and `CalibratedAbsolutePoseEstimator` pack correspondences into cached Structure-of-Arrays buffers and score candidate models in 32-point blocks with exact monotonic branch-and-bound early exit via runtime-dispatched **AVX2+FMA** / **AVX-512F** and compile-time **ARM64 NEON** FP64 kernels (`ransac_simd_kernels.h` — active even in portable `-DBUILD_WITH_MARCH_NATIVE=OFF` wheels, **2.6×–5.25×** faster `FastScore` on portable x86-64 with exact FP64 and `NaN` parity). `SquaredSampsonDistances` (`pose/util.cc`) is a single fused pass with zero Eigen matrix temporaries.
+- **Fast zero-allocation minimal pose solvers.** `FivePointRelativePoseSturm` replaces full 9×9 `FullPivHouseholderQR` with a stack-only 5-column column-pivoted Householder QR applying reflectors directly to the 4 nullspace basis vectors, uses in-place row-pointer partial-pivoting elimination on the bottom 6 rows + factored 2×2 polynomial minors + explicit 2×2 Cramer back-substitution, and adds a zero-allocation fixed-array overload used by `EstimateRelativePose` and `EstimateEssentialMatrix` (**2.63 µs/call**, **1.66× faster**, max epipolar error `7.8e-16`, catching degenerate rank-deficient samples cleanly). `PoseFromThreePoints` (P3P, ~0.33 µs/call) and `SevenPointFundamentalMatrix` (~0.78 µs/call) use stack-only closed-form Ferrari/Cardano real root solvers with Newton-Raphson polishing, and `FourPointHomography` (~1.03 µs/call) uses a stack `HouseholderQR<Matrix<double, 9, 8>>` fast path.
+- **Panel-blocked pre-transposed `BlockSparseCholesky` micro-kernels & vectorized TRSM.** `BlockSparseCholesky` hoists `L_jk` transposition once per contributor column (`PretransposeBlock`), replaces horizontal-reduction `6×6` kernels with pure outer-product broadcast-FMA register-blocked panels across AVX2+FMA, AVX-512F, and ARM64 NEON, and replaces per-element divisions in `FactorizeDiagAndOff` with precomputed reciprocal diagonals and vectorized TRSM. On a 500-camera BA Schur complement (32,617 blocks in `L`), factorization speeds up **4.22×** (F32 `B=6`, 1t: 60.9 → 14.4 ms), **2.94×** (F32 `B=6`, 4t: 29.9 → 10.2 ms), **2.41×** (F64 `B=6`, 1t: 47.8 → 19.9 ms), and **2.06×** (F32 `B=9`, 1t: 86.4 → 42.0 ms).
+- **Compact `Track` and lazy `View` memory layout (~3.9× lower `Reconstruction` RSS).**
+  - `Track::view_ids_` replaces `std::unordered_set<ViewId>` with a sorted small-vector set (`SmallViewIdSet`, inline capacity 4, 32 bytes, zero heap allocations for tracks of length ≤ 4), while rarely used optional fields (`reference_bearing_`, `reference_descriptor_`, and 3D `position_prior_`) move out-of-line behind a lazy `std::unique_ptr<TrackExtras>`. `sizeof(Track)` drops from 272 bytes (plus hash-set nodes) to **96 bytes** with 100% `.recon` v0/v1/v2 binary archive compatibility; Python `Track.ViewIds()` continues returning `set[int]`.
+  - `View::features_to_tracks_` is now populated lazily on first `View::GetTrack()` call (and no longer rebuilt eagerly on `.recon` load), cutting observation memory nearly in half. Added non-copying `View::Features()` and eliminated redundant `View::TrackIds()` vector copies in `Reconstruction`, `SelectGoodTracksForBundleAdjustment`, and `IncrementalReconstructionEstimator`.
+  - Each `View` stores its features in `FlatTrackFeatureMap`, an open-addressing table with track ids and features in two packed arrays, instead of `std::unordered_map`.
+  - `Reconstruction` stores views and tracks in `PagedIdMap`: fixed-size pages indexed by id, with no per-element allocation or hashing for ordinary ids. Pointers to a `View` or `Track` stay valid when others are added. The `.recon` format of both maps is unchanged.
+  - Together, a `Reconstruction` with 100 views, 100k tracks and 400k observations takes **39.2 MB RSS** (411 B/track including its observations), down from 153.9 MB (1,614 B/track) in v1.4.2 (gcc 11, x86-64).
+- **Flat `TrackBuilder`.** Replaced `std::unordered_map`-backed `ConnectedComponents<uint64_t>` and multi-pass hash-map extraction with a flat-array Union-Find (path halving + union-by-size), per-view open-addressing feature lookup tables, 2-pass counting-sort component extraction, pre-reserved `Reconstruction::ReserveTracks()`, and allocation-free view deduplication (300k correspondences → 100k tracks in ~120 ms add + ~62 ms build, compared with ~409 ms + ~776 ms in v1.4.2).
+- **Global rotation averaging (`RobustRotationEstimator`).** Exploits the Kronecker structure $A^T W A = L_w \otimes I_3$ to analyze and factorize a single $N \times N$ scalar weighted graph Laplacian with precomputed value offsets and 3-column RHS solves in both L1 ADMM and IRLS (instead of $3N \times 3N$ Cholesky and per-iteration sparse-sparse matrix products), plus cached view pointers and per-edge rotation matrices (~39.8 ms for 500 views / 5,000 edges).
+- **1DSfM translation filtering (`FilterViewPairsFromRelativeTranslation`).** Eliminates 48× by-value `unordered_map` copies, replaces nested hash-map MFAS with a dense static CSR graph + $O(1)$ source stack + lock-free per-worker accumulation, and pre-generates projection axes for deterministic multithreading (~4.6 ms for 500 views / 5,000 edges, 48 iterations, 8 threads).
+- **Triangulation & per-track bundle adjustment (`EstimateTrack`, `Triangulation`).** Replaces per-track `BundleAdjustTrack()` (`opt::Problem` setup) with a stack-allocated 3×3 analytic Levenberg-Marquardt solver supporting all 11 non-orthographic camera models, all 7 loss functions, and `Feature::SqrtInformation()` (keeping fallback for inverse depth, point priors, and orthographic cameras); defers projection matrices until after angle checks and skips them for `MIDPOINT`; switches `TriangulateMidpoint` from 4×4 to 3×3 `LLT`; uses lock-free `ParallelFor` (20,000 tracks / 120k observations triangulated + Huber LM-refined in ~20.1 ms on 8 threads).
+- **Incremental `VisibilityPyramid` and track selection.** `VisibilityPyramid` now uses a single contiguous cell buffer and maintains `ComputeScore()` and `NumPoints()` in $O(1)$ with incremental `AddPoint()` and `RemovePoint()`. `IncrementalReconstructionEstimator` maintains per-view pyramids incrementally instead of rescanning all unlocalized views and tracks on every frame ($O(V_{\text{unlocalized}} \log V_{\text{unlocalized}})$ per step). `SelectGoodTracksForBundleAdjustment` replaces per-view `unordered_map<Vector2i, vector>` binning with a reusable flat 2D single-best grid.
+- **Persistent `ParallelFor` worker pool & global assembly.** `theia::ParallelFor` (`theia/util/parallel_for.h`) now uses a persistent header-only worker pool with dynamic chunking and nested-call deadlock safety instead of spawning OS threads on every call. Replaced dead `#pragma omp parallel for` loops in `irls_rotation_local_refiner.cc`, `rank_restricted_sdp_solver.cc`, and `riemannian_staircase.{h,cc}` with `ParallelFor`. `ARTPositionEstimator::CountPositiveDepths` replaces per-track 3×2 `JacobiSVD` with exact 2×2 normal equations (SVD fallback for near-parallel rays) and hoists per-triplet `ComputeARTBlocks` out of robust-start/filter inner loops. `LiGTPositionEstimator` replaces 81-scalar-lookup-per-triplet `unordered_map<pair, double>` assembly with upper-triangular 3×3 block accumulation. The block-sparse Cholesky and the variable-intrinsics bundle adjuster also run on this pool.
+- **ARM64 NEON kernels** now cover variable-intrinsics bundle adjustment, and the block-sparse Cholesky for all its block sizes, including its triangular solves.
+- **Position estimation.** The GLOMAP and nonlinear position estimators use analytic Jacobians, including for rig constraints, and compute each view's rotation matrix once instead of per observation or edge.
+- **View graph and track filtering.** The rotation cycle filter (`FilterViewGraphCyclesByRotation`) compares the trace of the loop rotation instead of converting it to an angle, and computes each edge's rotation matrix once. `SetOutlierTracksToUnestimated` no longer allocates memory per track (for tracks with up to 32 observations) and is about 2.4× faster than before that change (50k tracks / 200k observations in ~30 ms).
+
+### Known limitations
+
+- **Incremental SfM on large unordered photo collections** can end in a wrong model that is reported as a success. On the 1DSfM scene Ellis Island this happened in 2 of 5 runs, from the same initial pair as good ones. If the result matters, compare it with the global estimator.
+- **Hybrid SfM** is less reliable than global and incremental SfM: its results on some ETH3D scenes (electro, facade, office) are poor or change from run to run.
+- **ART position estimation** needs a lot of memory on large view graphs. The global estimator falls back to it only if many views are loose or all cameras lie on a line.
+
+### Fixes
+
+- **`Read1DSFM` overwrote the last view pair** of `EGs.txt` with a zero position and a meaningless rotation if the file ended with a newline, and added image 0 to the connected component if `cc.txt` did. A truncated record is now an error.
+- **`SevenPointFundamentalMatrix`**: fixed ascending vs. descending polynomial coefficient ordering in the cubic determinant constraint `det(x * F1 + F2) = 0`.
+- **`LocalizeViewToReconstruction` can be called from Python**: `RansacSummary`, which it fills, had no constructor.
+- **`LocalizeViewToReconstruction`** (and therefore the incremental and hybrid estimators) refines the pose from the RANSAC inliers only. Before, the refinement used every 2D-3D correspondence of the view. A few wrong ones, e.g. with a point next to the camera plane, could move a correct pose by tens of degrees even with the robust loss, after which the incremental reconstruction drifted and could not add further views.
+- **`LocalizeViewToReconstruction`**: fixed variable shadowing in `DoesViewHaveKnownIntrinsics` that checked `view_id` instead of `shared_intrinsics_view_id`, allowing shared-intrinsics views without EXIF priors to be recognized as calibrated once another view in the group is estimated.
+- **`SelectGoodTracksForBundleAdjustment`**: removed `static const` caching on `inv_grid_cell_size`, which previously locked the cell size to the first call's value.
+- **`RansacParameters.use_Tdd_test`**: the option raised the number of iterations without applying the test, so it made RANSAC slower. The $T_{1,1}$ pre-test (Chum & Matas, 2002) is now implemented.
+- **Nonlinear position estimator**: feature rays now use the orientations passed to the estimator, not the orientation stored in the camera.
+- **Incremental estimator**: `SetUnderconstrainedAsUnestimated` now returns all underconstrained views to the set of views to localize. Before, views removed in an earlier pass could be left out.
+- **Small view graphs & Lagrange dual error bound**: `LagrangeDualRotationEstimator` threw for fewer than 5 views, and `NormalizedGraphCut` for fewer than 10 nodes; both now work on small graphs. Also fixed `LagrangeDualRotationEstimator::ComputeErrorBound`, which previously summed duplicate diagonal degree triplets (producing $d_i^2$ instead of $d_i$ on the Laplacian diagonal) and used too few Lanczos vectors (`ncv = 5`) on large graphs.
+- **`View.UpdateFeature`** ignored changes that left the point unchanged (covariance, depth prior and its variance). The feature is now always written.
+- **`ParallelFor` after `fork()`**: a forked process (`os.fork`, or `multiprocessing` with the `fork` start method) hung in the first multi-threaded call, or crashed on exit, if the parent had already started the worker pool. The child now starts its own pool.
+- **Global estimator, relative translations**: refining the pairwise translations with the known rotations (`OptimizeRelativePositionWithKnownRotation`) could turn a good two-view estimate into one more than 90 degrees off, when a few of the correspondences collected from the tracks were wrong. It now works on unit bearing vectors, ignores gross outliers and also starts from the two-view estimate. On a scene with repeated structure this took pose AUC@5 from 66-98, depending on the random seed, to 98.
+- **Estimating a reconstruction again**: the global and hybrid estimators aborted the process (failed CHECK) on a reconstruction that already had estimated views; they now reconstruct it from scratch. The incremental estimator registered only two views when it was given estimated views without enough estimated points, and did not take already estimated views into account in bundle adjustment.
+- **`TwoViewInfo.visibility_score`** was computed from an empty inlier set by `EstimateTwoViewInfo` (so it was 0 whenever the image size was known), and was not initialized by the constructor.
+- **Incremental estimator**: `min_num_absolute_pose_inliers` below 30 had little effect, because a view was only tried once it observed 30 points. The option now sets that limit too.
+- **Reading reconstructions**: `ReadReconstruction` crashed on files written before August 2025, because orientation priors had been added to the format without a new version number. These files load again. Truncated or corrupt reconstruction, view graph and match files are now reported as an error (`False`) instead of crashing or raising.
+- **`Reconstruction.AddView(name, timestamp)`** could put the view into an existing camera intrinsics group, so that it silently shared the intrinsics of another camera: after views had been added with explicit group ids, and after reading a reconstruction from a file. It now always gets a new group.
+- **Native bundle adjustment with variable intrinsics**: an observation which the camera model cannot project (e.g. a point behind a `DOUBLE_SPHERE` camera) is now skipped, together with its depth prior, and the solver takes no step which adds such observations. Before, one of them in a variable track dropped the cost of 512 or more tracks, so that the solver could report a cost of 0, reject every step and still report success; one in a constant track made the cost infinite.
+- **`AlignPointCloudsUmeyama`** returned the identity (with only a warning) for coplanar points, such as the camera positions of a nadir survey, and for point sets of small extent. It now rejects collinear and coincident points only, independently of the unit of the coordinates.
+- **`AlignReconstructions` and `AlignReconstructionsRobust`** silently left the reconstruction unaligned (or aborted) if the common cameras did not determine the transformation. They now raise `RuntimeError` in Python; in C++ they take an optional `success` argument.
+- **`InitFreeReconstructionEstimator`** did not apply the camera intrinsics priors, so it failed unless `SetCameraIntrinsicsFromPriors` had been called before. It now initializes cameras which have not been set from their priors.
+- **`Sim3AlignmentOptions.outlier_threshold`** is documented as ignored; no part of the alignment uses it.
+- **RANSAC with bad input**: `LMed` found no inliers when the median residual was zero, `PROSAC` read past the data when it had as many data as the sample size, and the radial distortion absolute pose crashed on coinciding or NaN points.
+- **BAL files** with an observation of a camera or point which is not in the file are now rejected. `ReadBALFile` left such observations out silently, and `BundleAdjustBALFile` could report success without any.
+- **Hybrid estimator**: a view graph without edges aborted the process; it now returns `success = False`, as it does when fewer than 2 views were estimated.
+- **Bad input to file readers and position estimation**: these aborted the process. `LINEAR_TRIPLET` position estimation now fails on a view graph without view triplets, `ReadBundlerFiles` names a view by its listed path if the file name is taken (and returns `False` if the same path is listed twice), and `WriteReconstructionJson` returns `False` for a path it cannot write.
+- **Depth priors of constant tracks**: the native bundle adjusters counted them in the cost but left them out of the gradient and Hessian, so they had no effect on the result.
+- **Native bundle adjustment with constant intrinsics** takes no step which adds observations the camera model cannot project. Before, the cost could fall by moving points out of view.
+- **A point without information**, e.g. with `TUKEY` all of its observations beyond the loss width, made the Schur step of the `GENERAL` solver fail for the whole problem once the damping was small. The point is now left unchanged for that step. All bundle adjusters now test point blocks for invertibility independently of their scale.
+- **Optimizer termination**: a failed Jacobian evaluation was reported as `NO_CONVERGENCE`, i.e. as success, and `max_num_iterations = 0` as a failure.
+- **Native bundle adjustment and constant tracks at infinity**: they were silently left out. The general solver is now used, as for optimized tracks at infinity.
+- **Point priors without the homogeneous point parametrization** are now ignored (with a warning) by all bundle adjusters, as documented. Some native ones applied them.
+- **View covariance with constant position or orientation** (`BundleAdjustViewWithCov`, `BundleAdjustViewsWithCov`) returned scrambled 6x6 matrices; the entries of the constant part are now zero.
+- **Depth priors with a variance of 0** made the `GENERAL` bundle adjuster fail; they are now ignored, as by the native ones.
+- **Track covariances are those of the Euclidean point** (`BundleAdjustTrackWithCov`, `BundleAdjustTracksWithCov`, `GetCovarianceForTrack(s)`). Before, the values were those of the tangent space of the homogeneous 4-vector, which depend on its norm, so **they differ from earlier releases**. In C++, `GetCovarianceForTrack(s)` with `use_homogeneous_point_parametrization = false` wrote a 4x4 into a 3x3 matrix (memory corruption); they now return the same covariance. Tracks at infinity and inverse depth tracks have none.
+- **Variance factor of the covariance functions**: the redundancy is now that of the solved problem. `BundleAdjustView(s)WithCov` assumed 6 free parameters per view also with constant position or orientation or optimized intrinsics, and all variants counted observations of tracks which are not estimated and ignored priors.
+- **Depth priors in the `GENERAL` bundle adjuster** compared the prior with `w * z` instead of the depth `z` of a homogeneous point `(X, w)`, which was wrong as soon as `w` differed from 1.
+- **Depth priors of constant views** were ignored by the `GENERAL` bundle adjuster in partial bundle adjustment and in `BundleAdjustTrack(s)`; the native ones used them.
+
+---
+
 ## 1.4.2 (2026-11-27) {#release-1-4-2}
 
 Initialization-free SfM (experimental), including the depth-augmented OSE with monocular depth priors, and C++ readers for COLMAP and OpenMVG reconstructions.
@@ -210,7 +385,7 @@ Bulk calibrated two-view estimation now carries monodepth depth priors and retur
 - Return dict gains **`scales`**: per-pair `TwoViewInfo.scale_estimate` (\(-1\) when unset / unused). Existing keys (`success`, `orientations`, `positions`, `inlier_offsets`, `inlier_indices`) are unchanged.
 - Smoke test: `pytests/sfm/test_bulk_monodepth_two_view.py`.
 
-Narrative: [RANSAC — monocular-depth-assisted two-view](ransac.md#monocular-depth-assisted-two-view-estimation), [Performance — GIL / bulk](performance.md#python-pybind11-boundary), [Estimators — relative pose](estimators.md#estimators-relative).
+Narrative: [RANSAC — monocular-depth-assisted two-view](ransac.md#monocular-depth-assisted-two-view-estimation), [Performance — GIL / bulk](performance.md#python-cpp-boundary), [Estimators — relative pose](estimators.md#estimators-relative).
 
 ---
 

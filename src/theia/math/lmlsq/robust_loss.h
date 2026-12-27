@@ -32,14 +32,104 @@ class TruncatedLoss {
  public:
   explicit TruncatedLoss(double squared_threshold)
       : squared_threshold_(squared_threshold) {}
+  virtual ~TruncatedLoss() {}
 
-  double Loss(double r2) const { return std::min(r2, squared_threshold_); }
-  double Weight(double r2) const {
+  virtual double Loss(double r2) const {
+    return std::min(r2, squared_threshold_);
+  }
+  virtual double Weight(double r2) const {
     return (r2 < squared_threshold_) ? 1.0 : 0.0;
   }
 
- private:
+ protected:
   double squared_threshold_;
+};
+
+// The loss of MAGSAC++ for two-view point correspondences (4 degrees of
+// freedom), from D. Barath, J. Noskova, M. Ivashechkin and J. Matas,
+// "MAGSAC++, a fast, reliable and accurate robust estimator", CVPR 2020;
+// implemented here from the formulas of the paper.
+//
+// The noise scale sigma is not known. It is marginalized over (0, sigma_max],
+// where sigma_max is such that the inlier threshold is the 0.99 quantile
+// (3.64 sigma) of the residuals: a residual gets a weight which decreases
+// smoothly from 1 at zero to 0 at the threshold, instead of the constant weight
+// of TruncatedLoss. Loss() is normalized such that it equals r^2 for small
+// residuals, and Weight() is its derivative with respect to r^2.
+class MarginalizedLoss : public TruncatedLoss {
+ public:
+  explicit MarginalizedLoss(double squared_threshold)
+      : TruncatedLoss(squared_threshold),
+        table_(Table::Get()),
+        scale_(Table::kSize / squared_threshold) {}
+
+  double Loss(double r2) const override {
+    const double u = r2 * scale_;
+    if (!(u < Table::kSize)) {
+      return table_.loss[Table::kSize] * squared_threshold_;
+    }
+    return Interpolate(table_.loss, u) * squared_threshold_;
+  }
+
+  double Weight(double r2) const override {
+    const double u = r2 * scale_;
+    return u < Table::kSize ? Interpolate(table_.weight, u) : 0.0;
+  }
+
+  // Loss(r2) >= factor * min(r2, fraction * squared_threshold) for the returned
+  // factor, because the loss is concave in r2 up to the threshold and constant
+  // beyond it. `fraction` must be in (0, 1].
+  static double LowerBoundFactor(const double fraction) {
+    return Interpolate(Table::Get().loss,
+                       std::min(fraction, 1.0 - 1e-9) * Table::kSize) /
+           fraction;
+  }
+
+ private:
+  struct Table {
+    static constexpr int kSize = 1024;
+    // Loss in units of the squared threshold, and weight, at r^2 = i / kSize
+    // times the squared threshold.
+    double loss[kSize + 1];
+    double weight[kSize + 1];
+
+    Table() {
+      // With x = r^2 / (2 sigma_max^2), the loss and weight of the paper are
+      // expressed with the incomplete gamma functions of 3/2 and 5/2, which
+      // have closed forms in erfc.
+      constexpr double kQuantile = 3.64;
+      constexpr double kHalfSqrtPi = 0.886226925452758013649;
+      constexpr double kGamma52 = 1.329340388179137020473;
+      const double x_max = 0.5 * kQuantile * kQuantile;
+      const auto upper_gamma_32 = [&](const double x) {
+        return std::sqrt(x) * std::exp(-x) +
+               kHalfSqrtPi * std::erfc(std::sqrt(x));
+      };
+      const double tail = upper_gamma_32(x_max);
+      const double weight_at_zero = kHalfSqrtPi - tail;
+      for (int i = 0; i <= kSize; ++i) {
+        const double x = x_max * i / kSize;
+        const double upper_32 = upper_gamma_32(x);
+        const double lower_52 = kGamma52 - (x * std::sqrt(x) * std::exp(-x) +
+                                            1.5 * upper_32);
+        weight[i] = (upper_32 - tail) / weight_at_zero;
+        loss[i] = (lower_52 + x * (upper_32 - tail)) / (weight_at_zero * x_max);
+      }
+    }
+
+    static const Table& Get() {
+      static const Table table;
+      return table;
+    }
+  };
+
+  static double Interpolate(const double* values, const double u) {
+    const int i = static_cast<int>(u);
+    return values[i] + (u - i) * (values[i + 1] - values[i]);
+  }
+
+  const Table& table_;
+  const double scale_;
 };
 
 }  // namespace theia

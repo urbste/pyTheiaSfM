@@ -35,8 +35,6 @@
 #include "theia/io/read_1dsfm.h"
 
 #include <Eigen/Core>
-#include <ceres/rotation.h>
-#include <gflags/gflags.h>
 #include <glog/logging.h>
 
 #include <algorithm>
@@ -47,6 +45,7 @@
 #include <utility>
 #include <vector>
 
+#include "theia/math/rotation_utils.h"
 #include "theia/sfm/find_common_tracks_in_views.h"
 #include "theia/sfm/reconstruction.h"
 #include "theia/sfm/track.h"
@@ -99,9 +98,8 @@ bool Input1DSFM::ReadCC(std::unordered_set<int>* valid_image_index) {
     return false;
   }
 
-  while (!ifs.eof()) {
-    int img_index;
-    ifs >> img_index;
+  int img_index;
+  while (ifs >> img_index) {
     valid_image_index->insert(img_index);
   }
 
@@ -308,10 +306,9 @@ bool Input1DSFM::ReadEGs() {
 
   const Eigen::Matrix3d bundler_to_theia =
       Eigen::Vector3d(1.0, -1.0, -1.0).asDiagonal();
-  while (!ifs.eof()) {
+  ViewId view_id1, view_id2;
+  while (ifs >> view_id1) {
     TwoViewInfo info;
-    ViewId view_id1, view_id2;
-    ifs >> view_id1;
     ifs >> view_id2;
 
     // The rotation defines the camera 2 to camera 1 transformation in row-major
@@ -327,12 +324,17 @@ bool Input1DSFM::ReadEGs() {
     rotation = bundler_to_theia * rotation.transpose() * bundler_to_theia;
 
     // Convert to angle axis.
-    ceres::RotationMatrixToAngleAxis(rotation.data(), info.rotation_2.data());
+    theia::RotationMatrixToAngleAxis(rotation.data(), info.rotation_2.data());
 
     // Assign the position.
     ifs >> info.position_2[0];
     ifs >> info.position_2[1];
     ifs >> info.position_2[2];
+
+    if (!ifs) {
+      LOG(ERROR) << "Truncated or invalid record in " << eg_filename;
+      return false;
+    }
 
     info.position_2 = bundler_to_theia * info.position_2;
 
@@ -370,6 +372,10 @@ bool Input1DSFM::ReadEGs() {
         reconstruction_->View(view_id2) != nullptr) {
       view_graph_->AddEdge(view_id1, view_id2, info);
     }
+  }
+  if (!ifs.eof()) {
+    LOG(ERROR) << "Truncated or invalid record in " << eg_filename;
+    return false;
   }
   return true;
 }

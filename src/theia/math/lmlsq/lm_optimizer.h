@@ -32,7 +32,10 @@ template <typename Problem, typename Model = typename Problem::Model>
 LmStats MinimizeLM(Problem& problem, Model* parameters, const LmOptions& opt) {
   LmStats stats;
   NormalAccumulator acc;
-  if (opt.loss_scale > 0.0) {
+  if (opt.loss_scale > 0.0 && opt.marginalized_loss) {
+    acc.Initialize(problem.NumParams(),
+                   std::make_shared<MarginalizedLoss>(opt.loss_scale));
+  } else if (opt.loss_scale > 0.0) {
     acc.Initialize(problem.NumParams(),
                    std::make_shared<TruncatedLoss>(opt.loss_scale));
   } else {

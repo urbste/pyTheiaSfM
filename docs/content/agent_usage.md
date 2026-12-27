@@ -19,6 +19,7 @@
 3. **pyTheia is not end-to-end SfM.** Feature detection, descriptors, putative matching, and image I/O are **application-owned** (OpenCV, vismatch, COLMAP exports, etc.). The library owns geometric verification, reconstruction data structures, pose averaging, triangulation, BA, and I/O of reconstructions.
 4. **Interfaces evolve.** Prefer additive changes; check stubs under `src/pytheia/pytheia/` and examples under `pyexamples/` before assuming a symbol exists.
 5. **Calibrated rigs (1.2.0+)** add `CameraRig` / `RigCapture` on top of Views; features and matches still live on **Views** / **ViewGraph**.
+6. **There is no Ceres (2.0.0).** C++ code which used it moves to [`theia::opt`](optimizer.md#optimizer-cpp); see [Migrating to 2.0](migrating.md). The methods and the options which select them are listed in [Methods in 2.0](methods.md).
 
 ---
 
@@ -181,9 +182,16 @@ Putative matches (OpenCV BF/FLANN, LightGlue, vismatch, …) → `FeatureCorresp
             view_id1, corr.feature1, view_id2, corr.feature2)
     ```
 
+    With many matches, pass the pixel coordinates of all inliers of a view pair
+    as two (N, 2) arrays instead:
+    `track_builder.AddFeatureCorrespondences(view_id1, view_id2, points1, points2)`.
+
 === "C++"
 
     ```cpp
+    #include "theia/matching/feature_correspondence.h"  // not included by
+    #include "theia/sfm/estimate_twoview_info.h"        // this header
+
     theia::EstimateTwoViewInfoOptions options;
     options.max_sampson_error_pixels = 1.0;
 
@@ -341,7 +349,7 @@ Tune via `ReconstructionEstimatorOptions` (threads, BA loss, rotation filtering,
 - Don't assume OpenCV/OpenImageIO image loaders inside the C++ core (removed in pyTheia).
 - Don't invent `theia::sfm::Reconstruction` — namespace is `theia::`.
 - Don't put features only on the rig object — Views still own observations.
-- Don't expect SuiteSparse/Cholmod-era sparse behavior; pyTheia uses Eigen-backed paths where GPL code was removed (see project README).
+- Don't expect SuiteSparse/Cholmod-era sparse behavior; pyTheia uses Eigen-backed paths where GPL code was removed (see [Differences to TheiaSfM](differences.md)).
 - Don't treat `pyexamples/` dataset paths or focal lengths as universal defaults.
 
 ---
@@ -358,6 +366,7 @@ Tune via `ReconstructionEstimatorOptions` (threads, BA loss, rotation filtering,
 | ZED SVO → stereo frames | `pyexamples/preprocess/zed_svo_extract_stereo.py` (needs `pyzed`) |
 | Repo contributor map (build, CI) | Root `AGENTS.md` |
 | Human narrative API chapters | [API Reference](api.md) |
+| Solvers and custom cost functions | [The native optimizer](optimizer.md) |
 
 ---
 
@@ -375,4 +384,4 @@ assert r.NumViews() == 1
 print("ok", pt.sfm.Reconstruction)
 ```
 
-If import fails with `GLIBCXX` on Linux/Conda, see README troubleshooting — do not “fix” by rewriting the API.
+If import fails with `GLIBCXX` on Linux/Conda, see [Building: GLIBCXX](building.md#section-glibcxx) — do not “fix” by rewriting the API.

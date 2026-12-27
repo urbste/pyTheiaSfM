@@ -31,17 +31,19 @@
 // Please contact the author of this library if you have any questions.
 // Author: Steffen urban (urbste@googlemail.com), 2023
 
-#include <ceres/loss_function.h>
+#include "theia/opt/loss_function.h"
 
 namespace theia {
+namespace opt {
 
-class CERES_EXPORT TruncatedLoss final : public ceres::LossFunction {
+class TruncatedLoss final : public LossFunction {
  public:
-  explicit TruncatedLoss(double a) : squared_error_(a*a){}
+  explicit TruncatedLoss(double a) : squared_error_(a * a) {}
   void Evaluate(double, double*) const override;
 
  private:
   const double squared_error_;
 };
 
+}  // namespace opt
 }  // namespace theia

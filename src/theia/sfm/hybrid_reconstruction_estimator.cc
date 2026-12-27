@@ -35,7 +35,6 @@
 #include "theia/sfm/filter_view_graph_by_relative_inliers.h"
 #include "theia/sfm/hybrid_reconstruction_estimator.h"
 
-#include <ceres/rotation.h>
 #include <glog/logging.h>
 
 #include <algorithm>
@@ -78,30 +77,6 @@
 #include "theia/util/util.h"
 
 namespace theia {
-namespace {
-
-void SetReconstructionAsUnestimated(Reconstruction* reconstruction) {
-  // Set tracks as unestimated.
-  const auto& track_ids = reconstruction->TrackIds();
-  for (const TrackId track_id : track_ids) {
-    Track* track = reconstruction->MutableTrack(track_id);
-    if (track->IsEstimated()) {
-      track->SetEstimated(false);
-    }
-  }
-
-  // Set views as unestimated.
-  const auto& view_ids = reconstruction->ViewIds();
-  for (const ViewId view_id : view_ids) {
-    View* view = reconstruction->MutableView(view_id);
-    if (view->IsEstimated()) {
-      view->SetEstimated(false);
-    }
-  }
-}
-
-}  // namespace
-
 HybridReconstructionEstimator::HybridReconstructionEstimator(
     const ReconstructionEstimatorOptions& options) {
   CHECK_LE(options.multiple_view_localization_ratio, 1.0)
@@ -155,6 +130,18 @@ ReconstructionEstimatorSummary HybridReconstructionEstimator::Estimate(
   // component and aborts on views of other components (as in the global
   // estimator).
   RemoveDisconnectedViewPairs(view_graph_);
+
+  // The hybrid estimator always starts from scratch.
+  SetReconstructionAsUnestimated(reconstruction_);
+  summary_ = ReconstructionEstimatorSummary();
+  if (view_graph_->NumEdges() == 0) {
+    LOG(ERROR) << "The view graph has no edges.";
+    summary_.success = false;
+    return summary_;
+  }
+  reconstructed_views_.clear();
+  num_optimized_views_ = 0;
+  unlocalized_views_.clear();
 
   // Initialize the unlocalized_views_ variable.
   const auto& view_ids = reconstruction_->ViewIds();
@@ -306,7 +293,8 @@ ReconstructionEstimatorSummary HybridReconstructionEstimator::Estimate(
                                       &summary_.estimated_views);
   GetEstimatedTracksFromReconstruction(*reconstruction_,
                                        &summary_.estimated_tracks);
-  summary_.success = true;
+  // A single view is not a reconstruction.
+  summary_.success = summary_.estimated_views.size() >= 2;
   summary_.total_time = total_timer.ElapsedTimeInSeconds();
 
   std::ostringstream string_stream;
@@ -766,6 +754,11 @@ bool HybridReconstructionEstimator::FullBundleAdjustment(
   // While views are added, the orientations from global rotation averaging are
   // held constant; the final adjustment refines them as well.
   bundle_adjustment_options_.constant_camera_orientation = constant_orientation;
+  // Only the last adjustment, which frees the orientations, has to converge.
+  if (constant_orientation) {
+    SetIntermediateBundleAdjustmentTermination(options_,
+                                               &bundle_adjustment_options_);
+  }
 
   // Inner iterations are not really needed for incremental SfM because we are
   // *hopefully* already starting at a good local minima. Inner iterations are
@@ -801,10 +794,9 @@ bool HybridReconstructionEstimator::FullBundleAdjustment(
                                         reconstruction_);
   num_optimized_views_ = reconstructed_views_.size();
 
-  const auto& track_ids = reconstruction_->TrackIds();
-  const std::unordered_set<TrackId> all_tracks(track_ids.begin(),
-                                               track_ids.end());
-  RemoveOutlierTracks(all_tracks, options_.max_reprojection_error_in_pixels);
+  // These are all estimated tracks, or those kept by the track subsampling.
+  RemoveOutlierTracks(tracks_to_optimize,
+                      options_.max_reprojection_error_in_pixels);
 
   return ba_summary.success;
 }
@@ -821,6 +813,8 @@ bool HybridReconstructionEstimator::PartialBundleAdjustment() {
   // Set up the BA options.
   bundle_adjustment_options_ =
       SetBundleAdjustmentOptions(options_, partial_ba_size);
+  SetIntermediateBundleAdjustmentTermination(options_,
+                                             &bundle_adjustment_options_);
 
   // Do not optimize the camera orientations since they are considered to be
   // optimized.
@@ -837,8 +831,9 @@ bool HybridReconstructionEstimator::PartialBundleAdjustment() {
   BundleAdjustmentSummary ba_summary;
 
   // Get the views to optimize for partial BA.
-  std::unordered_set<ViewId> views_to_optimize(
-      reconstructed_views_.end() - partial_ba_size, reconstructed_views_.end());
+  const std::unordered_set<ViewId> views_to_optimize =
+      SelectViewsForPartialBundleAdjustment(
+          *reconstruction_, reconstructed_views_, partial_ba_size);
 
   // If desired, select good tracks to optimize for BA. This dramatically
   // reduces the number of parameters in bundle adjustment, and does a decent
@@ -892,7 +887,8 @@ void HybridReconstructionEstimator::RemoveOutlierTracks(
       SetOutlierTracksToUnestimated(tracks_to_check,
                                     max_reprojection_error_in_pixels,
                                     options_.min_triangulation_angle_degrees,
-                                    reconstruction_);
+                                    reconstruction_,
+                                    options_.num_threads);
   LOG(INFO) << num_points_removed << " outlier points were removed.";
 }
 

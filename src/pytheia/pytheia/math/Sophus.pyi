@@ -1,7 +1,3 @@
-"""
-Sophus Lie group bindings
-"""
-from __future__ import annotations
-from pytheia.pytheia.math import SE3d
-from pytheia.pytheia.math import Sim3d
-__all__: list[str] = ['SE3d', 'Sim3d']
+"""Sophus Lie group bindings"""
+
+from pytheia.pytheia.math import SE3d as SE3d, Sim3d as Sim3d

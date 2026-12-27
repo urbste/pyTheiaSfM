@@ -76,6 +76,7 @@ bool FeatureExtractor::Extract(
                                &(*keypoints)[i],
                                &(*descriptors)[i]);
   }
+  feature_extractor_pool.Wait();
   return true;
 }
 

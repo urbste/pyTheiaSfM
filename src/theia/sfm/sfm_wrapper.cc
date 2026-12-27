@@ -9,6 +9,7 @@
 #include <algorithm>
 #include <atomic>
 #include <chrono>
+#include <exception>
 #include <thread>
 
 namespace theia {
@@ -85,11 +86,24 @@ BulkEstimateTwoViewInfoWrapper(
   } else {
     std::vector<std::thread> workers;
     workers.reserve(num_threads);
+    // An exception leaving a thread would terminate the process.
+    std::vector<std::exception_ptr> errors(num_threads);
     for (int t = 0; t < num_threads; ++t) {
-      workers.emplace_back(process_pairs);
+      workers.emplace_back([&process_pairs, &errors, t]() {
+        try {
+          process_pairs();
+        } catch (...) {
+          errors[t] = std::current_exception();
+        }
+      });
     }
     for (std::thread& worker : workers) {
       worker.join();
+    }
+    for (const std::exception_ptr& error : errors) {
+      if (error) {
+        std::rethrow_exception(error);
+      }
     }
   }
 

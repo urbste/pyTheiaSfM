@@ -23,17 +23,9 @@ Submodules correspond to the same areas as in the C++ library (see the [API Refe
 
 The wheel ships `py.typed` and `.pyi` stubs next to the extension so editors and mypy/pyright can resolve symbols without loading the binary.
 
--   Stubs are generated with `pybind11-stubgen` during development (see `pip install ".[dev]"` in the root `pyproject.toml`).
+-   They are generated from the compiled extension with nanobind's stub generator, and CI checks that the committed files match the wheel. Hand-written corrections for what the generator cannot infer are in `src/pytheia/stubs.pat`.
 
--   Regenerate after changing bindings:
-
-    ``` bash
-    pip install ".[dev]"
-    export PYTHONPATH=$(pwd)/src
-    python -m pybind11_stubgen pytheia.pytheia -o src
-    ```
-
-    The project build (`python setup.py bdist_wheel`) runs the same step when `pybind11-stubgen` is installed and `GENERATE_STUBS` is not `0`.
+-   Regenerate them after changing bindings with `python dev/stubs.py --write`; see [Building](building.md#section-developing).
 
 ## Examples in the repo
 
@@ -63,8 +55,12 @@ The HTML manual can show the same workflow in both languages. Use the pattern fr
     theia::Reconstruction reconstruction;
     ```
 
+## Errors
+
+A failed internal check, e.g. on an invalid argument, raises `RuntimeError` with the source file, line and message (plain C++ builds abort). Objects which the call was modifying may be left partly updated, so discard them.
+
 ## Relationship to the C++ reference
 
-Chapters under [api](api.md) are written in the C++ domain and describe the underlying Theia types. Python names and signatures follow the bindings in `src/pytheia/` (pybind11). Where names match, the C++ chapter is the conceptual reference; use the stubs or `help()` on the Python objects for the exact wrapper surface.
+Chapters under [api](api.md) are written in the C++ domain and describe the underlying Theia types. Python names and signatures follow the bindings in `src/pytheia/` (nanobind). Where names match, the C++ chapter is the conceptual reference; use the stubs or `help()` on the Python objects for the exact wrapper surface.
 
 For a recipe-style walkthrough aimed at coding agents, see [Agent usage guide](agent_usage.md).

@@ -38,12 +38,12 @@
 #include <Eigen/Core>
 #include <cereal/access.hpp>
 #include <cereal/cereal.hpp>
-#include <ceres/rotation.h>
 #include <glog/logging.h>
 #include <stdint.h>
 
 #include "theia/io/eigen_serializable.h"
 #include "theia/math/rotation.h"
+#include "theia/math/rotation_utils.h"
 #include "theia/sfm/camera/camera.h"
 #include "theia/sfm/types.h"
 
@@ -60,6 +60,7 @@ class TwoViewInfo {
         rotation_2(Eigen::Vector3d::Zero()),
         num_verified_matches(0),
         num_homography_inliers(0),
+        visibility_score(0),
         scale_estimate(-1.0) {}
 
   double focal_length_1;
@@ -136,7 +137,7 @@ void TwoViewInfoFromTwoCameras(const Camera& camera1,
   //    c2' = R1 * (c2 - c1).
   const Eigen::Vector3d shifted_position =
       camera2.GetPosition() - camera1.GetPosition();
-  ceres::AngleAxisRotatePoint(
+  theia::AngleAxisRotatePoint(
       rotation1.data(), shifted_position.data(), info->position_2.data());
   // Scale the relative position to be a unit-length vector.
   if (normalize_position) {

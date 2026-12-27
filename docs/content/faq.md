@@ -10,7 +10,7 @@ Answers to common questions about SfM and Theia, as well as some guidelines for 
 
 2.  Does Theia work on Android?
 
-    > Not currently. This is largely due to the fact that Theia extensively uses the Glog (google logging) library, which does not currently work on Android. Further, some of the sparse linear solvers that Theia uses cannot be used on Android.
+    > Android builds are not tested. The former blockers, the glog and SuiteSparse dependencies, have been removed: the only external library is header-only Eigen, and NEON kernels for ARM64 are included.
 
 ## Creating 3D Reconstructions
 

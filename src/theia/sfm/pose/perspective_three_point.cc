@@ -36,11 +36,9 @@
 
 #include <Eigen/Dense>
 #include <algorithm>
-#include <complex>
+#include <cmath>
 #include <glog/logging.h>
-#include <math.h>
 
-#include "theia/math/polynomial.h"
 #include "theia/sfm/pose/util.h"
 
 namespace theia {
@@ -50,6 +48,280 @@ using Eigen::Vector2d;
 using Eigen::Vector3d;
 
 namespace {
+
+constexpr double kPi = 3.14159265358979323846;
+
+// Solves a*x^2 + b*x + c = 0 for real roots. Returns the number of real roots.
+int SolveQuadraticReal(const double a,
+                       const double b,
+                       const double c,
+                       double roots[2]) {
+  const double scale = std::max({std::abs(a), std::abs(b), std::abs(c)});
+  if (!std::isfinite(scale) || scale == 0.0) {
+    return 0;
+  }
+  if (std::abs(a) <= 1e-15 * scale) {
+    if (std::abs(b) <= 1e-15 * scale) {
+      return 0;
+    }
+    roots[0] = -c / b;
+    return 1;
+  }
+  const double disc = b * b - 4.0 * a * c;
+  if (disc < -1e-12 * scale * scale) {
+    return 0;
+  }
+  if (disc <= 0.0) {
+    roots[0] = -0.5 * b / a;
+    return 1;
+  }
+  const double sqrt_disc = std::sqrt(disc);
+  const double q = -0.5 * (b + (b >= 0.0 ? sqrt_disc : -sqrt_disc));
+  if (q == 0.0) {
+    roots[0] = 0.0;
+    return 1;
+  }
+  roots[0] = q / a;
+  roots[1] = c / q;
+  return 2;
+}
+
+// Polishes a root of the monic cubic x^3 + b*x^2 + c*x + d = 0 with up to 4
+// guarded Newton-Raphson iterations.
+double PolishCubicRoot(const double b,
+                       const double c,
+                       const double d,
+                       double x) {
+  double f = ((x + b) * x + c) * x + d;
+  for (int iter = 0; iter < 4; ++iter) {
+    const double df = (3.0 * x + 2.0 * b) * x + c;
+    if (std::abs(df) < 1e-15) {
+      break;
+    }
+    const double dx = f / df;
+    const double x_new = x - dx;
+    const double f_new = ((x_new + b) * x_new + c) * x_new + d;
+    if (!std::isfinite(f_new) || std::abs(f_new) >= std::abs(f)) {
+      break;
+    }
+    x = x_new;
+    f = f_new;
+    if (std::abs(dx) <= 1e-14 * std::max(1.0, std::abs(x))) {
+      break;
+    }
+  }
+  return x;
+}
+
+// Solves a*x^3 + b*x^2 + c*x + d = 0 for real roots using Cardano/Viete with
+// Newton-Raphson polishing. Returns the number of real roots (0..3).
+int SolveCubicReal(const double a,
+                   const double b,
+                   const double c,
+                   const double d,
+                   double roots[3]) {
+  const double scale =
+      std::max({std::abs(a), std::abs(b), std::abs(c), std::abs(d)});
+  if (!std::isfinite(scale) || scale == 0.0) {
+    return 0;
+  }
+  if (std::abs(a) <= 1e-15 * scale) {
+    return SolveQuadraticReal(b, c, d, roots);
+  }
+
+  const double inv_a = 1.0 / a;
+  const double b1 = b * inv_a;
+  const double c1 = c * inv_a;
+  const double d1 = d * inv_a;
+
+  const double Q = (b1 * b1 - 3.0 * c1) / 9.0;
+  const double R =
+      (2.0 * b1 * b1 * b1 - 9.0 * b1 * c1 + 27.0 * d1) / 54.0;
+  const double Q3 = Q * Q * Q;
+  const double R2 = R * R;
+  const double b1_div_3 = b1 / 3.0;
+
+  if (R2 < Q3) {
+    const double sqrt_Q = std::sqrt(Q);
+    const double arg =
+        std::max(-1.0, std::min(1.0, R / (sqrt_Q * Q)));
+    const double theta = std::acos(arg);
+    const double minus_two_sqrt_Q = -2.0 * sqrt_Q;
+    roots[0] = PolishCubicRoot(
+        b1, c1, d1, minus_two_sqrt_Q * std::cos(theta / 3.0) - b1_div_3);
+    roots[1] = PolishCubicRoot(
+        b1,
+        c1,
+        d1,
+        minus_two_sqrt_Q * std::cos((theta + 2.0 * kPi) / 3.0) - b1_div_3);
+    roots[2] = PolishCubicRoot(
+        b1,
+        c1,
+        d1,
+        minus_two_sqrt_Q * std::cos((theta - 2.0 * kPi) / 3.0) - b1_div_3);
+    return 3;
+  }
+
+  const double sqrt_diff = std::sqrt(std::max(0.0, R2 - Q3));
+  const double A =
+      -std::copysign(1.0, R) * std::cbrt(std::abs(R) + sqrt_diff);
+  const double B = (A != 0.0) ? (Q / A) : 0.0;
+  const double x0 = PolishCubicRoot(b1, c1, d1, (A + B) - b1_div_3);
+  roots[0] = x0;
+
+  // Deflate by (x - x0) to recover any repeated or near-double real roots.
+  const double u = b1 + x0;
+  const double v = c1 + x0 * u;
+  const double disc2 = u * u - 4.0 * v;
+  const double tol2 = 1e-12 * std::max(1.0, u * u + std::abs(v));
+  if (disc2 >= -tol2) {
+    const double sd = std::sqrt(std::max(0.0, disc2));
+    roots[1] = PolishCubicRoot(b1, c1, d1, 0.5 * (-u + sd));
+    if (sd > 0.0) {
+      roots[2] = PolishCubicRoot(b1, c1, d1, 0.5 * (-u - sd));
+      return 3;
+    }
+    return 2;
+  }
+  return 1;
+}
+
+// Polishes a root of the monic quartic x^4 + b*x^3 + c*x^2 + d*x + e = 0 with
+// up to 4 guarded Newton-Raphson iterations.
+double PolishQuarticRoot(const double b,
+                         const double c,
+                         const double d,
+                         const double e,
+                         double x) {
+  double f = (((x + b) * x + c) * x + d) * x + e;
+  for (int iter = 0; iter < 4; ++iter) {
+    const double df = ((4.0 * x + 3.0 * b) * x + 2.0 * c) * x + d;
+    if (std::abs(df) < 1e-15) {
+      break;
+    }
+    const double dx = f / df;
+    const double x_new = x - dx;
+    const double f_new = (((x_new + b) * x_new + c) * x_new + d) * x_new + e;
+    if (!std::isfinite(f_new) || std::abs(f_new) >= std::abs(f)) {
+      break;
+    }
+    x = x_new;
+    f = f_new;
+    if (std::abs(dx) <= 1e-14 * std::max(1.0, std::abs(x))) {
+      break;
+    }
+  }
+  return x;
+}
+
+// Solves a4*x^4 + a3*x^3 + a2*x^2 + a1*x + a0 = 0 for real roots using
+// Ferrari's method via a real resolvent cubic, followed by Newton-Raphson
+// polishing. Returns the number of real roots (0..4).
+int SolveQuarticReal(const double a4,
+                     const double a3,
+                     const double a2,
+                     const double a1,
+                     const double a0,
+                     double roots[4]) {
+  const double scale = std::max(
+      {std::abs(a4), std::abs(a3), std::abs(a2), std::abs(a1), std::abs(a0)});
+  if (!std::isfinite(scale) || scale == 0.0) {
+    return 0;
+  }
+  if (std::abs(a4) <= 1e-15 * scale) {
+    return SolveCubicReal(a3, a2, a1, a0, roots);
+  }
+
+  const double inv_a4 = 1.0 / a4;
+  const double b = a3 * inv_a4;
+  const double c = a2 * inv_a4;
+  const double d = a1 * inv_a4;
+  const double e = a0 * inv_a4;
+
+  // Depress via x = y - b / 4 -> y^4 + p*y^2 + q*y + r = 0.
+  const double b2 = b * b;
+  const double p = c - 0.375 * b2;
+  const double q = 0.125 * b2 * b - 0.5 * b * c + d;
+  const double r =
+      -0.01171875 * b2 * b2 + 0.0625 * b2 * c - 0.25 * b * d + e;
+  const double shift = -0.25 * b;
+
+  int num_roots = 0;
+  const double pq_scale = 1.0 + std::abs(p) + std::abs(r);
+  if (std::abs(q) <= 1e-14 * pq_scale) {
+    // Biquadratic: y^4 + p*y^2 + r = 0.
+    double z_roots[2];
+    const int num_z = SolveQuadraticReal(1.0, p, r, z_roots);
+    for (int i = 0; i < num_z; ++i) {
+      if (z_roots[i] >= 0.0) {
+        const double sy = std::sqrt(z_roots[i]);
+        roots[num_roots++] = sy + shift;
+        if (sy > 0.0) {
+          roots[num_roots++] = -sy + shift;
+        }
+      } else if (z_roots[i] >= -1e-12 * pq_scale) {
+        roots[num_roots++] = shift;
+      }
+    }
+  } else {
+    // Resolvent cubic: z^3 + 2*p*z^2 + (p^2 - 4*r)*z - q^2 = 0.
+    // Since g(0) = -q^2 < 0 and g(+inf) = +inf, the largest real root z is
+    // strictly positive.
+    const double p2_4r = p * p - 4.0 * r;
+    const double q2 = q * q;
+    double z_roots[3];
+    const int num_z = SolveCubicReal(1.0, 2.0 * p, p2_4r, -q2, z_roots);
+    double z = (num_z > 0) ? z_roots[0] : 0.0;
+    for (int i = 1; i < num_z; ++i) {
+      if (z_roots[i] > z) {
+        z = z_roots[i];
+      }
+    }
+    if (z <= 0.0) {
+      if (p2_4r > 0.0) {
+        z = q2 / p2_4r;
+      } else if (p > 0.0) {
+        z = std::abs(q) / std::sqrt(2.0 * p);
+      } else {
+        z = std::cbrt(q2);
+      }
+      z = PolishCubicRoot(2.0 * p, p2_4r, -q2, z);
+    }
+
+    if (z > 0.0) {
+      // Factor y^4 + p*y^2 + q*y + r = (y^2 + s*y + u)(y^2 - s*y + v).
+      const double s = std::sqrt(z);
+      const double q_div_s = q / s;
+      const double u = 0.5 * (p + z - q_div_s);
+      const double v = 0.5 * (p + z + q_div_s);
+
+      const double disc1 = z - 4.0 * u;
+      const double tol1 = 1e-12 * std::max(1.0, z + std::abs(u));
+      if (disc1 >= -tol1) {
+        const double sd1 = std::sqrt(std::max(0.0, disc1));
+        roots[num_roots++] = 0.5 * (-s + sd1) + shift;
+        if (sd1 > 0.0) {
+          roots[num_roots++] = 0.5 * (-s - sd1) + shift;
+        }
+      }
+
+      const double disc2 = z - 4.0 * v;
+      const double tol2 = 1e-12 * std::max(1.0, z + std::abs(v));
+      if (disc2 >= -tol2) {
+        const double sd2 = std::sqrt(std::max(0.0, disc2));
+        roots[num_roots++] = 0.5 * (s + sd2) + shift;
+        if (sd2 > 0.0) {
+          roots[num_roots++] = 0.5 * (s - sd2) + shift;
+        }
+      }
+    }
+  }
+
+  for (int i = 0; i < num_roots; ++i) {
+    roots[i] = PolishQuarticRoot(b, c, d, e, roots[i]);
+  }
+  return num_roots;
+}
 
 // Solves for cos(theta) that will describe the rotation of the plane from
 // intermediate world frame to intermediate camera frame. The method returns the
@@ -74,9 +346,9 @@ int SolvePlaneRotation(const Vector3d normalized_image_points[3],
   *b = 1.0 / (1.0 - cos_beta * cos_beta) - 1.0;
 
   if (cos_beta < 0) {
-    *b = -sqrt(*b);
+    *b = -std::sqrt(*b);
   } else {
-    *b = sqrt(*b);
+    *b = std::sqrt(*b);
   }
 
   // Definition of temporary variables for readability in the coefficients
@@ -93,40 +365,50 @@ int SolvePlaneRotation(const Vector3d normalized_image_points[3],
   const double b_pw2 = (*b) * (*b);
 
   // Computation of coefficients of 4th degree polynomial.
-  Eigen::VectorXd coefficients(5);
-  coefficients(0) = -f_2_pw2 * p_2_pw4 - p_2_pw4 * f_1_pw2 - p_2_pw4;
-  coefficients(1) = 2.0 * p_2_pw3 * d_12 * (*b) +
+  const double c4 = -f_2_pw2 * p_2_pw4 - p_2_pw4 * f_1_pw2 - p_2_pw4;
+  const double c3 = 2.0 * p_2_pw3 * d_12 * (*b) +
                     2.0 * f_2_pw2 * p_2_pw3 * d_12 * (*b) -
                     2.0 * f_2 * p_2_pw3 * f_1 * d_12;
-  coefficients(2) =
+  const double c2 =
       -f_2_pw2 * p_2_pw2 * p_1_pw2 - f_2_pw2 * p_2_pw2 * d_12_pw2 * b_pw2 -
       f_2_pw2 * p_2_pw2 * d_12_pw2 + f_2_pw2 * p_2_pw4 + p_2_pw4 * f_1_pw2 +
       2.0 * p_1 * p_2_pw2 * d_12 +
       2.0 * f_1 * f_2 * p_1 * p_2_pw2 * d_12 * (*b) -
       p_2_pw2 * p_1_pw2 * f_1_pw2 + 2.0 * p_1 * p_2_pw2 * f_2_pw2 * d_12 -
       p_2_pw2 * d_12_pw2 * b_pw2 - 2.0 * p_1_pw2 * p_2_pw2;
-  coefficients(3) =
+  const double c1 =
       2.0 * p_1_pw2 * p_2 * d_12 * (*b) + 2.0 * f_2 * p_2_pw3 * f_1 * d_12 -
       2.0 * f_2_pw2 * p_2_pw3 * d_12 * (*b) - 2.0 * p_1 * p_2 * d_12_pw2 * (*b);
-  coefficients(4) = -2 * f_2 * p_2_pw2 * f_1 * p_1 * d_12 * (*b) +
+  const double c0 = -2 * f_2 * p_2_pw2 * f_1 * p_1 * d_12 * (*b) +
                     f_2_pw2 * p_2_pw2 * d_12_pw2 + 2.0 * p_1_pw3 * d_12 -
                     p_1_pw2 * d_12_pw2 + f_2_pw2 * p_2_pw2 * p_1_pw2 - p_1_pw4 -
                     2.0 * f_2_pw2 * p_2_pw2 * p_1 * d_12 +
                     p_2_pw2 * f_1_pw2 * p_1_pw2 +
                     f_2_pw2 * p_2_pw2 * d_12_pw2 * b_pw2;
 
-  // Computation of roots.
-  Eigen::VectorXd roots;
-  FindPolynomialRoots(coefficients, &roots, NULL);
+  // Stack-only closed-form real root solver.
+  double roots[4];
+  const int num_roots = SolveQuarticReal(c4, c3, c2, c1, c0, roots);
 
   // Calculate cot(alpha) needed for back-substitution.
-  for (int i = 0; i < roots.size(); i++) {
-    cos_theta[i] = roots(i);
-    cot_alphas[i] = (-f_1 * p_1 / f_2 - cos_theta[i] * p_2 + d_12 * (*b)) /
-                    (-f_1 * cos_theta[i] * p_2 / f_2 + p_1 - d_12);
+  int num_solutions = 0;
+  for (int i = 0; i < num_roots; ++i) {
+    if (!std::isfinite(roots[i]) || std::abs(roots[i]) > 1.0 + 1e-7) {
+      continue;
+    }
+    const double ct = std::max(-1.0, std::min(1.0, roots[i]));
+    const double cot_alpha =
+        (-f_1 * p_1 / f_2 - ct * p_2 + d_12 * (*b)) /
+        (-f_1 * ct * p_2 / f_2 + p_1 - d_12);
+    if (!std::isfinite(cot_alpha)) {
+      continue;
+    }
+    cos_theta[num_solutions] = ct;
+    cot_alphas[num_solutions] = cot_alpha;
+    ++num_solutions;
   }
 
-  return static_cast<int>(roots.size());
+  return num_solutions;
 }
 
 // Given the complete transformation between intermediate world and camera
@@ -141,9 +423,9 @@ void Backsubstitute(const Matrix3d& intermediate_world_frame,
                     const double b,
                     Vector3d* translation,
                     Matrix3d* rotation) {
-  const double sin_theta = sqrt(1.0 - cos_theta * cos_theta);
-  const double sin_alpha = sqrt(1.0 / (cot_alpha * cot_alpha + 1.0));
-  double cos_alpha = sqrt(1.0 - sin_alpha * sin_alpha);
+  const double sin_theta = std::sqrt(std::max(0.0, 1.0 - cos_theta * cos_theta));
+  const double sin_alpha = std::sqrt(1.0 / (cot_alpha * cot_alpha + 1.0));
+  double cos_alpha = std::sqrt(std::max(0.0, 1.0 - sin_alpha * sin_alpha));
 
   if (cot_alpha < 0) {
     cos_alpha = -cos_alpha;

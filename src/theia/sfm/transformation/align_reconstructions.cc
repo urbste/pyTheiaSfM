@@ -74,11 +74,13 @@ class CameraAlignmentEstimator
       positions2[i] = correspondences[i].camera2;
     }
 
-    AlignPointCloudsUmeyama(positions2,
-                            positions1,
-                            &sim_transform.rotation,
-                            &sim_transform.translation,
-                            &sim_transform.scale);
+    if (!AlignPointCloudsUmeyama(positions2,
+                                 positions1,
+                                 &sim_transform.rotation,
+                                 &sim_transform.translation,
+                                 &sim_transform.scale)) {
+      return false;
+    }
     sim_transforms->emplace_back(sim_transform);
     return true;
   }
@@ -92,11 +94,22 @@ class CameraAlignmentEstimator
   }
 };
 
+SimilarityTransformation Identity() {
+  SimilarityTransformation identity;
+  identity.rotation = Eigen::Matrix3d::Identity();
+  identity.translation = Eigen::Vector3d::Zero();
+  identity.scale = 1.0;
+  return identity;
+}
+
 }  // namespace
 
 SimilarityTransformation AlignReconstructions(
-    const Reconstruction& reconstruction1, Reconstruction* reconstruction2) {
+    const Reconstruction& reconstruction1,
+    Reconstruction* reconstruction2,
+    bool* success) {
   CHECK_NOTNULL(reconstruction2);
+  if (success != nullptr) *success = false;
 
   const std::vector<std::string> common_view_names =
       FindCommonViewsByName(reconstruction1, *reconstruction2);
@@ -117,8 +130,14 @@ SimilarityTransformation AlignReconstructions(
   Eigen::Matrix3d rotation;
   Eigen::Vector3d translation;
   double scale;
-  AlignPointCloudsUmeyama(
-      positions2, positions1, &rotation, &translation, &scale);
+  if (!AlignPointCloudsUmeyama(
+          positions2, positions1, &rotation, &translation, &scale)) {
+    LOG(WARNING) << "Could not align the reconstructions: the positions of "
+                 << positions1.size()
+                 << " common views do not determine the transformation.";
+    return Identity();
+  }
+  if (success != nullptr) *success = true;
 
   // Apply the similarity transformation to the reconstruction.
   TransformReconstruction(rotation, translation, scale, reconstruction2);
@@ -133,8 +152,10 @@ SimilarityTransformation AlignReconstructions(
 SimilarityTransformation AlignReconstructionsRobust(
     const double robust_error_threshold,
     const Reconstruction& reconstruction1,
-    Reconstruction* reconstruction2) {
+    Reconstruction* reconstruction2,
+    bool* success) {
   CHECK_NOTNULL(reconstruction2);
+  if (success != nullptr) *success = false;
 
   const std::vector<std::string> common_view_names =
       FindCommonViewsByName(reconstruction1, *reconstruction2);
@@ -165,11 +186,17 @@ SimilarityTransformation AlignReconstructionsRobust(
                                 "transformation estimation.";
   SimilarityTransformation sim_transform;
   RansacSummary summary;
-  CHECK(ransac.Estimate(correspondences, &sim_transform, &summary))
-      << "Could not align models with RANSAC";
-  CHECK_GT(summary.inliers.size(), 0)
-      << "No inliers could be found for estimating the similarity "
-         "transformation. Try using a higher error threshold.";
+  // A sample has 4 correspondences.
+  if (correspondences.size() < estimator.SampleSize() ||
+      !ransac.Estimate(correspondences, &sim_transform, &summary) ||
+      summary.inliers.empty()) {
+    LOG(WARNING) << "Could not align the reconstructions: RANSAC found no "
+                    "similarity transformation for "
+                 << correspondences.size()
+                 << " common views. At least 4 are needed, not all on a line; "
+                    "a higher error threshold may help.";
+    return Identity();
+  }
 
   // Align the reconstructions using the inliers.
   std::vector<Eigen::Vector3d> positions1(summary.inliers.size());
@@ -183,8 +210,14 @@ SimilarityTransformation AlignReconstructionsRobust(
   Eigen::Matrix3d rotation;
   Eigen::Vector3d translation;
   double scale;
-  AlignPointCloudsUmeyama(
-      positions2, positions1, &rotation, &translation, &scale);
+  if (!AlignPointCloudsUmeyama(
+          positions2, positions1, &rotation, &translation, &scale)) {
+    LOG(WARNING) << "Could not align the reconstructions: the positions of "
+                 << positions1.size()
+                 << " common views do not determine the transformation.";
+    return Identity();
+  }
+  if (success != nullptr) *success = true;
 
   // Apply the similarity transformation to the reconstruction.
   TransformReconstruction(rotation, translation, scale, reconstruction2);

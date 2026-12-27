@@ -5,8 +5,9 @@
 #define THEIA_SFM_INIT_FREE_PARALLEL_FOR_H_
 
 #include <algorithm>
-#include <thread>
-#include <vector>
+#include <cstddef>
+
+#include "theia/util/parallel_for.h"
 
 namespace theia {
 
@@ -25,7 +26,8 @@ inline int NumParallelChunks(const int num_threads,
 }
 
 // Calls fn(begin, end, chunk) for the NumParallelChunks(...) contiguous chunks
-// of [0, num_items), one thread per chunk; chunk 0 runs on the calling thread.
+// of [0, num_items) on the threads of the process-wide pool, so that no threads
+// are created per call. A call from inside a parallel region runs serially.
 // fn must only write to data owned by its chunk (or to per-chunk buffers).
 template <typename Function>
 void ParallelFor(const int num_threads,
@@ -45,16 +47,11 @@ void ParallelFor(const int num_threads,
     return static_cast<int>(static_cast<long long>(num_items) * chunk /
                             num_chunks);
   };
-  std::vector<std::thread> threads;
-  threads.reserve(num_chunks - 1);
-  for (int chunk = 1; chunk < num_chunks; ++chunk) {
-    threads.emplace_back(
-        [&, chunk]() { fn(chunk_begin(chunk), chunk_begin(chunk + 1), chunk); });
-  }
-  fn(0, chunk_begin(1), 0);
-  for (std::thread& thread : threads) {
-    thread.join();
-  }
+  theia::ParallelFor(num_chunks, static_cast<size_t>(num_chunks),
+                     [&](const size_t k) {
+                       const int chunk = static_cast<int>(k);
+                       fn(chunk_begin(chunk), chunk_begin(chunk + 1), chunk);
+                     });
 }
 
 }  // namespace theia

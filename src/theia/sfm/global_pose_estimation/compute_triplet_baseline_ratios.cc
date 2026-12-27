@@ -36,10 +36,10 @@
 
 #include <Eigen/Core>
 #include <Eigen/Geometry>
-#include <ceres/rotation.h>
 #include <glog/logging.h>
 #include <vector>
 
+#include "theia/math/rotation_utils.h"
 #include "theia/sfm/feature.h"
 #include "theia/sfm/triangulation/triangulation.h"
 #include "theia/sfm/view_triplet.h"
@@ -62,8 +62,8 @@ bool GetTriangulatedPointDepths(const TwoViewInfo& info,
   const std::vector<Vector3d> origins = {Vector3d::Zero(), info.position_2};
 
   Eigen::Matrix3d rotation2;
-  ceres::AngleAxisToRotationMatrix(
-      info.rotation_2.data(), ceres::ColumnMajorAdapter3x3(rotation2.data()));
+  theia::AngleAxisToRotationMatrix(
+      info.rotation_2.data(), theia::ColumnMajorAdapter3x3(rotation2.data()));
   const std::vector<Vector3d> directions = {feature1,
                                             rotation2.transpose() * feature2};
 

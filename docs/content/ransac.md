@@ -27,11 +27,14 @@ Aligned with [`RansacParameters`](https://github.com/urbste/pyTheiaSfM/blob/mast
 | **`min_inlier_ratio`** | Lower bound on inlier fraction used to cap iteration count (default `0`). |
 | **`min_iterations`** / **`max_iterations`** | Iteration bounds. |
 | **`use_mle`** | Prefer MLE-style scoring ([Torr](bibliography.md#Torr)) instead of raw inlier count. |
+| **`use_magsac`** | Score with the MAGSAC++ loss (Barath et al., CVPR 2020), which marginalizes over the unknown noise scale; `error_thresh` is then only the largest residual of an inlier. Overrides `use_mle`; the 5-point relative pose also refines its models with this loss. Default `False`; `EstimateTwoViewInfoOptions.use_magsac` is `True`. |
 | **`use_lo`** / **`lo_start_iterations`** / **`lo_max_refinements`** | LO-RANSAC-style local refinement when the estimator implements `RefineModel`; it starts at iteration `lo_start_iterations` (default `10`) and runs at most `lo_max_refinements` (default `5`) refine-and-reselect rounds per call (see [Local optimization](#ransac-local-optimization) below). |
-| **`use_Tdd_test`** | Reserved for the Td,d test ([ChumRandomizedRansac](bibliography.md#ChumRandomizedRansac)); **not implemented** in the current loop—leave `false`. |
+| **`use_Tdd_test`** | Default `false`. Enables the randomized $T_{1,1}$ pre-test ([ChumRandomizedRansac](bibliography.md#ChumRandomizedRansac)): each candidate model is checked on one extra random correspondence outside the minimal sample before full scoring, rejecting bad hypotheses early (~30–35% faster on high-outlier 5-point RANSAC; `ComputeMaxIterations` adjusts the sample size accordingly). |
 | **`use_sturm_5pt`** | Default `true`. Use the Sturm-sequence-based 5-point minimal solver ([`FivePointRelativePoseSturm`](https://github.com/urbste/pyTheiaSfM/blob/master/src/theia/sfm/pose/five_point_relative_pose_sturm.h), ported from [PoseLib](bibliography.md#LarssonPoseLib), [Nistér](bibliography.md#Nister)) instead of theia's own Stewénius-style eigendecomposition solver ([Stewenius5pt](bibliography.md#Stewenius5pt)) inside the two relative-pose/essential-matrix RANSAC estimators. Faster since it never forms a 10x10 eigendecomposition; only applies to exactly-5-point minimal samples (non-minimal calls, e.g. `n > 5`, always use the original solver). See [Pose — relative pose](pose.md) and [Performance](performance.md). |
 
 `RansacSummary` exposes **`inliers`**, **`num_iterations`**, **`confidence`**, **`num_lo_iterations`**, etc., after a run.
+
+`success` is `False` if there are fewer data than the minimal sample, no model was accepted, or the final model has fewer inliers than the sample size; do not use the returned model then. If `max_iterations` is smaller than `min_iterations`, `max_iterations` applies.
 
 ### Reproducible runs
 
@@ -52,12 +55,12 @@ The same can be set at process start with the environment variable `THEIA_RANDOM
 When **`use_lo=true`**, every new best model found from iteration `lo_start_iterations` on (default `10`), and the final model, are locally optimized:
 
 1. `RefineModel` refines the model on its inliers.
-2. The refined model is scored on all data and its inliers are re-selected. It replaces the model only if it lowers the truncated (MSAC) cost \(\sum_i \min(r_i, \texttt{error\_thresh})\). The inlier count alone is too coarse: it would reject refined models that are more accurate but lose a single inlier at the threshold.
+2. The refined model is scored on all data and its inliers are re-selected. It replaces the model only if it lowers the truncated (MSAC) cost \(\sum_i \min(r_i, \texttt{error\_thresh})\), or the MAGSAC++ cost with `use_magsac`. The inlier count alone is too coarse: it would reject refined models that are more accurate but lose a single inlier at the threshold.
 3. While the MSAC cost decreases, steps 1 and 2 are repeated, up to `lo_max_refinements` rounds (default `5`).
 
 The inlier ratio of the refined model determines the number of remaining RANSAC iterations, and `RansacSummary.inliers` are the inliers of the returned model. The re-selection follows COLMAP's LORANSAC and the acceptance PoseLib's RANSAC. Both refine every new best model from the first iteration on; the short start delay skips the many short-lived best models of the first iterations. Do not set `lo_start_iterations` much higher: on clean data RANSAC often terminates after a few dozen iterations, and a later start then leaves only the final refinement. `RansacSummary.num_lo_iterations` counts the `RefineModel` calls.
 
-Several hot-path estimators implement this with a **dense Levenberg–Marquardt** stack under [`theia/math/lmlsq/`](https://github.com/urbste/pyTheiaSfM/blob/master/src/theia/math/lmlsq/) (truncated robust loss + normal equations on a tiny parameter block) rather than building a Ceres problem per LO call:
+Several hot-path estimators implement this with a **dense Levenberg–Marquardt** stack under [`theia/math/lmlsq/`](https://github.com/urbste/pyTheiaSfM/blob/master/src/theia/math/lmlsq/) (truncated robust loss + normal equations on a tiny parameter block) rather than building a general solver problem per LO call:
 
 | Estimator | Refiner (C++) | Residual / DoF |
 |-----------|---------------|----------------|
@@ -65,7 +68,7 @@ Several hot-path estimators implement this with a **dense Levenberg–Marquardt*
 | `EstimateMonoDepthRelativePose` (+ shared/varying focal) | [`refine_monodepth_relative_pose.h`](https://github.com/urbste/pyTheiaSfM/blob/master/src/theia/sfm/pose/refine_monodepth_relative_pose.h) | Sampson; calibrated: optionally plus the depth reprojection error (`depth_reprojection_weight`, default `0`), uncalibrated: Sampson on \(F\) and depth reprojection; **5–9** |
 | `EstimateCalibratedAbsolutePose` | [`refine_absolute_pose.h`](https://github.com/urbste/pyTheiaSfM/blob/master/src/theia/sfm/pose/refine_absolute_pose.h) | Reprojection; **6** |
 
-Jacobians / steps follow [PoseLib](bibliography.md#LarssonPoseLib)’s robust optimizers (adapted into Theia types; Theia’s RANSAC loop is unchanged). Truncation width is `error_thresh` in the same units as the estimator’s residuals (typically **squared** Sampson or reprojection error). Full-scene bundle adjustment still uses Ceres — see [Bundle adjustment](bundle_adjustment.md).
+Jacobians / steps follow [PoseLib](bibliography.md#LarssonPoseLib)’s robust optimizers (adapted into Theia types; Theia’s RANSAC loop is unchanged). Truncation width is `error_thresh` in the same units as the estimator’s residuals (typically **squared** Sampson or reprojection error). The fundamental matrix, homography and uncalibrated relative pose estimators refine with `theia::opt` through the two-view optimization functions. Full-scene bundle adjustment uses the bundle adjustment solvers — see [Bundle adjustment](bundle_adjustment.md).
 
 ## Monocular-depth-assisted two-view estimation
 
@@ -77,7 +80,7 @@ Jacobians / steps follow [PoseLib](bibliography.md#LarssonPoseLib)’s robust op
 
 ## SPRT and other internals
 
-Global RANSAC acceleration via **sequential probability ratio tests** (SPRT) appears in the math layer ([Matas](bibliography.md#Matas)); see [Math — SPRT](math.md#section-sprt). That is separate from the `RansacType` switch above.
+The **sequential probability ratio test** (SPRT, [Matas](bibliography.md#Matas)) is available as functions in the math layer, see [Math — SPRT](math.md#section-sprt). The RANSAC estimators do not use it; their pre-test is `use_Tdd_test`. All variants and scoring methods are listed in [Methods in 2.0](methods.md#methods-ransac).
 
 ## C++: custom estimators
 

@@ -36,8 +36,8 @@
 #define THEIA_SFM_RECONSTRUCTION_ESTIMATOR_OPTIONS_H_
 
 #include <memory>
-#include <ceres/types.h>
 
+#include "theia/opt/solver_types.h"
 #include "theia/sfm/bundle_adjustment/bundle_adjustment.h"
 #include "theia/sfm/estimate_track.h"
 #include "theia/sfm/global_pose_estimation/art_position_estimator.h"
@@ -97,7 +97,7 @@ enum class GlobalPositionEstimatorType {
 
 // Track parametrization type:
 //   XYZW: 4D point --> optimization over homogeneous 4 vector
-//   XYZ_MANIFOLD: 4D point --> optimization over ceres::SphereManifold<4>() 
+//   XYZ_MANIFOLD: 4D point --> optimization over theia::opt::SphereManifold<4>() 
 //   INVERSE_DEPTH: optimization of track using inverse depth
 //   parametrization
 enum class TrackParametrizationType {
@@ -222,6 +222,25 @@ struct ReconstructionEstimatorOptions {
   LeastUnsquaredDeviationPositionEstimator::Options
       least_unsquared_deviation_position_estimator_options;
 
+  // The LEAST_UNSQUARED_DEVIATION and NONLINEAR position estimators use only
+  // the directions of the relative translations. If these do not determine all
+  // positions, i.e. the view graph is not parallel rigid (see
+  // IsViewGraphParallelRigid), e.g. because two groups of views share only one
+  // view, the global estimator uses the track-based ART position estimator
+  // instead, if ART estimates all these views. Views with a single view pair do
+  // not count. Has no effect for the other position estimators or if relative
+  // scale estimates are used.
+  // The tracks are also used if all translation directions are nearly parallel
+  // (cameras on a line).
+  bool use_tracks_for_non_rigid_view_graph = true;
+
+  // The tracks (see above) are only used if more than this fraction of these
+  // views lies outside a large rigid part of the view graph (see
+  // NumViewsInLargeRigidSubgraph). ART is expensive on large view graphs, and a
+  // few loose views are corrected by bundle adjustment. 0 uses the tracks for
+  // any view graph which is not parallel rigid.
+  double min_loose_view_fraction_for_tracks = 0.1;
+
   // For global SfM it may be advantageous to run a partial bundle adjustment
   // optimizing only the camera positions and 3d points while holding camera
   // orientation and intrinsics constant.
@@ -245,9 +264,22 @@ struct ReconstructionEstimatorOptions {
   // threshold for images that have varying resolutions.
   double absolute_pose_reprojection_error_threshold = 4.0;
 
+  // The incremental estimator starts from a view pair with many matches whose
+  // median triangulation angle (from the relative rotation) is at least this
+  // many degrees, because the pairs with the most matches are often near
+  // duplicate images. If no such pair works, the limit is halved while it stays
+  // at least 4 degrees, then any pair is accepted. 0 accepts any pair directly.
+  double min_initial_pair_triangulation_angle_degrees = 16.0;
+
   // Minimum number of inliers for absolute pose estimation to be considered
   // successful.
-  int min_num_absolute_pose_inliers = 30;
+  int min_num_absolute_pose_inliers = 15;
+
+  // Incremental SfM: after all other views have been added, localize views with
+  // known intrinsics which see fewer than min_num_absolute_pose_inliers points,
+  // e.g. an image which overlaps a single other image and little of a third.
+  // At least 6 inliers, and more than half of the correspondences, are required.
+  bool localize_views_with_few_correspondences = true;
 
   // Bundle adjustment of the entire reconstruction is triggered when the
   // reconstruction has grown by more than this percent. That is, if we last ran
@@ -255,12 +287,27 @@ struct ReconstructionEstimatorOptions {
   // then G = (N - K) / K is the percent that the model has grown. We run bundle
   // adjustment only if G is greater than this variable. This variable is
   // indicated in percent so e.g., 5.0 = 5%.
-  double full_bundle_adjustment_growth_percent = 5.0;
+  double full_bundle_adjustment_growth_percent = 10.0;
 
-  // During incremental SfM we run "partial" bundle adjustment on the most
-  // recent views that have been added to the 3D reconstruction. This parameter
-  // controls how many views should be part of the partial BA.
-  int partial_bundle_adjustment_num_views = 20;
+  // During incremental SfM we run "partial" bundle adjustment after each new
+  // view. It optimizes the newest view and the views which share the most
+  // estimated tracks with it. This parameter is the total number of these
+  // views. Used by incremental and hybrid SfM.
+  int partial_bundle_adjustment_num_views = 6;
+
+  // Termination of the bundle adjustments which run while views are added: the
+  // one of the initial pair, the partial ones and the full ones triggered by
+  // full_bundle_adjustment_growth_percent. Their result is refined again by the
+  // next bundle adjustment, so they need not converge as far as the last one. A
+  // solve ends when a step lowers the cost by less than this fraction of it.
+  // The bundle adjustments which finish the reconstruction use the default of
+  // BundleAdjustmentOptions::function_tolerance. Used by incremental and hybrid
+  // SfM.
+  double intermediate_bundle_adjustment_function_tolerance = 1e-3;
+
+  // Iteration limit of the same bundle adjustments. max_num_iterations applies
+  // as well.
+  int intermediate_bundle_adjustment_max_num_iterations = 50;
 
   // --------------------- Hybrid SfM Options --------------------- //
 
@@ -317,8 +364,7 @@ struct ReconstructionEstimatorOptions {
   // reprojection errors.
   double bundle_adjustment_robust_loss_width = 1.0;
 
-  // Use SPARSE_SCHUR for problems smaller than this size and ITERATIVE_SCHUR
-  // for problems larger than this size.
+  // Accepted but ignored: the linear solver does not depend on it.
   int min_cameras_for_iterative_solver = 1000;
 
   // If accurate calibration is known ahead of time then it is recommended to
@@ -335,19 +381,33 @@ struct ReconstructionEstimatorOptions {
   TrackParametrizationType track_parametrization_type =
       TrackParametrizationType::XYZW_MANIFOLD;
 
-  ceres::DenseLinearAlgebraLibraryType dense_linear_algebra_library_type = ceres::EIGEN;
-  ceres::SparseLinearAlgebraLibraryType sparse_linear_algebra_library_type = ceres::EIGEN_SPARSE;
+  theia::opt::DenseLinearAlgebraLibraryType dense_linear_algebra_library_type =
+      theia::opt::EIGEN;
+  theia::opt::SparseLinearAlgebraLibraryType
+      sparse_linear_algebra_library_type = theia::opt::EIGEN_SPARSE;
 
-  ceres::LinearSolverType linear_solver_type = ceres::SPARSE_SCHUR;
-  ceres::PreconditionerType preconditioner_type = ceres::SCHUR_JACOBI;
-  ceres::VisibilityClusteringType visibility_clustering_type = ceres::CANONICAL_VIEWS;
+  theia::opt::LinearSolverType linear_solver_type = theia::opt::SPARSE_SCHUR;
+  theia::opt::PreconditionerType preconditioner_type = theia::opt::SCHUR_JACOBI;
+  theia::opt::VisibilityClusteringType visibility_clustering_type =
+      theia::opt::CANONICAL_VIEWS;
 
   // Set the maximum number of bundle adjustment iterations
   int max_num_iterations = 50;
+  // Accepted but ignored by the solver.
   int use_inner_iterations = true;
 
   // Collapse intrinsics and extrinsics into a single parameter block
   bool optimize_for_forward_facing_trajectory = false;
+
+  // Bundle adjustment solver backend (CERES/GENERAL, FAST_NATIVE, or AUTO).
+  BundleAdjustmentBackend bundle_adjustment_backend =
+      BundleAdjustmentBackend::AUTO;
+
+  // Maximum average skyline block height per free camera for FAST_NATIVE.
+  int fast_ba_max_avg_bandwidth = 64;
+
+  // Use mixed precision (fp32) linear solves during bundle adjustment.
+  bool use_mixed_precision_solves = false;
   
   // --------------- Track Subsampling Options --------------- //
 
@@ -399,7 +459,7 @@ struct ReconstructionEstimatorOptions {
   // --------------- Reconstruction Localization Options --------------- //
 
   // The PnP type that is used in the calibrated camera case
-  PnPType localization_pnp_type = PnPType::DLS;
+  PnPType localization_pnp_type = PnPType::KNEIP;
 
 };
 

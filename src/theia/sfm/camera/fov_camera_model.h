@@ -41,10 +41,10 @@
 #include <cereal/cereal.hpp>
 #include <cereal/types/base_class.hpp>
 #include <cereal/types/polymorphic.hpp>
-#include <ceres/jet.h>
 #include <stdint.h>
 #include <vector>
 
+#include "theia/math/jet.h"
 #include "theia/sfm/camera/camera_intrinsics_model.h"
 #include "theia/sfm/types.h"
 
@@ -238,15 +238,15 @@ bool FOVCameraModel::DistortPoint(const T* intrinsic_parameters,
     // factor(radius) = tan(radius * omega) / ...
     //                  (radius * 2*tan(omega/2));
     // simplify(taylor(factor, radius, 'order', 3))
-    const T tan_half_omega = ceres::tan(omega / 2.0);
+    const T tan_half_omega = theia::tan(omega / 2.0);
     r_d = (-2.0 * tan_half_omega *
            (4.0 * r_u_sq * tan_half_omega * tan_half_omega - 3.0)) /
           (3.0 * omega);
   } else {
     // Compute the radius of the distorted image point based on the FOV model
     // equations.
-    const T r_u = ceres::sqrt(r_u_sq);
-    r_d = ceres::atan(2.0 * r_u * ceres::tan(omega / 2.0)) / (r_u * omega);
+    const T r_u = theia::sqrt(r_u_sq);
+    r_d = theia::atan(2.0 * r_u * theia::tan(omega / 2.0)) / (r_u * omega);
   }
 
   // Compute the radius of the distorted image point based on the FOV model
@@ -291,12 +291,12 @@ bool FOVCameraModel::UndistortPoint(const T* intrinsic_parameters,
     //                  (radius * 2*tan(omega/2));
     // simplify(taylor(factor, radius, 'order', 3))
     r_u = (omega * (omega * omega * r_d_sq + 3.0)) /
-          (6.0 * ceres::tan(omega / 2.0));
+          (6.0 * theia::tan(omega / 2.0));
   } else {
     // Compute the radius of the distorted image point based on the FOV model
     // equations.
-    const T r_d = ceres::sqrt(r_d_sq);
-    r_u = ceres::tan(r_d * omega) / (2.0 * r_d * ceres::tan(omega / 2.0));
+    const T r_d = theia::sqrt(r_d_sq);
+    r_u = theia::tan(r_d * omega) / (2.0 * r_d * theia::tan(omega / 2.0));
   }
 
   undistorted_point[0] = r_u * distorted_point[0];

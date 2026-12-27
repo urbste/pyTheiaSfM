@@ -15,7 +15,7 @@
 //     shared calibration step (focal, aspect, skew, principal point).
 //   * AnalyticReprojectionError<CameraModel>: homogeneous point (XYZ) residual
 //     SizedCostFunction<2, 6, N, 4>. The point Jacobian is the ambient 2x4
-//     one; Ceres multiplies it with the SphereManifold<4> PlusJacobian.
+//     one; the optimizer multiplies it with the SphereManifold<4> PlusJacobian.
 //   * AnalyticInvReprojectionError<CameraModel> / ...PoseError<CameraModel>:
 //     inverse-depth residuals (see InvReprojectionError).
 //
@@ -24,11 +24,12 @@
 // autodiff.
 
 #include <Eigen/Core>
-#include <ceres/rotation.h>
-#include <ceres/sized_cost_function.h>
 
 #include <cmath>
 #include <limits>
+
+#include "theia/math/rotation_utils.h"
+#include "theia/opt/cost_function.h"
 
 #include "theia/sfm/camera/camera.h"
 #include "theia/sfm/camera/camera_intrinsics_model_type.h"
@@ -337,12 +338,22 @@ struct FisheyePolicy {
                       Mat2N<M>* Dp) {
     const double x = q[0], y = q[1], z = q[2];
     const double r2 = x * x + y * y;
-    if (r2 < 1e-8) {
-      d << x, y;
+    // Close to the optical axis, as in FisheyeCameraModel::DistortPoint.
+    if (r2 <= 1e-16 * z * z) {
+      const double iz = z == 0.0 ? 1.0 : 1.0 / z;
+      if (z == 0.0) {
+        d << x, y;
+      } else {
+        d << x / z, y / z;
+      }
       if (Dq) {
         Dq->setZero();
-        (*Dq)(0, 0) = 1.0;
-        (*Dq)(1, 1) = 1.0;
+        (*Dq)(0, 0) = iz;
+        (*Dq)(1, 1) = iz;
+        if (z != 0.0) {
+          (*Dq)(0, 2) = -x / z * iz;
+          (*Dq)(1, 2) = -y / z * iz;
+        }
         Dp->setZero();
       }
       return true;
@@ -653,7 +664,8 @@ struct AnalyticModel<DivisionUndistortionCameraModel> : DivisionProjector {};
 //   block 2: homogeneous point (ambient Jacobian).
 template <class CameraModel>
 class AnalyticReprojectionError
-    : public ceres::SizedCostFunction<2, 6, CameraModel::kIntrinsicsSize, 4> {
+    : public theia::opt::SizedCostFunction<2, 6, CameraModel::kIntrinsicsSize,
+                                           4> {
  public:
   static constexpr int N = CameraModel::kIntrinsicsSize;
 
@@ -677,8 +689,8 @@ class AnalyticReprojectionError
     if (p.squaredNorm() < 1e-8) return false;
 
     const double* aa = ext + Camera::ORIENTATION;
-    Mat3 R;  // column-major, as ceres::AngleAxisToRotationMatrix writes.
-    ceres::AngleAxisToRotationMatrix(aa, R.data());
+    Mat3 R;  // column-major, as theia::AngleAxisToRotationMatrix writes.
+    theia::AngleAxisToRotationMatrix(aa, R.data());
     const Vec3 q = R * p;
 
     const bool want_jac = jacobians != nullptr;
@@ -729,8 +741,8 @@ class AnalyticReprojectionError
 //   other camera, 3: inverse depth rho.
 template <class CameraModel>
 class AnalyticInvReprojectionError
-    : public ceres::SizedCostFunction<2, 6, 6, CameraModel::kIntrinsicsSize,
-                                      1> {
+    : public theia::opt::SizedCostFunction<2, 6, 6,
+                                           CameraModel::kIntrinsicsSize, 1> {
  public:
   static constexpr int N = CameraModel::kIntrinsicsSize;
 
@@ -749,9 +761,9 @@ class AnalyticInvReprojectionError
     const double rho = parameters[3][0];
 
     Mat3 R_ref, R_o;
-    ceres::AngleAxisToRotationMatrix(ext_ref + Camera::ORIENTATION,
+    theia::AngleAxisToRotationMatrix(ext_ref + Camera::ORIENTATION,
                                      R_ref.data());
-    ceres::AngleAxisToRotationMatrix(ext_o + Camera::ORIENTATION, R_o.data());
+    theia::AngleAxisToRotationMatrix(ext_o + Camera::ORIENTATION, R_o.data());
     const Vec3 c_ref(ext_ref + Camera::POSITION);
     const Vec3 c_o(ext_o + Camera::POSITION);
     const Vec3 dc = c_ref - c_o;
@@ -808,7 +820,8 @@ class AnalyticInvReprojectionError
 // only the intrinsics enter. Blocks: ref extrinsics, intrinsics, inverse depth.
 template <class CameraModel>
 class AnalyticInvReprojectionPoseError
-    : public ceres::SizedCostFunction<2, 6, CameraModel::kIntrinsicsSize, 1> {
+    : public theia::opt::SizedCostFunction<2, 6, CameraModel::kIntrinsicsSize,
+                                           1> {
  public:
   static constexpr int N = CameraModel::kIntrinsicsSize;
 
@@ -871,7 +884,7 @@ class AnalyticInvReprojectionPoseError
   X(THIN_PRISM_FISHEYE, ThinPrismFisheyeCameraModel)                  \
   X(RAD_TAN_THIN_PRISM_FISHEYE, RadTanThinPrismFisheyeCameraModel)
 
-inline ceres::CostFunction* CreateAnalyticReprojectionErrorCostFunction(
+inline theia::opt::CostFunction* CreateAnalyticReprojectionErrorCostFunction(
     const CameraIntrinsicsModelType& type, const Feature& feature) {
   switch (type) {
 #define X(NAME, MODEL)                      \
@@ -884,7 +897,7 @@ inline ceres::CostFunction* CreateAnalyticReprojectionErrorCostFunction(
   }
 }
 
-inline ceres::CostFunction* CreateAnalyticInvReprojectionErrorCostFunction(
+inline theia::opt::CostFunction* CreateAnalyticInvReprojectionErrorCostFunction(
     const CameraIntrinsicsModelType& type,
     const Feature& feature,
     const Eigen::Vector3d& ref_bearing) {
@@ -899,7 +912,7 @@ inline ceres::CostFunction* CreateAnalyticInvReprojectionErrorCostFunction(
   }
 }
 
-inline ceres::CostFunction* CreateAnalyticInvReprojectionPoseErrorCostFunction(
+inline theia::opt::CostFunction* CreateAnalyticInvReprojectionPoseErrorCostFunction(
     const CameraIntrinsicsModelType& type,
     const Feature& feature,
     const Eigen::Vector3d& ref_bearing) {

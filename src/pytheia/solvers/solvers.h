@@ -34,14 +34,12 @@
 
 #pragma once
 
-#include "../pytheia_pybind.h"
-
-namespace py = pybind11;
+#include "../bindings.h"
 
 namespace pytheia {
 namespace solvers {
 
-void pytheia_solvers(py::module& m);
+void pytheia_solvers(nb::module_& m);
 
 }
 }  // namespace pytheia

@@ -13,9 +13,11 @@ permissions:
   pages: write
   id-token: write
 
+# Only deployments share the group "pages": a pull request build in it could
+# cancel a waiting deployment.
 concurrency:
-  group: pages
-  cancel-in-progress: false
+  group: ${{ github.event_name == 'pull_request' && format('docs-pr-{0}', github.ref) || 'pages' }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
   build:

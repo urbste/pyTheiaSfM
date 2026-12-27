@@ -32,7 +32,7 @@
 # Please contact the author of this library if you have any questions.
 # Author: Chris Sweeney (sweeney.chris.m@gmail.com)
 
-# 3.15 matches vendored pybind11 when PYTHON_BUILD=ON.
+# nanobind (PYTHON_BUILD=ON) needs 3.15 or newer.
 cmake_minimum_required(VERSION 3.15 FATAL_ERROR)
 
 if(POLICY CMP0042)
@@ -45,6 +45,9 @@ endif()
 # Single source of truth with Python packaging (see root VERSION).
 file(READ "${CMAKE_SOURCE_DIR}/VERSION" _theia_version_file)
 string(STRIP "${_theia_version_file}" _theia_version_string)
+# project() takes numbers only; VERSION may carry a suffix such as "rc1".
+string(REGEX MATCH "^[0-9]+(\\.[0-9]+)*" _theia_version_string
+  "${_theia_version_string}")
 project(THEIA VERSION ${_theia_version_string} LANGUAGES C CXX)
 
 include(GNUInstallDirs)
@@ -95,12 +98,31 @@ set(THEIA_ABI_VERSION ${PROJECT_VERSION})
 set(CMAKE_POSITION_INDEPENDENT_CODE ON)
 #endif (PYTHON_BUILD)
 
-# Eigen
-set(MIN_EIGEN_VERSION 3.4)
-find_package(Eigen ${MIN_EIGEN_VERSION} REQUIRED)
-if (EIGEN_FOUND)
-  message("-- Found Eigen version ${EIGEN_VERSION}: ${EIGEN_INCLUDE_DIRS}")
-endif (EIGEN_FOUND)
+# Eigen (5.0+ required; automatically fetched if not pre-installed)
+set(MIN_EIGEN_VERSION 5.0)
+option(THEIA_FETCH_EIGEN
+  "Automatically download Eigen 5.0.1 headers if Eigen 5.0+ is not found" ON)
+find_package(Eigen ${MIN_EIGEN_VERSION} QUIET)
+if (NOT EIGEN_FOUND AND THEIA_FETCH_EIGEN)
+  message(STATUS "Eigen >= ${MIN_EIGEN_VERSION} not found locally; fetching Eigen 5.0.1 headers...")
+  include(FetchContent)
+  FetchContent_Declare(
+    eigen
+    URL https://gitlab.com/libeigen/eigen/-/archive/5.0.1/eigen-5.0.1.tar.gz
+    DOWNLOAD_EXTRACT_TIMESTAMP TRUE
+  )
+  FetchContent_GetProperties(eigen)
+  if (NOT eigen_POPULATED)
+    FetchContent_Populate(eigen)
+  endif()
+  set(EIGEN_INCLUDE_DIRS "${eigen_SOURCE_DIR}")
+  set(EIGEN_VERSION "5.0.1")
+  set(EIGEN_FOUND TRUE)
+endif()
+if (NOT EIGEN_FOUND)
+  find_package(Eigen ${MIN_EIGEN_VERSION} REQUIRED)
+endif()
+message("-- Found Eigen version ${EIGEN_VERSION}: ${EIGEN_INCLUDE_DIRS}")
 
 # Use a larger inlining threshold for Clang, since it hobbles Eigen,
 # resulting in an unreasonably slow version of the blas routines. The
@@ -131,14 +153,17 @@ endif ()
 # Enable Link Time Optimization (LTO) for better performance.
 # Skip for PYTHON_BUILD: LTO on libTHEIA.a linked into pytheia.so often produces
 # undefined Eigen (and similar) template symbols at dlopen with GCC/Clang.
+# "auto" starts one link job per core and ignores -j.
+set(THEIA_LTO_JOBS "auto" CACHE STRING
+  "Parallel jobs of GCC's link time optimization: a number or auto")
 if (NOT PYTHON_BUILD)
   if (CMAKE_CXX_COMPILER_ID STREQUAL "GNU" OR CMAKE_CXX_COMPILER_ID STREQUAL "Clang")
-    set(CMAKE_CXX_FLAGS "${CMAKE_CXX_FLAGS} -flto=auto")
-    set(CMAKE_C_FLAGS "${CMAKE_C_FLAGS} -flto=auto")
-    set(CMAKE_EXE_LINKER_FLAGS "${CMAKE_EXE_LINKER_FLAGS} -flto=auto")
-    set(CMAKE_SHARED_LINKER_FLAGS "${CMAKE_SHARED_LINKER_FLAGS} -flto=auto")
-    set(CMAKE_MODULE_LINKER_FLAGS "${CMAKE_MODULE_LINKER_FLAGS} -flto=auto")
-    message(STATUS "Link Time Optimization (LTO): ENABLED with -flto=auto")
+    set(CMAKE_CXX_FLAGS "${CMAKE_CXX_FLAGS} -flto=${THEIA_LTO_JOBS}")
+    set(CMAKE_C_FLAGS "${CMAKE_C_FLAGS} -flto=${THEIA_LTO_JOBS}")
+    set(CMAKE_EXE_LINKER_FLAGS "${CMAKE_EXE_LINKER_FLAGS} -flto=${THEIA_LTO_JOBS}")
+    set(CMAKE_SHARED_LINKER_FLAGS "${CMAKE_SHARED_LINKER_FLAGS} -flto=${THEIA_LTO_JOBS}")
+    set(CMAKE_MODULE_LINKER_FLAGS "${CMAKE_MODULE_LINKER_FLAGS} -flto=${THEIA_LTO_JOBS}")
+    message(STATUS "Link Time Optimization (LTO): ENABLED with -flto=${THEIA_LTO_JOBS}")
   elseif (CMAKE_CXX_COMPILER_ID STREQUAL "MSVC")
     set(CMAKE_CXX_FLAGS "${CMAKE_CXX_FLAGS} /GL")
     set(CMAKE_C_FLAGS "${CMAKE_C_FLAGS} /GL")
@@ -153,95 +178,14 @@ else()
   message(STATUS "Link Time Optimization (LTO): DISABLED (PYTHON_BUILD)")
 endif()
 
-# GFlags. The namespace patch is borrow from Ceres Solver (see license in
-# FindGflags.cmake)
-find_package(Gflags REQUIRED)
-if (GFLAGS_FOUND)
-  message("-- Found Google Flags: ${GFLAGS_INCLUDE_DIRS} in namespace: ${GFLAGS_NAMESPACE}")
-  add_definitions(-DTHEIA_GFLAGS_NAMESPACE=${GFLAGS_NAMESPACE})
-else (GFLAGS_FOUND)
-  message(FATAL_ERROR "Can't find Google FLAGS.")
-endif (GFLAGS_FOUND)
+# Zero external compiled dependencies: only header-only Eigen, vendored
+# header-only libraries, and Theia's built-in native logging + flag parser
+# (libraries/miniglog/).
+add_definitions(-DTHEIA_GFLAGS_NAMESPACE=google)
+find_package(Threads REQUIRED)
 
-# Google Logging
-message("-- Check for Google Log")
-find_package(Glog REQUIRED)
-if (GLOG_FOUND)
-  message("-- Found Google Logging: ${GLOG_INCLUDE_DIRS}")
-else (GLOG_FOUND)
-  message(FATAL_ERROR "Can't find Google Logging. Please set GLOG_INCLUDE_DIR & "
-    "GLOG_LIBRARY")
-endif (GLOG_FOUND)
-
-# Ceres
-message("-- Check for Ceres")
-find_package(Ceres)
-if (CERES_FOUND)
-  message("-- Found Ceres: ${CERES_INCLUDE_DIRS}")
-else (CERES_FOUND)
-  message(FATAL_ERROR "Can't find Ceres. Please set CERES_INCLUDE_DIR & "
-    "CERES_LIBRARY")
-endif (CERES_FOUND)
-
-# Detect whether Ceres was built with CUDA (for dense linear algebra fallback in BA).
-# Ceres defines CERES_NO_CUDA when built without CUDA; we compile a small check.
-if (DEFINED THEIA_CERES_USE_CUDA)
-  set(THEIA_CERES_HAS_CUDA_DENSE ${THEIA_CERES_USE_CUDA})
-  message("-- Ceres CUDA for BA: ${THEIA_CERES_HAS_CUDA_DENSE} (user override)")
-else ()
-  try_compile(THEIA_CERES_HAS_CUDA_DENSE
-    "${CMAKE_BINARY_DIR}/CheckCeresCuda"
-    "${CMAKE_SOURCE_DIR}/cmake/CheckCeresCuda"
-    CheckCeresCuda
-    CMAKE_FLAGS "-DCERES_INCLUDE_DIRS:STRING=${CERES_INCLUDE_DIRS}"
-  )
-  if (THEIA_CERES_HAS_CUDA_DENSE)
-    message("-- Ceres was built with CUDA (dense linear algebra available)")
-  else ()
-    message("-- Ceres was built without CUDA; BA will fall back to EIGEN if CUDA is requested")
-  endif ()
-endif ()
-if (THEIA_CERES_HAS_CUDA_DENSE)
-  set(THEIA_CERES_HAS_CUDA_DENSE_VALUE 1)
-else ()
-  set(THEIA_CERES_HAS_CUDA_DENSE_VALUE 0)
-endif ()
-
-# Detect whether Ceres was built with CUDA sparse (cuDSS). Use Ceres' CERES_COMPILED_COMPONENTS
-# (set by find_package(Ceres) in Config mode): cuDSS is only present when Ceres was built with
-# cuDSS. The enum CUDA_SPARSE exists in headers even without cuDSS, so try_compile would
-# give false positives.
-if (DEFINED THEIA_CERES_USE_CUDA_SPARSE)
-  set(THEIA_CERES_HAS_CUDA_SPARSE ${THEIA_CERES_USE_CUDA_SPARSE})
-  message("-- Ceres CUDA sparse (cuDSS) for BA: ${THEIA_CERES_HAS_CUDA_SPARSE} (user override)")
-else ()
-  list(FIND CERES_COMPILED_COMPONENTS "cuDSS" CUDSS_COMPONENT_INDEX)
-  if (CUDSS_COMPONENT_INDEX GREATER_EQUAL 0)
-    set(THEIA_CERES_HAS_CUDA_SPARSE TRUE)
-    message("-- Ceres was built with CUDA sparse (cuDSS); BA can use CUDA_SPARSE")
-  else ()
-    set(THEIA_CERES_HAS_CUDA_SPARSE FALSE)
-    message("-- Ceres was built without CUDA sparse (cuDSS); CUDA_SPARSE not available")
-  endif ()
-endif ()
-if (THEIA_CERES_HAS_CUDA_SPARSE)
-  set(THEIA_CERES_HAS_CUDA_SPARSE_VALUE 1)
-else ()
-  set(THEIA_CERES_HAS_CUDA_SPARSE_VALUE 0)
-endif ()
-
-# NOTE: This fix came from Ceres solver with the following comment:
-#
-# Eigen SparseQR generates various compiler warnings related to unused and
-# uninitialised local variables, which prevents Ceres compilation as we use
-# -Werror.  To avoid having to individually suppress these warnings around
-# the #include statments for Eigen headers across all GCC/Clang versions, we
-# tell CMake to treat Eigen headers as system headers.  This results in all
-# compiler warnings from them being suppressed.
-#
-# Note that this is *not* propagated to clients, ie CERES_INCLUDE_DIRS
-# used by clients after find_package(Ceres) does not identify Eigen as
-# as system headers.
+# Treat Eigen headers as system headers so compiler warnings inside Eigen
+# headers do not pollute build logs.
 
 # build Third party libraries included in distro.
 add_subdirectory(libraries)
@@ -335,16 +279,13 @@ configure_file("${CMAKE_SOURCE_DIR}/cmake/TheiaConfigVersion.cmake.in"
 install(FILES "${CMAKE_CURRENT_BINARY_DIR}/TheiaConfig.cmake"
               "${CMAKE_CURRENT_BINARY_DIR}/TheiaConfigVersion.cmake"
               "${CMAKE_SOURCE_DIR}/cmake/FindEigen.cmake"
-              "${CMAKE_SOURCE_DIR}/cmake/FindGlog.cmake"
-              "${CMAKE_SOURCE_DIR}/cmake/FindGflags.cmake"
               DESTINATION ${CMAKECONFIG_INSTALL_DIR})
 
 
 # python build
 if (PYTHON_BUILD)
-  # pybind11_add_module() pulls in pybind11::lto unless IPO is explicitly set.
-  # That re-enables LTO on pytheia.so and breaks Eigen across libTHEIA.a (undefined
-  # symbols at import time). Force IPO/LTO off for the extension build tree.
+  # LTO on pytheia.so breaks Eigen across libTHEIA.a (undefined symbols at import
+  # time). Force IPO/LTO off for the extension build tree.
   set(CMAKE_INTERPROCEDURAL_OPTIMIZATION OFF)
   add_subdirectory(src/pytheia)
 endif (PYTHON_BUILD)
