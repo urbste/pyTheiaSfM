@@ -89,6 +89,7 @@ class RelativePoseSampsonRefiner {
  public:
   using Model = RelativePoseLMState;
   static constexpr int kNumParams = 5;
+  static constexpr int kFixedSizeSolve = kNumParams;
 
   RelativePoseSampsonRefiner(const std::vector<Eigen::Vector2d>& x1,
                              const std::vector<Eigen::Vector2d>& x2)
@@ -171,7 +172,7 @@ class RelativePoseSampsonRefiner {
     }
   }
 
-  Model Step(const Eigen::VectorXd& dp, const Model& pose) const {
+  Model Step(const Eigen::Matrix<double, 5, 1>& dp, const Model& pose) const {
     Model pose_new;
     pose_new.rotation = pose.rotation * ExpSO3(dp.head<3>());
     pose_new.translation = pose.translation + tangent_basis_ * dp.tail<2>();

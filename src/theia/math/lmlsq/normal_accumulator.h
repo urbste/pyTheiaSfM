@@ -175,6 +175,25 @@ class NormalAccumulator {
     return -step.dot(lambda * step + scale * Jtr_);
   }
 
+  // Solve() and PredictedDecrease() for a number of parameters known at
+  // compile time, without heap allocations.
+  template <int N>
+  Eigen::Matrix<double, N, 1> SolveFixed(double lambda) const {
+    const double scale = ResidualScale();
+    Eigen::Matrix<double, N, N> scaled_JtJ =
+        scale * JtJ_.template topLeftCorner<N, N>();
+    scaled_JtJ.diagonal().array() += lambda;
+    return scaled_JtJ.template selfadjointView<Eigen::Lower>().llt().solve(
+        -(scale * Jtr_.template head<N>()));
+  }
+
+  template <int N>
+  double PredictedDecrease(const Eigen::Matrix<double, N, 1>& step,
+                           double lambda) const {
+    const double scale = ResidualScale();
+    return -step.dot(lambda * step + scale * Jtr_.template head<N>());
+  }
+
   const Eigen::MatrixXd& JtJ() const { return JtJ_; }
   const Eigen::VectorXd& Jtr() const { return Jtr_; }
 

@@ -13,6 +13,8 @@
 //   double ComputeResidual(NormalAccumulator& acc, const Model& model);
 //   void ComputeJacobian(NormalAccumulator& acc, const Model& model);
 //   Model Step(const Eigen::VectorXd& dp, const Model& model) const;
+// It may declare `static constexpr int kFixedSizeSolve = NumParams();`, then
+// the linear system is solved with fixed size matrices and dp is one too.
 
 #ifndef THEIA_MATH_LMLSQ_LM_OPTIMIZER_H_
 #define THEIA_MATH_LMLSQ_LM_OPTIMIZER_H_
@@ -21,12 +23,24 @@
 #include <algorithm>
 #include <cmath>
 #include <memory>
+#include <type_traits>
 
 #include "theia/math/lmlsq/lm_options.h"
 #include "theia/math/lmlsq/normal_accumulator.h"
 #include "theia/math/lmlsq/robust_loss.h"
 
 namespace theia {
+
+namespace lm_internal {
+
+template <typename Problem, typename = void>
+struct FixedSizeSolve : std::integral_constant<int, Eigen::Dynamic> {};
+
+template <typename Problem>
+struct FixedSizeSolve<Problem, std::void_t<decltype(Problem::kFixedSizeSolve)>>
+    : std::integral_constant<int, Problem::kFixedSizeSolve> {};
+
+}  // namespace lm_internal
 
 template <typename Problem, typename Model = typename Problem::Model>
 LmStats MinimizeLM(Problem& problem, Model* parameters, const LmOptions& opt) {
@@ -60,7 +74,13 @@ LmStats MinimizeLM(Problem& problem, Model* parameters, const LmOptions& opt) {
       }
     }
 
-    const Eigen::VectorXd sol = acc.Solve(stats.lambda);
+    constexpr int kSize = lm_internal::FixedSizeSolve<Problem>::value;
+    Eigen::Matrix<double, kSize, 1> sol;
+    if constexpr (kSize == Eigen::Dynamic) {
+      sol = acc.Solve(stats.lambda);
+    } else {
+      sol = acc.template SolveFixed<kSize>(stats.lambda);
+    }
     stats.step_norm = sol.norm();
     if (stats.step_norm < opt.step_tol) {
       break;
