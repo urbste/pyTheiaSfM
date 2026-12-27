@@ -495,7 +495,12 @@ inline bool InvSym3x3(const double H[6], double inv[6]) {
   const double c01 = a02 * a12 - a01 * a22;
   const double c02 = a01 * a12 - a02 * a11;
   const double det = a00 * c00 + a01 * c01 + a02 * c02;
-  if (!(det > 1e-24) || !std::isfinite(det)) return false;
+  // Positive leading minors: a test independent of the scale of the block.
+  if (!(a00 > 0.0 && a00 * a11 - a01 * a01 > 0.0 &&
+        det > std::numeric_limits<double>::min()) ||
+      !std::isfinite(det)) {
+    return false;
+  }
   const double id = 1.0 / det;
   inv[0] = c00 * id;
   inv[1] = c01 * id;

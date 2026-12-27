@@ -67,7 +67,12 @@ inline bool InvertSym3x3(const double* A, double* Ainv) {
   const double c01 = a02 * a12 - a01 * a22;
   const double c02 = a01 * a12 - a02 * a11;
   const double det = a00 * c00 + a01 * c01 + a02 * c02;
-  if (!(det > 1e-24) || !std::isfinite(det)) return false;
+  // Positive leading minors: a test independent of the scale of the block.
+  if (!(a00 > 0.0 && a00 * a11 - a01 * a01 > 0.0 &&
+        det > std::numeric_limits<double>::min()) ||
+      !std::isfinite(det)) {
+    return false;
+  }
   const double inv_det = 1.0 / det;
   Ainv[0] = c00 * inv_det;
   Ainv[1] = c01 * inv_det;
@@ -84,7 +89,10 @@ inline bool InvertSym3x3(const double* A, double* Ainv) {
 inline bool InvertSymSmall(const Eigen::MatrixXd& A, Eigen::MatrixXd* Ainv) {
   const int d = static_cast<int>(A.rows());
   if (d == 1) {
-    if (!(A(0, 0) > 1e-24) || !std::isfinite(A(0, 0))) return false;
+    if (!(A(0, 0) > std::numeric_limits<double>::min()) ||
+        !std::isfinite(A(0, 0))) {
+      return false;
+    }
     Ainv->resize(1, 1);
     (*Ainv)(0, 0) = 1.0 / A(0, 0);
     return true;
@@ -1397,8 +1405,13 @@ void Solve(const Solver::Options& options,
           Eigen::MatrixXd Ee = e_data[e].H_ee;
           Ee.diagonal() += damp_e.segment(ab_e.sub_offset, de);
           if (!InvertSymSmall(Ee, &E_inv[e])) {
-            t_ok[tid] = 0;
-            return;
+            if (!Ee.allFinite()) {
+              t_ok[tid] = 0;
+              return;
+            }
+            // A singular block keeps its parameters for this step. It must not
+            // make the step of all others fail.
+            E_inv[e].setZero(de, de);
           }
           E_inv_ge[e].noalias() = E_inv[e] * e_data[e].g_e;
 

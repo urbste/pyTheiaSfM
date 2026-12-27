@@ -134,6 +134,7 @@ Position estimators and `TrackEstimator` now keep the `Reconstruction` they were
 - **Native bundle adjustment with variable intrinsics**: an observation which the camera model cannot project (e.g. a point behind a `DOUBLE_SPHERE` camera) is now skipped, together with its depth prior, and the solver takes no step which adds such observations. Before, one of them in a variable track dropped the cost of 512 or more tracks, so that the solver could report a cost of 0, reject every step and still report success; one in a constant track made the cost infinite.
 - **Depth priors of constant tracks**: the native bundle adjusters counted them in the cost but left them out of the gradient and Hessian, so they had no effect on the result.
 - **Native bundle adjustment with constant intrinsics** takes no step which adds observations the camera model cannot project. Before, the cost could fall by moving points out of view.
+- **A point without information**, e.g. with `TUKEY` all of its observations beyond the loss width, made the Schur step of the `GENERAL` solver fail for the whole problem once the damping was small. The point is now left unchanged for that step. All bundle adjusters now test point blocks for invertibility independently of their scale.
 
 ---
 
