@@ -16,6 +16,19 @@
 
 namespace theia {
 
+// What the SIMD kernels need to evaluate TruncatedLoss or MarginalizedLoss
+// without virtual calls. The tables are null for the truncated loss.
+struct LossKernelData {
+  double squared_threshold;
+  // MarginalizedLoss: values at u = r^2 * scale = 0, 1, ..., table_size, linear
+  // in between. The loss is in units of the squared threshold and constant for
+  // u >= table_size; the weight is zero there.
+  const double* loss_table = nullptr;
+  const double* weight_table = nullptr;
+  double scale = 0.0;
+  int table_size = 0;
+};
+
 // ρ(r²) = r², weight = 1.
 class TrivialLoss {
  public:
@@ -40,6 +53,7 @@ class TruncatedLoss {
   virtual double Weight(double r2) const {
     return (r2 < squared_threshold_) ? 1.0 : 0.0;
   }
+  virtual LossKernelData KernelData() const { return {squared_threshold_}; }
 
  protected:
   double squared_threshold_;
@@ -74,6 +88,11 @@ class MarginalizedLoss : public TruncatedLoss {
   double Weight(double r2) const override {
     const double u = r2 * scale_;
     return u < Table::kSize ? Interpolate(table_.weight, u) : 0.0;
+  }
+
+  LossKernelData KernelData() const override {
+    return {squared_threshold_, table_.loss, table_.weight, scale_,
+            Table::kSize};
   }
 
   // Loss(r2) >= factor * min(r2, fraction * squared_threshold) for the returned
