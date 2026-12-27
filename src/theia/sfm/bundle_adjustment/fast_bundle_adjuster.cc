@@ -997,22 +997,6 @@ __attribute__((target("avx512f"))) bool FactorizeSkylineFp64_Avx512(
 // ============================================================================
 #if THEIA_FAST_BA_ARM64_NEON
 
-inline void SubMat6x6T_Fp32_Neon(float* __restrict__ C,
-                                 const float* __restrict__ A,
-                                 const float* __restrict__ B) {
-  for (int r = 0; r < 6; ++r) {
-    float32x4_t c0 = vld1q_f32(C + 8 * r + 0);
-    float32x4_t c1 = vld1q_f32(C + 8 * r + 4);
-    for (int p = 0; p < 6; ++p) {
-      const float a = A[8 * p + r];
-      c0 = vfmsq_n_f32(c0, vld1q_f32(B + 8 * p + 0), a);
-      c1 = vfmsq_n_f32(c1, vld1q_f32(B + 8 * p + 4), a);
-    }
-    vst1q_f32(C + 8 * r + 0, c0);
-    vst1q_f32(C + 8 * r + 4, c1);
-  }
-}
-
 // E^T of one observation, held in registers for the blocks of a column.
 struct Et6x3Fp32 {
   float32x4_t e00, e01, e10, e11, e20, e21;
@@ -1061,41 +1045,6 @@ inline void AddOuter2x6_Fp32_Neon(float* __restrict__ Bcc,
     c1 = vfmaq_n_f32(c1, v11, jc1[r]);
     vst1q_f32(Bcc + 8 * r + 0, c0);
     vst1q_f32(Bcc + 8 * r + 4, c1);
-  }
-}
-
-inline void TrsmLeftUpperT6x8_Fp32_Neon(const float* __restrict__ U,
-                                        float* __restrict__ X) {
-  for (int i = 0; i < 6; ++i) {
-    float32x4_t x0 = vld1q_f32(X + 8 * i + 0);
-    float32x4_t x1 = vld1q_f32(X + 8 * i + 4);
-    for (int k = 0; k < i; ++k) {
-      const float u = U[8 * k + i];
-      x0 = vfmsq_n_f32(x0, vld1q_f32(X + 8 * k + 0), u);
-      x1 = vfmsq_n_f32(x1, vld1q_f32(X + 8 * k + 4), u);
-    }
-    const float inv_d = 1.0f / U[8 * i + i];
-    vst1q_f32(X + 8 * i + 0, vmulq_n_f32(x0, inv_d));
-    vst1q_f32(X + 8 * i + 4, vmulq_n_f32(x1, inv_d));
-  }
-}
-
-inline void SubMat6x6T_Fp64_Neon(double* __restrict__ C,
-                                 const double* __restrict__ A,
-                                 const double* __restrict__ B) {
-  for (int r = 0; r < 6; ++r) {
-    float64x2_t c0 = vld1q_f64(C + 8 * r + 0);
-    float64x2_t c1 = vld1q_f64(C + 8 * r + 2);
-    float64x2_t c2 = vld1q_f64(C + 8 * r + 4);
-    for (int p = 0; p < 6; ++p) {
-      const double a = A[8 * p + r];
-      c0 = vfmsq_n_f64(c0, vld1q_f64(B + 8 * p + 0), a);
-      c1 = vfmsq_n_f64(c1, vld1q_f64(B + 8 * p + 2), a);
-      c2 = vfmsq_n_f64(c2, vld1q_f64(B + 8 * p + 4), a);
-    }
-    vst1q_f64(C + 8 * r + 0, c0);
-    vst1q_f64(C + 8 * r + 2, c1);
-    vst1q_f64(C + 8 * r + 4, c2);
   }
 }
 
@@ -1160,55 +1109,114 @@ inline void AddOuter2x6_Fp64_Neon(double* __restrict__ Bcc,
   }
 }
 
-inline void TrsmLeftUpperT6x8_Fp64_Neon(const double* __restrict__ U,
-                                        double* __restrict__ X) {
-  for (int i = 0; i < 6; ++i) {
-    float64x2_t x0 = vld1q_f64(X + 8 * i + 0);
-    float64x2_t x1 = vld1q_f64(X + 8 * i + 2);
-    float64x2_t x2 = vld1q_f64(X + 8 * i + 4);
-    for (int k = 0; k < i; ++k) {
-      const double u = U[8 * k + i];
-      x0 = vfmsq_n_f64(x0, vld1q_f64(X + 8 * k + 0), u);
-      x1 = vfmsq_n_f64(x1, vld1q_f64(X + 8 * k + 2), u);
-      x2 = vfmsq_n_f64(x2, vld1q_f64(X + 8 * k + 4), u);
+// A 6x8 block in registers. The fp64 one leaves out the two padding columns.
+template <typename Scalar>
+struct NeonRows;
+
+template <>
+struct NeonRows<float> {
+  static constexpr int kLanes = 4, kRegs = 2;
+  using Vec = float32x4_t;
+  static Vec Load(const float* p) { return vld1q_f32(p); }
+  static void Store(float* p, const Vec v) { vst1q_f32(p, v); }
+  static Vec Fms(const Vec c, const Vec b, const float a) {
+    return vfmsq_n_f32(c, b, a);
+  }
+  static Vec Scale(const Vec v, const float s) { return vmulq_n_f32(v, s); }
+  Vec r[6][kRegs];
+};
+
+template <>
+struct NeonRows<double> {
+  static constexpr int kLanes = 2, kRegs = 3;
+  using Vec = float64x2_t;
+  static Vec Load(const double* p) { return vld1q_f64(p); }
+  static void Store(double* p, const Vec v) { vst1q_f64(p, v); }
+  static Vec Fms(const Vec c, const Vec b, const double a) {
+    return vfmsq_n_f64(c, b, a);
+  }
+  static Vec Scale(const Vec v, const double s) { return vmulq_n_f64(v, s); }
+  Vec r[6][kRegs];
+};
+
+template <typename Scalar>
+inline void LoadRows_Neon(const Scalar* C, NeonRows<Scalar>& x) {
+  using V = NeonRows<Scalar>;
+  for (int r = 0; r < 6; ++r) {
+    for (int i = 0; i < V::kRegs; ++i) {
+      x.r[r][i] = V::Load(C + 8 * r + V::kLanes * i);
     }
-    const double inv_d = 1.0 / U[8 * i + i];
-    vst1q_f64(X + 8 * i + 0, vmulq_n_f64(x0, inv_d));
-    vst1q_f64(X + 8 * i + 2, vmulq_n_f64(x1, inv_d));
-    vst1q_f64(X + 8 * i + 4, vmulq_n_f64(x2, inv_d));
+  }
+}
+
+template <typename Scalar>
+inline void StoreRows_Neon(const NeonRows<Scalar>& x, Scalar* C) {
+  using V = NeonRows<Scalar>;
+  for (int r = 0; r < 6; ++r) {
+    for (int i = 0; i < V::kRegs; ++i) {
+      V::Store(C + 8 * r + V::kLanes * i, x.r[r][i]);
+    }
+  }
+}
+
+// C -= A^T B. With kUpper, registers entirely left of the diagonal are skipped.
+template <bool kUpper, typename Scalar>
+inline void SubMat6x6T_Neon(NeonRows<Scalar>& C,
+                            const Scalar* __restrict__ A,
+                            const Scalar* __restrict__ B) {
+  using V = NeonRows<Scalar>;
+  for (int p = 0; p < 6; ++p) {
+    typename V::Vec b[V::kRegs];
+    for (int i = 0; i < V::kRegs; ++i) b[i] = V::Load(B + 8 * p + V::kLanes * i);
+    for (int r = 0; r < 6; ++r) {
+      const Scalar a = A[8 * p + r];
+      for (int i = kUpper ? r / V::kLanes : 0; i < V::kRegs; ++i) {
+        C.r[r][i] = V::Fms(C.r[r][i], b[i], a);
+      }
+    }
+  }
+}
+
+// X = U^-T X.
+template <typename Scalar>
+inline void TrsmLeftUpperT6x8_Neon(const Scalar* __restrict__ U,
+                                   NeonRows<Scalar>& X) {
+  using V = NeonRows<Scalar>;
+  for (int i = 0; i < 6; ++i) {
+    for (int k = 0; k < i; ++k) {
+      const Scalar u = U[8 * k + i];
+      for (int c = 0; c < V::kRegs; ++c) {
+        X.r[i][c] = V::Fms(X.r[i][c], X.r[k][c], u);
+      }
+    }
+    const Scalar inv_d = Scalar(1) / U[8 * i + i];
+    for (int c = 0; c < V::kRegs; ++c) X.r[i][c] = V::Scale(X.r[i][c], inv_d);
   }
 }
 
 template <typename Scalar>
 bool FactorizeSkylineNeon(BlockSkylinePadded<Scalar>& S) {
   const int N = S.N;
+  NeonRows<Scalar> x;
   for (int j = 0; j < N; ++j) {
     const int top_j = S.col_top[j];
     for (int i = top_j; i < j; ++i) {
       Scalar* Uij = S.Block(i, j);
       const int k0 = std::max(S.col_top[i], top_j);
+      LoadRows_Neon(Uij, x);
       for (int k = k0; k < i; ++k) {
-        if constexpr (std::is_same_v<Scalar, float>) {
-          SubMat6x6T_Fp32_Neon(Uij, S.Block(k, i), S.Block(k, j));
-        } else {
-          SubMat6x6T_Fp64_Neon(Uij, S.Block(k, i), S.Block(k, j));
-        }
+        SubMat6x6T_Neon<false>(x, S.Block(k, i), S.Block(k, j));
       }
-      if constexpr (std::is_same_v<Scalar, float>) {
-        TrsmLeftUpperT6x8_Fp32_Neon(S.Block(i, i), Uij);
-      } else {
-        TrsmLeftUpperT6x8_Fp64_Neon(S.Block(i, i), Uij);
-      }
+      TrsmLeftUpperT6x8_Neon(S.Block(i, i), x);
+      StoreRows_Neon(x, Uij);
     }
     Scalar* Ujj = S.Block(j, j);
+    LoadRows_Neon(Ujj, x);
     for (int k = top_j; k < j; ++k) {
       const Scalar* Ukj = S.Block(k, j);
-      if constexpr (std::is_same_v<Scalar, float>) {
-        SubMat6x6T_Fp32_Neon(Ujj, Ukj, Ukj);
-      } else {
-        SubMat6x6T_Fp64_Neon(Ujj, Ukj, Ukj);
-      }
+      SubMat6x6T_Neon<true>(x, Ukj, Ukj);
     }
+    StoreRows_Neon(x, Ujj);
     if (!Chol6x6UpperPadded(Ujj)) return false;
   }
   return true;
@@ -1258,6 +1266,82 @@ bool FactorizeSkyline(BlockSkylinePadded<Scalar>& S) {
   return FactorizeSkylineScalar(S);
 }
 
+// y -= U^T x and y -= U x for one 6x8 block of the factor, in double.
+#if THEIA_FAST_BA_ARM64_NEON
+// Row r of a block: its six values in three registers.
+inline void LoadRow6_Neon(const float* row, float64x2_t v[3]) {
+  const float32x4_t head = vld1q_f32(row);
+  v[0] = vcvt_f64_f32(vget_low_f32(head));
+  v[1] = vcvt_high_f64_f32(head);
+  v[2] = vcvt_f64_f32(vld1_f32(row + 4));
+}
+inline void LoadRow6_Neon(const double* row, float64x2_t v[3]) {
+  v[0] = vld1q_f64(row);
+  v[1] = vld1q_f64(row + 2);
+  v[2] = vld1q_f64(row + 4);
+}
+
+// The order of the fused operations per element is that of the scalar code.
+template <typename Scalar>
+inline void SubBlockTransVec(const Scalar* U, const double* x, double* y) {
+  float64x2_t y01 = vld1q_f64(y), y23 = vld1q_f64(y + 2),
+              y45 = vld1q_f64(y + 4);
+  for (int r = 0; r < 6; ++r) {
+    float64x2_t row[3];
+    LoadRow6_Neon(U + 8 * r, row);
+    y01 = vfmsq_n_f64(y01, row[0], x[r]);
+    y23 = vfmsq_n_f64(y23, row[1], x[r]);
+    y45 = vfmsq_n_f64(y45, row[2], x[r]);
+  }
+  vst1q_f64(y, y01);
+  vst1q_f64(y + 2, y23);
+  vst1q_f64(y + 4, y45);
+}
+
+template <typename Scalar>
+inline void SubBlockVec(const Scalar* U, const double* x, double* y) {
+  for (int r = 0; r < 6; r += 2) {
+    float64x2_t a[3], b[3];
+    LoadRow6_Neon(U + 8 * r, a);
+    LoadRow6_Neon(U + 8 * r + 8, b);
+    // Two rows at once: column c of both of them per register.
+    float64x2_t acc = vmulq_n_f64(vzip2q_f64(a[0], b[0]), x[1]);
+    acc = vfmaq_n_f64(acc, vzip1q_f64(a[0], b[0]), x[0]);
+    acc = vfmaq_n_f64(acc, vzip1q_f64(a[1], b[1]), x[2]);
+    acc = vfmaq_n_f64(acc, vzip2q_f64(a[1], b[1]), x[3]);
+    acc = vfmaq_n_f64(acc, vzip1q_f64(a[2], b[2]), x[4]);
+    acc = vfmaq_n_f64(acc, vzip2q_f64(a[2], b[2]), x[5]);
+    vst1q_f64(y + r, vsubq_f64(vld1q_f64(y + r), acc));
+  }
+}
+#else
+template <typename Scalar>
+inline void SubBlockTransVec(const Scalar* U, const double* x, double* y) {
+  for (int r = 0; r < 6; ++r) {
+    const double xr = x[r];
+    const Scalar* row = U + 8 * r;
+    for (int c = 0; c < 6; ++c) {
+      y[c] -= static_cast<double>(row[c]) * xr;
+    }
+  }
+}
+
+template <typename Scalar>
+inline void SubBlockVec(const Scalar* U, const double* x, double* y) {
+  for (int r = 0; r < 6; ++r) {
+    const Scalar* row = U + 8 * r;
+    const double acc =
+        static_cast<double>(row[0]) * x[0] +
+        static_cast<double>(row[1]) * x[1] +
+        static_cast<double>(row[2]) * x[2] +
+        static_cast<double>(row[3]) * x[3] +
+        static_cast<double>(row[4]) * x[4] +
+        static_cast<double>(row[5]) * x[5];
+    y[r] -= acc;
+  }
+}
+#endif
+
 template <typename Scalar>
 void SolveSkyline(const BlockSkylinePadded<Scalar>& U,
                   const double* rhs,
@@ -1270,15 +1354,7 @@ void SolveSkyline(const BlockSkylinePadded<Scalar>& U,
     double y[6] = {x[6 * j + 0], x[6 * j + 1], x[6 * j + 2],
                    x[6 * j + 3], x[6 * j + 4], x[6 * j + 5]};
     for (int i = U.col_top[j]; i < j; ++i) {
-      const Scalar* Uij = U.Block(i, j);
-      const double* xi = x + 6 * i;
-      for (int r = 0; r < 6; ++r) {
-        const double xir = xi[r];
-        const Scalar* row = Uij + 8 * r;
-        for (int c = 0; c < 6; ++c) {
-          y[c] -= static_cast<double>(row[c]) * xir;
-        }
-      }
+      SubBlockTransVec(U.Block(i, j), x + 6 * i, y);
     }
     const Scalar* Ujj = U.Block(j, j);
     for (int r = 0; r < 6; ++r) {
@@ -1305,19 +1381,7 @@ void SolveSkyline(const BlockSkylinePadded<Scalar>& U,
     }
     for (int r = 0; r < 6; ++r) x[6 * j + r] = xj[r];
     for (int i = U.col_top[j]; i < j; ++i) {
-      const Scalar* Uij = U.Block(i, j);
-      double* xi = x + 6 * i;
-      for (int r = 0; r < 6; ++r) {
-        const Scalar* row = Uij + 8 * r;
-        const double acc =
-            static_cast<double>(row[0]) * xj[0] +
-            static_cast<double>(row[1]) * xj[1] +
-            static_cast<double>(row[2]) * xj[2] +
-            static_cast<double>(row[3]) * xj[3] +
-            static_cast<double>(row[4]) * xj[4] +
-            static_cast<double>(row[5]) * xj[5];
-        xi[r] -= acc;
-      }
+      SubBlockVec(U.Block(i, j), xj, x + 6 * i);
     }
   }
 }
