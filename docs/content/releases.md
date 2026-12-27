@@ -4,7 +4,7 @@ This page records **pyTheia** releases. It no longer mirrors the historical [The
 
 ---
 
-## 2.1.0 (unreleased) {#release-2-1-0}
+## 2.1.0 (2026-12-27) {#release-2-1-0}
 
 Faster bundle adjustment on ARM64.
 
