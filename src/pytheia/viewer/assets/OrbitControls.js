@@ -1,3 +1,4 @@
+// From three.js r160, Copyright 2010-2023 three.js authors, MIT License (see LICENSE.three.txt).
 import {
 	EventDispatcher,
 	MOUSE,

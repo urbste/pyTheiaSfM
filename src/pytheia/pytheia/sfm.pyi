@@ -2032,13 +2032,21 @@ class ViewGraph:
 
     def HasView(self, view_id: int) -> bool: ...
 
-    def RemoveView(self, view_id: int) -> bool: ...
+    def RemoveView(self, view_id: int) -> bool:
+        """
+        Removes the view and its edges. TwoViewInfo references returned earlier by
+        GetEdge() for these edges are invalid afterwards: do not use them again.
+        """
 
     def HasEdge(self, view_id_1: int, view_id_2: int) -> bool: ...
 
     def AddEdge(self, view_id_1: int, view_id_2: int, two_view_info: TwoViewInfo) -> None: ...
 
-    def RemoveEdge(self, view_id_1: int, view_id_2: int) -> bool: ...
+    def RemoveEdge(self, view_id_1: int, view_id_2: int) -> bool:
+        """
+        Removes the edge. A TwoViewInfo reference returned earlier by GetEdge() for
+        it is invalid afterwards: do not use it again.
+        """
 
     def NumViews(self) -> int: ...
 
@@ -2046,7 +2054,12 @@ class ViewGraph:
 
     def GetNeighborIdsForView(self, view_id: int) -> set[int]: ...
 
-    def GetEdge(self, view_id_1: int, view_id_2: int) -> TwoViewInfo: ...
+    def GetEdge(self, view_id_1: int, view_id_2: int) -> TwoViewInfo:
+        """
+        Returns a reference into the view graph, not a copy. It is invalid after
+        the edge is removed by RemoveEdge() or RemoveView(): using it then
+        crashes the interpreter.
+        """
 
     def GetAllEdges(self) -> dict[tuple[int, int], TwoViewInfo]: ...
 
@@ -2283,7 +2296,11 @@ class Reconstruction:
     @overload
     def AddView(self, view_name: str, group_id: int, timestamp: float) -> int: ...
 
-    def RemoveView(self, view_id: int) -> bool: ...
+    def RemoveView(self, view_id: int) -> bool:
+        """
+        Removes the view. References returned earlier by View() or MutableView()
+        for this view are invalid afterwards: do not use them again.
+        """
 
     def ViewIds(self) -> list[int]: ...
 
@@ -2298,7 +2315,11 @@ class Reconstruction:
     @overload
     def AddTrack(self, track: Iterable[tuple[int, Feature]]) -> int: ...
 
-    def RemoveTrack(self, track_id: int) -> bool: ...
+    def RemoveTrack(self, track_id: int) -> bool:
+        """
+        Removes the track. References returned earlier by Track() or MutableTrack()
+        for this track are invalid afterwards: do not use them again.
+        """
 
     def TrackIds(self) -> list[int]: ...
 
@@ -2312,13 +2333,29 @@ class Reconstruction:
 
     def CameraIntrinsicsGroupIds(self) -> set[int]: ...
 
-    def View(self, view_id: int) -> View: ...
+    def View(self, view_id: int) -> View:
+        """
+        Returns a reference into the reconstruction, not a copy. It is invalid
+        after RemoveView() of this view: using it then crashes the interpreter.
+        """
 
-    def MutableView(self, view_id: int) -> View: ...
+    def MutableView(self, view_id: int) -> View:
+        """
+        Returns a reference into the reconstruction, not a copy. It is invalid
+        after RemoveView() of this view: using it then crashes the interpreter.
+        """
 
-    def Track(self, track_id: int) -> Track: ...
+    def Track(self, track_id: int) -> Track:
+        """
+        Returns a reference into the reconstruction, not a copy. It is invalid
+        after RemoveTrack() of this track: using it then crashes the interpreter.
+        """
 
-    def MutableTrack(self, track_id: int) -> Track: ...
+    def MutableTrack(self, track_id: int) -> Track:
+        """
+        Returns a reference into the reconstruction, not a copy. It is invalid
+        after RemoveTrack() of this track: using it then crashes the interpreter.
+        """
 
     def GetViewsInCameraIntrinsicGroup(self, group_id: int) -> set[int]: ...
 

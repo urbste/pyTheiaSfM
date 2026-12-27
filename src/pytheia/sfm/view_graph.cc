@@ -127,7 +127,11 @@ void BindViewGraph(nb::module_& m) {
            &theia::ViewGraph::WriteToDisk,
            nb::arg("output_filepath"), ReleaseGil())
       .def("HasView", &theia::ViewGraph::HasView, nb::arg("view_id"))
-      .def("RemoveView", &theia::ViewGraph::RemoveView, nb::arg("view_id"))
+      .def("RemoveView",
+           &theia::ViewGraph::RemoveView,
+           nb::arg("view_id"),
+           "Removes the view and its edges. TwoViewInfo references returned earlier by\n"
+           "GetEdge() for these edges are invalid afterwards: do not use them again.")
       .def("HasEdge",
            &theia::ViewGraph::HasEdge,
            nb::arg("view_id_1"),
@@ -140,7 +144,9 @@ void BindViewGraph(nb::module_& m) {
       .def("RemoveEdge",
            &theia::ViewGraph::RemoveEdge,
            nb::arg("view_id_1"),
-           nb::arg("view_id_2"))
+           nb::arg("view_id_2"),
+           "Removes the edge. A TwoViewInfo reference returned earlier by GetEdge() for\n"
+           "it is invalid afterwards: do not use it again.")
       .def("NumViews", &theia::ViewGraph::NumViews)
       .def("NumEdges", &theia::ViewGraph::NumEdges)
       .def("GetNeighborIdsForView",
@@ -151,7 +157,10 @@ void BindViewGraph(nb::module_& m) {
            &theia::ViewGraph::GetEdge,
            nb::arg("view_id_1"),
            nb::arg("view_id_2"),
-           nb::rv_policy::reference_internal)
+           nb::rv_policy::reference_internal,
+           "Returns a reference into the view graph, not a copy. It is invalid after\n"
+           "the edge is removed by RemoveEdge() or RemoveView(): using it then\n"
+           "crashes the interpreter.")
       .def("GetAllEdges", &theia::ViewGraph::GetAllEdges);
 }
 

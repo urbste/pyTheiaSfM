@@ -38,6 +38,8 @@ Without sudo, add `-DCMAKE_INSTALL_PREFIX=$HOME/eigen` to the first `cmake` comm
 export CMAKE_ARGS="-DEigen3_DIR=$HOME/eigen/share/eigen3/cmake"
 ```
 
+A plain CMake build of the C++ library (without `PYTHON_BUILD`) uses link time optimization, which by default starts one job per core at link time and ignores `-j`; with GCC, limit it with `-DTHEIA_LTO_JOBS=2`.
+
 ## Installing the Python package {#section-python-package}
 
 The released wheels are for Linux x86_64 (manylinux_2_28):

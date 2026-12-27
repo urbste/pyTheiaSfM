@@ -334,16 +334,15 @@ Parameters and conventions: [Camera models](https://urbste.github.io/pyTheiaSfM/
 
 ## Pipeline
 
-```mermaid
-flowchart TD
-    M["Matches (yours)"] --> T["Two-view geometry<br/>5/7/8-point, homography, monodepth"]
-    T --> G["View graph, tracks"]
-    G --> R["Rotation averaging<br/>L1-L2, nonlinear, linear,<br/>Lagrange dual, hybrid"]
-    R --> P["Positions<br/>LUD, linear triplet, nonlinear,<br/>LiGT, ART, GLOMAP"]
-    P --> X["Triangulation"] --> B["Bundle adjustment"]
-    G -. "incremental" .-> X
-    G -. "init-free (experimental)" .-> B
-```
+1. **Matches** (yours).
+2. **Two-view geometry:** 5/7/8-point, homography, monodepth.
+3. **View graph and tracks.**
+4. **Rotation averaging:** L1-L2, nonlinear, linear, Lagrange dual, hybrid.
+5. **Positions:** LUD, linear triplet, nonlinear, LiGT, ART, GLOMAP.
+6. **Triangulation.**
+7. **Bundle adjustment.**
+
+Incremental SfM goes from the view graph to triangulation and skips steps 4 and 5. The initialization-free route (experimental) goes from the view graph to bundle adjustment.
 
 ## Documentation and contributing
 
