@@ -774,12 +774,12 @@ def _solve_constant_tracks(groups, bad, how, prior=False):
     )
 
 
-def _solve_edge(groups, threads):
+def _solve_edge(groups, threads, intrinsics="FOCAL_LENGTH"):
     recon, vids, _, _, edge_obs = _invalid_scene(
         groups, bad=False, edge=True, per_start=8
     )
     # xi and alpha stay constant, and with them the limit of the projection.
-    opts = _invalid_options(threads, "FOCAL_LENGTH")
+    opts = _invalid_options(threads, intrinsics)
     opts.use_depth_priors = False
     opts.max_num_iterations = 30
     constant = vids[:2] + vids[-1:]
@@ -814,6 +814,10 @@ def _invalid_worker(path):
         )
         for threads in _THREADS:
             out[f"{groups}/edge/{threads}"] = _solve_edge(groups, threads)
+            # The solver with constant intrinsics.
+            out[f"{groups}/fixed-edge/{threads}"] = _solve_edge(
+                groups, threads, "NONE"
+            )
     np.savez(path, **out)
 
 
@@ -831,7 +835,11 @@ def invalid_results(request, tmp_path_factory):
     )
     assert run.returncode == 0, run.stderr[-4000:]
     results = np.load(path)
-    solver = [l for l in run.stderr.splitlines() if "VarIntrinsics (" in l]
+    solver = [
+        l
+        for l in run.stderr.splitlines()
+        if "VarIntrinsics (" in l or "FastBundleAdjuster (" in l
+    ]
     assert len(solver) == len(results.files)
     if request.param == "1":
         assert all("scalar" in line for line in solver)
@@ -875,11 +883,14 @@ def test_point_prior_without_projectable_observation(invalid_results, groups):
     assert initial - clean[1] == pytest.approx(prior, rel=1e-6)
 
 
+@pytest.mark.parametrize("edge", ["edge", "fixed-edge"])
 @pytest.mark.parametrize("groups", _GROUPS)
-def test_no_step_makes_observations_unprojectable(invalid_results, groups):
+def test_no_step_makes_observations_unprojectable(
+    invalid_results, groups, edge
+):
     for threads in _THREADS:
         success, initial, final, projectable, total = invalid_results[
-            f"{groups}/edge/{threads}"
+            f"{groups}/{edge}/{threads}"
         ]
         assert success
         assert 0.0 < final < initial
