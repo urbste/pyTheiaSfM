@@ -35,10 +35,10 @@
 #ifndef THEIA_SFM_BUNDLE_ADJUSTMENT_ANGULAR_EPIPOLAR_ERROR_H_
 #define THEIA_SFM_BUNDLE_ADJUSTMENT_ANGULAR_EPIPOLAR_ERROR_H_
 
-#include <ceres/ceres.h>
-#include <ceres/rotation.h>
-
 #include <Eigen/Core>
+
+#include "theia/math/rotation_utils.h"
+#include "theia/opt/cost_function.h"
 
 namespace theia {
 
@@ -65,8 +65,8 @@ struct AngularEpipolarError {
 
     // Obtain rotation matrix.
     Eigen::Matrix<T, 3, 3> rotation_matrix;
-    ceres::AngleAxisToRotationMatrix(
-        rotation, ceres::ColumnMajorAdapter3x3(rotation_matrix.data()));
+    theia::AngleAxisToRotationMatrix(
+        rotation, theia::ColumnMajorAdapter3x3(rotation_matrix.data()));
 
     // Compute values A and B (Eq. 11 in the paper).
     Eigen::Map<const Eigen::Matrix<T, 3, 1> > translation_map(translation);
@@ -102,13 +102,13 @@ struct AngularEpipolarError {
     return true;
   }
 
-  static ceres::CostFunction* Create(const Eigen::Vector2d& feature1,
-                                     const Eigen::Vector2d& feature2) {
+  static theia::opt::CostFunction* Create(const Eigen::Vector2d& feature1,
+                                          const Eigen::Vector2d& feature2) {
     static const int kParameterSize = 3;
-    return new ceres::AutoDiffCostFunction<AngularEpipolarError,
-                                           1,
-                                           kParameterSize,
-                                           kParameterSize>(
+    return new theia::opt::AutoDiffCostFunction<AngularEpipolarError,
+                                                1,
+                                                kParameterSize,
+                                                kParameterSize>(
         new AngularEpipolarError(feature1, feature2));
   }
 

@@ -120,21 +120,40 @@ class NormalizedGraphCut {
     //
     // This can be solved using Rayleigh iterations with a sparse eigensolver.
     const Eigen::SparseMatrix<double> lhs = node_weight_ - edge_weight_;
-    Spectra::SparseSymMatProd<double> lhs_op(lhs);
-    Spectra::SparseCholesky<double> rhs_op(node_weight_);
-    Spectra::SymGEigsSolver<Spectra::SparseSymMatProd<double>,
-                            Spectra::SparseCholesky<double>,
-                            Spectra::GEigsMode::Cholesky>
-        eigs(lhs_op, rhs_op, 2, 10);
-    eigs.init();
-    eigs.compute(Spectra::SortRule::SmallestMagn);
-    if (eigs.info() != Spectra::CompInfo::Successful) {
-      return false;
+    // We only care about the eigenvector corresponding to the 2nd smallest
+    // eigenvalue.
+    Eigen::VectorXd y;
+    // Spectra requires nev < ncv <= n, so tiny graphs use a dense solver.
+    static const int kNumLanczosVectors = 10;
+    if (lhs.rows() >= kNumLanczosVectors) {
+      Spectra::SparseSymMatProd<double> lhs_op(lhs);
+      Spectra::SparseCholesky<double> rhs_op(node_weight_);
+      Spectra::SymGEigsSolver<Spectra::SparseSymMatProd<double>,
+                              Spectra::SparseCholesky<double>,
+                              Spectra::GEigsMode::Cholesky>
+          eigs(lhs_op, rhs_op, 2, kNumLanczosVectors);
+      eigs.init();
+      eigs.compute(Spectra::SortRule::SmallestMagn);
+      if (eigs.info() != Spectra::CompInfo::Successful) {
+        return false;
+      }
+      // The eigenvalues appear in decreasing order.
+      y = eigs.eigenvectors().col(0);
+    } else {
+      // A cut needs at least two nodes.
+      if (lhs.rows() < 2) {
+        return false;
+      }
+      const Eigen::MatrixXd dense_lhs(lhs);
+      const Eigen::MatrixXd dense_rhs(node_weight_);
+      const Eigen::GeneralizedSelfAdjointEigenSolver<Eigen::MatrixXd> eigs(
+          dense_lhs, dense_rhs);
+      if (eigs.info() != Eigen::Success) {
+        return false;
+      }
+      // The eigenvalues appear in increasing order.
+      y = eigs.eigenvectors().col(1);
     }
-
-    // The eigenvalues will appear in decreasing order. We only care about the
-    // eigenvector corresponding to the 2nd smallest eigenvalue.
-    const Eigen::VectorXd& y = eigs.eigenvectors().col(0);
     FindOptimalCut(y, subgraph1, subgraph2, cost_or_null);
 
     return true;
@@ -168,7 +187,7 @@ class NormalizedGraphCut {
   void ComputeFirstAndThirdQuantiles(const Eigen::VectorXd& y,
                                      double* first_quantile,
                                      double* third_quantile) {
-    CHECK_GE(y.size(), 4);
+    CHECK_GE(y.size(), 2);
 
     std::vector<double> y_values;
     for (int i = 0; i < y.size(); i++) {

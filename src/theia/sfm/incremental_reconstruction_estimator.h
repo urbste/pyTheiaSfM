@@ -36,6 +36,7 @@
 #define THEIA_SFM_INCREMENTAL_RECONSTRUCTION_ESTIMATOR_H_
 
 #include <unordered_map>
+#include <unordered_set>
 #include <vector>
 
 #include "theia/sfm/bundle_adjustment/bundle_adjustment.h"
@@ -44,12 +45,14 @@
 #include "theia/sfm/reconstruction_estimator.h"
 #include "theia/sfm/reconstruction_estimator_options.h"
 #include "theia/sfm/types.h"
+#include "theia/sfm/visibility_pyramid.h"
 #include "theia/solvers/sample_consensus_estimator.h"
 #include "theia/util/util.h"
 
 namespace theia {
 
 class Reconstruction;
+class Track;
 class ViewGraph;
 
 // Estimates the camera position and 3D structure of the scene using an
@@ -140,6 +143,29 @@ class IncrementalReconstructionEstimator : public ReconstructionEstimator {
   // unestimated.
   void SetUnderconstrainedAsUnestimated();
 
+  // Initializes incremental visibility pyramids for all currently unlocalized
+  // views and populates them with all currently estimated tracks.
+  void InitializeVisibilityPyramids();
+
+  // Adds a single unlocalized view's visibility pyramid populated from all
+  // currently estimated tracks observed by the view.
+  void AddViewToVisibilityPyramids(const ViewId view_id);
+
+  // Incrementally adds newly estimated tracks to unlocalized view pyramids.
+  void AddTrackToVisibilityPyramids(const TrackId track_id);
+  void AddTracksToVisibilityPyramids(
+      const std::unordered_set<TrackId>& track_ids);
+
+  // Removes a track's observations from all unlocalized view pyramids.
+  void RemoveTrackObservationsFromVisibilityPyramids(const TrackId track_id,
+                                                     const Track& track);
+
+  // Removes any tracks in |pyramid_estimated_tracks_| (or in the given subset)
+  // that are no longer estimated from |unlocalized_view_pyramids_|.
+  void RemoveUnestimatedTracksFromVisibilityPyramids();
+  void RemoveUnestimatedTracksFromVisibilityPyramids(
+      const std::unordered_set<TrackId>& candidate_tracks);
+
   ViewGraph* view_graph_;
   Reconstruction* reconstruction_;
 
@@ -153,6 +179,13 @@ class IncrementalReconstructionEstimator : public ReconstructionEstimator {
 
   // A container to keep track of which views need to be localized.
   std::unordered_set<ViewId> unlocalized_views_;
+
+  // Incrementally maintained visibility pyramids for unlocalized views with
+  // valid image dimensions, plus the set of estimated tracks currently
+  // accounted for in those pyramids.
+  std::unordered_map<ViewId, VisibilityPyramid> unlocalized_view_pyramids_;
+  std::unordered_set<TrackId> pyramid_estimated_tracks_;
+  bool visibility_pyramids_initialized_ = false;
 
   // An *ordered* container to keep track of which views have been added to the
   // reconstruction. This is used to determine which views are optimized during

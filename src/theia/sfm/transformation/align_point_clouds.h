@@ -37,9 +37,10 @@
 
 #include <Eigen/Core>
 #include <vector>
-#include <ceres/ceres.h>
 #include <sophus/sim3.hpp>
 #include <sophus/types.hpp>
+
+#include "theia/opt/solver_types.h"
 
 namespace theia {
 
@@ -94,8 +95,8 @@ struct Sim3AlignmentOptions {
   const std::vector<double>* point_weights = nullptr;
   
   // Solver options
-  ceres::LinearSolverType linear_solver_type = ceres::SPARSE_SCHUR;
-  ceres::MinimizerType minimizer_type = ceres::TRUST_REGION;
+  theia::opt::LinearSolverType linear_solver_type = theia::opt::SPARSE_SCHUR;
+  theia::opt::MinimizerType minimizer_type = theia::opt::TRUST_REGION;
   int max_iterations = 100;
   bool verbose = false;
 

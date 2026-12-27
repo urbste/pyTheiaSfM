@@ -50,7 +50,7 @@ These wrap [`align_reconstructions.h`](https://github.com/urbste/pyTheiaSfM/blob
 
 ## Cross-reconstruction Sim(3) pose graph (Python) {#transformations-pose-graph}
 
-**Pose-graph alignment** fuses a **fixed** reference reconstruction (segment / map) with a **variable** reconstruction (run) using sparse **keyframes** and measured **Sim(3)** constraints. Optimization is a standalone **Ceres** problem; it does **not** call `BundleAdjustReconstruction` or change global SfM estimators.
+**Pose-graph alignment** fuses a **fixed** reference reconstruction (segment / map) with a **variable** reconstruction (run) using sparse **keyframes** and measured **Sim(3)** constraints. Optimization is a standalone nonlinear least-squares problem (`theia::opt`); it does **not** call `BundleAdjustReconstruction` or change global SfM estimators.
 
 Typical use: align a localized or partial run to a segment map when you have relative odometry between run keyframes and absolute PnP poses of run cameras in the segment frame.
 
@@ -91,8 +91,8 @@ Bundle edges in **`CrossReconstructionConstraints`**: `variable_keyframe_view_id
 | `scale_smooth_weight` | `0.1` | Weight for auto scale-smoothness edges. |
 | `huber_delta_anchor` | `1.0` | Huber loss on anchors (`0` disables robust loss). |
 | `auto_scale_smoothness` | `True` | Add scale-smoothness along consecutive variable keyframes. |
-| `max_num_iterations` | `50` | Ceres iteration limit. |
-| `verbose` | `False` | Ceres logging. |
+| `max_num_iterations` | `50` | Solver iteration limit. |
+| `verbose` | `False` | Solver logging. |
 | `debug_cost_breakdown` | `False` | Log per-block costs and finiteness checks. |
 
 **`CrossReconstructionPoseGraphSummary`**: `success`, `initial_cost`, `final_cost`, `num_iterations`, `poses_finite_before` / `poses_finite_after`, and squared residual costs per edge family (`sequential_residual_cost`, `anchor_residual_cost`, `scale_smooth_residual_cost`).
@@ -162,12 +162,12 @@ C++ reference: [`cross_reconstruction_sim3_pose_graph_optimizer.h`](https://gith
 | `TransformReconstruction(reconstruction, R, t, scale)` | Apply \((\mathbf{R}, \mathbf{t}, s)\) to all **estimated** views and tracks **in place**. |
 | `TransformReconstruction4(reconstruction, T4)` | Same using a **`4×4`** matrix: **`T4[:3,:3]`** = \(\mathbf{R}\), **`T4[:3,3]`** = \(\mathbf{t}\), **`T4[3,3]`** = **scale** (Theia packs Sim3 this way, not a standard \([R|t; 0\,0\,0\,1]\) rigid block alone). |
 
-## Ceres-based Sim3 point cloud alignment {#transformations-optimize-sim3}
+## Nonlinear Sim3 point cloud alignment {#transformations-optimize-sim3}
 
-**`OptimizeAlignmentSim3(source_points, target_points, options)`** aligns two point clouds with **Sim(3)**: unless you pass an initial guess via **`Sim3AlignmentOptions.set_initial_sim3_params`**, it **initializes with weighted Umeyama** and then runs **Ceres** refinement (point-to-point, robust, or point-to-plane per **`alignment_type`**).
+**`OptimizeAlignmentSim3(source_points, target_points, options)`** aligns two point clouds with **Sim(3)**: unless you pass an initial guess via **`Sim3AlignmentOptions.set_initial_sim3_params`**, it **initializes with weighted Umeyama** and then runs a nonlinear least-squares refinement (point-to-point, robust, or point-to-plane per **`alignment_type`**).
 
 - **`Sim3AlignmentType`:** `POINT_TO_POINT`, `ROBUST_POINT_TO_POINT`, `POINT_TO_PLANE`
-- **`Sim3AlignmentOptions`:** alignment type, Huber / outlier thresholds, `max_iterations`, per-point weights (`set_point_weights`), optional target normals for point-to-plane (`set_target_normals`), optional initial Sim3 (`set_initial_sim3_params`), Ceres-related fields on the C++ struct
+- **`Sim3AlignmentOptions`:** alignment type, Huber / outlier thresholds, `max_iterations`, per-point weights (`set_point_weights`), optional target normals for point-to-plane (`set_target_normals`), optional initial Sim3 (`set_initial_sim3_params`), solver fields on the C++ struct
 - **`Sim3AlignmentSummary`:** `success`, `sim3_params` (7-vector), `alignment_error`, `num_iterations`, `final_cost`
 
 **Parameterization helpers** ([`Sophus::Sim3`](https://github.com/strasdat/Sophus)):

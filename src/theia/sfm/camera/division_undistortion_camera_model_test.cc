@@ -35,7 +35,6 @@
 #include <Eigen/Dense>
 
 #include "gtest/gtest.h"
-#include <ceres/rotation.h>
 #include <math.h>
 
 #include "theia/math/util.h"

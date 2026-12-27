@@ -4,14 +4,14 @@
 #ifndef THEIA_SFM_BUNDLE_ADJUSTMENT_FUNDAMENTAL_MATRIX_PARAMETERIZATION_H_
 #define THEIA_SFM_BUNDLE_ADJUSTMENT_FUNDAMENTAL_MATRIX_PARAMETERIZATION_H_
 
-#include <ceres/ceres.h>
-#include <ceres/rotation.h>
 #include <Eigen/Dense>
 #include <Eigen/SVD>
 
+#include "theia/math/rotation_utils.h"
+
 namespace theia {
 
-// Functor for ceres::AutoDiffManifold: ambient 9, tangent 7.
+// Functor for theia::opt::AutoDiffManifold: ambient 9, tangent 7.
 struct FundamentalMatrixParametrization {
   template <typename T>
   bool Plus(const T* x, const T* delta, T* x_plus_delta) const {
@@ -23,8 +23,8 @@ struct FundamentalMatrixParametrization {
     const Eigen::Map<const Eigen::Matrix<T, 7, 1>> delta_(delta);
 
     Mat3T R1, R2;
-    ceres::AngleAxisToRotationMatrix(delta_.segment(0, 3).data(), R1.data());
-    ceres::AngleAxisToRotationMatrix(delta_.segment(3, 3).data(), R2.data());
+    theia::AngleAxisToRotationMatrix(delta_.segment(0, 3).data(), R1.data());
+    theia::AngleAxisToRotationMatrix(delta_.segment(3, 3).data(), R2.data());
 
     Eigen::JacobiSVD<Mat3T> svd(F,
         Eigen::ComputeFullV | Eigen::ComputeFullU);
@@ -62,8 +62,8 @@ struct FundamentalMatrixParametrization {
     Mat3T R1 = U_x.transpose() * U_y;
     Mat3T R2 = V_x.transpose() * V_y;
     T angle_axis_1[3], angle_axis_2[3];
-    ceres::RotationMatrixToAngleAxis(R1.data(), angle_axis_1);
-    ceres::RotationMatrixToAngleAxis(R2.data(), angle_axis_2);
+    theia::RotationMatrixToAngleAxis(R1.data(), angle_axis_1);
+    theia::RotationMatrixToAngleAxis(R2.data(), angle_axis_2);
     result(0) = angle_axis_1[0];
     result(1) = angle_axis_1[1];
     result(2) = angle_axis_1[2];

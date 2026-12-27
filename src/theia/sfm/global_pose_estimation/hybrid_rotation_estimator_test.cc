@@ -34,8 +34,6 @@
 
 #include "theia/sfm/global_pose_estimation/hybrid_rotation_estimator.h"
 
-#include <ceres/rotation.h>
-
 #include <Eigen/Core>
 #include <Eigen/Dense>
 #include <cstring>

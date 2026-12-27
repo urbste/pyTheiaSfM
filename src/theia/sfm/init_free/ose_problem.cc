@@ -3,7 +3,6 @@
 
 #include "theia/sfm/init_free/ose_problem.h"
 
-#include <ceres/rotation.h>
 #include <Eigen/Geometry>
 #include <glog/logging.h>
 
@@ -12,6 +11,7 @@
 #include <unordered_map>
 #include <unordered_set>
 
+#include "theia/math/rotation_utils.h"
 #include "theia/sfm/camera/camera.h"
 #include "theia/sfm/init_free/parallel_for.h"
 #include "theia/sfm/init_free/rotation_weighting.h"
@@ -343,9 +343,9 @@ bool BuildOseProblem(const Reconstruction& reconstruction,
       OseRotationTerm term;
       term.camera_a = second->second;
       term.camera_b = first->second;
-      ceres::AngleAxisToRotationMatrix(
+      theia::AngleAxisToRotationMatrix(
           info->rotation_2.data(),
-          ceres::ColumnMajorAdapter3x3(term.relative_rotation.data()));
+          theia::ColumnMajorAdapter3x3(term.relative_rotation.data()));
       term.weight = options.rotation_weight;
       term.center_a_in_b = info->position_2;
       problem->rotation_terms.push_back(term);

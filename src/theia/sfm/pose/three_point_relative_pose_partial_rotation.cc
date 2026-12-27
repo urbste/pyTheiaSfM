@@ -214,7 +214,7 @@ void ThreePointRelativePosePartialRotation(
     // constraint, after substituting identity for the rotation matrix.
     eigenvectors.clear();
 
-    JacobiSVD<Matrix3d> svd = M.jacobiSvd(Eigen::ComputeFullV);
+    const auto svd = M.jacobiSvd<Eigen::ComputeFullV>();
     const Vector3d eigenvector(svd.matrixV().col(2));
 
     soln_rotations->push_back(Quaterniond(AngleAxisd(0.0, axis)));

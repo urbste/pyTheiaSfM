@@ -275,7 +275,7 @@ bool TwoViewMatchGeometricVerification::BundleAdjustRelativePose(
   // Bundle adjust the relative pose and points.
   TwoViewBundleAdjustmentOptions two_view_ba_options;
   two_view_ba_options.ba_options.verbose = false;
-  two_view_ba_options.ba_options.linear_solver_type = ceres::DENSE_SCHUR;
+  two_view_ba_options.ba_options.linear_solver_type = theia::opt::DENSE_SCHUR;
   two_view_ba_options.constant_camera1_intrinsics =
       intrinsics1_.focal_length.is_set;
   two_view_ba_options.constant_camera2_intrinsics =

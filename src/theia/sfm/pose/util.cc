@@ -70,16 +70,41 @@ double SquaredSampsonDistance(const Matrix3d& F,
 std::vector<double> SquaredSampsonDistances(const Matrix3d& F,
                                             const Eigen::Matrix3Xd& x1,
                                             const Eigen::Matrix3Xd& x2) {
-  const Eigen::Matrix3Xd Fx1 = F * x1;
-  const Eigen::Matrix3Xd Ftx2 = F.transpose() * x2;
-  const Eigen::RowVectorXd numerator =
-      (x2.array() * Fx1.array()).colwise().sum();
-  const Eigen::RowVectorXd denominator =
-      Fx1.topRows<2>().colwise().squaredNorm() +
-      Ftx2.topRows<2>().colwise().squaredNorm();
-  const Eigen::RowVectorXd sq_dist =
-      numerator.array().square() / denominator.array();
-  return std::vector<double>(sq_dist.data(), sq_dist.data() + sq_dist.size());
+  const Eigen::Index n = x1.cols();
+  CHECK_EQ(n, x2.cols());
+  std::vector<double> sq_dist(static_cast<size_t>(n));
+  if (n == 0) {
+    return sq_dist;
+  }
+
+  const double f00 = F(0, 0), f01 = F(0, 1), f02 = F(0, 2);
+  const double f10 = F(1, 0), f11 = F(1, 1), f12 = F(1, 2);
+  const double f20 = F(2, 0), f21 = F(2, 1), f22 = F(2, 2);
+
+  const double* p1 = x1.data();
+  const double* p2 = x2.data();
+  double* out = sq_dist.data();
+
+  for (Eigen::Index i = 0; i < n; ++i) {
+    const double u1 = p1[3 * i + 0];
+    const double v1 = p1[3 * i + 1];
+    const double w1 = p1[3 * i + 2];
+    const double u2 = p2[3 * i + 0];
+    const double v2 = p2[3 * i + 1];
+    const double w2 = p2[3 * i + 2];
+
+    const double fx0 = f00 * u1 + f01 * v1 + f02 * w1;
+    const double fx1 = f10 * u1 + f11 * v1 + f12 * w1;
+    const double fx2 = f20 * u1 + f21 * v1 + f22 * w1;
+
+    const double ftx0 = f00 * u2 + f10 * v2 + f20 * w2;
+    const double ftx1 = f01 * u2 + f11 * v2 + f21 * w2;
+
+    const double num = u2 * fx0 + v2 * fx1 + w2 * fx2;
+    const double denom = fx0 * fx0 + fx1 * fx1 + ftx0 * ftx0 + ftx1 * ftx1;
+    out[i] = (num * num) / denom;
+  }
+  return sq_dist;
 }
 
 Eigen::Matrix3d CrossProductMatrix(const Vector3d& cross_vec) {

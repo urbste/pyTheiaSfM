@@ -12,10 +12,10 @@
 #include <cereal/cereal.hpp>
 #include <cereal/types/base_class.hpp>
 #include <cereal/types/polymorphic.hpp>
-#include <ceres/jet.h>
 #include <stdint.h>
 #include <vector>
 
+#include "theia/math/jet.h"
 #include "theia/sfm/camera/camera_intrinsics_model.h"
 #include "theia/sfm/camera/distortion_inversion.h"
 #include "theia/sfm/camera_intrinsics_prior.h"
@@ -42,7 +42,7 @@ class RadialFisheyeCameraModel : public CameraIntrinsicsModel {
   RadialFisheyeCameraModel();
   ~RadialFisheyeCameraModel() {}
 
-  static const int kIntrinsicsSize = 6;
+  static constexpr int kIntrinsicsSize = 6;
 
   enum InternalParametersIndex {
     FOCAL_LENGTH = 0,

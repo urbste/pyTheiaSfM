@@ -36,12 +36,12 @@
 
 #include <Eigen/Core>
 #include <Eigen/LU>
-#include <ceres/rotation.h>
 
 #include <algorithm>
 #include <unordered_map>
 #include <vector>
 
+#include "theia/math/rotation_utils.h"
 #include "theia/sfm/pose/util.h"
 #include "theia/sfm/types.h"
 #include "theia/sfm/view_graph/view_graph.h"
@@ -64,9 +64,9 @@ void FormAngleMeasurementMatrix(
     // Get t_{i,j} and rotate it such that it is oriented in the global
     // reference frame.
     Eigen::Matrix3d world_to_view1_rotation;
-    ceres::AngleAxisToRotationMatrix(
+    theia::AngleAxisToRotationMatrix(
         FindOrDie(orientations, view_pair.first.first).data(),
-        ceres::ColumnMajorAdapter3x3(world_to_view1_rotation.data()));
+        theia::ColumnMajorAdapter3x3(world_to_view1_rotation.data()));
     const Eigen::Vector3d rotated_translation =
         world_to_view1_rotation.transpose() * view_pair.second.position_2;
     const Eigen::Matrix3d cross_product_mat =

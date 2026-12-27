@@ -26,7 +26,8 @@ pybind11_add_module(${PACKAGE_NAME}
     ${PY_ALL_HEADER_FILES} ${PY_ALL_SOURCE_FILES})
 
 # Same build-tree paths as libTHEIA (PRIVATE there, so they do not propagate).
-target_include_directories(${PACKAGE_NAME} PRIVATE
+target_include_directories(${PACKAGE_NAME} BEFORE PRIVATE
+  $<BUILD_INTERFACE:${CMAKE_SOURCE_DIR}/libraries/miniglog>
   $<BUILD_INTERFACE:${CMAKE_SOURCE_DIR}>
   $<BUILD_INTERFACE:${CMAKE_SOURCE_DIR}/include>
   $<BUILD_INTERFACE:${CMAKE_SOURCE_DIR}/src>
@@ -38,9 +39,6 @@ target_include_directories(${PACKAGE_NAME} PRIVATE
 )
 
 target_link_libraries(${PACKAGE_NAME} PRIVATE ${CMAKE_PROJECT_NAME})
-target_compile_definitions(${PACKAGE_NAME} PRIVATE
-  THEIA_CERES_HAS_CUDA_DENSE=${THEIA_CERES_HAS_CUDA_DENSE_VALUE}
-  THEIA_CERES_HAS_CUDA_SPARSE=${THEIA_CERES_HAS_CUDA_SPARSE_VALUE})
 if (WIN32)
     target_link_options(${PACKAGE_NAME} PUBLIC "/force:multiple")
 endif()

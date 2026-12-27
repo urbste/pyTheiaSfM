@@ -8,8 +8,8 @@
 #include <memory>
 #include <vector>
 
-#include <ceres/ceres.h>
-
+#include "theia/opt/loss_function.h"
+#include "theia/opt/problem.h"
 #include "theia/sfm/reconstruction.h"
 #include "theia/sfm/transformation/cross_reconstruction_pose_graph_types.h"
 #include "theia/sfm/types.h"
@@ -66,9 +66,9 @@ class CrossReconstructionSim3PoseGraphOptimizer {
   Sim3LieMap variable_lies_;
   std::vector<ViewId> variable_keyframe_order_;
 
-  std::unique_ptr<ceres::Problem> problem_;
-  // Non-owning; ceres::Problem deletes these in ~Problem.
-  std::vector<ceres::LossFunction*> anchor_losses_;
+  std::unique_ptr<theia::opt::Problem> problem_;
+  // Non-owning; theia::opt::Problem deletes these in ~Problem.
+  std::vector<theia::opt::LossFunction*> anchor_losses_;
 
   int num_sequential_residuals_ = 0;
   int num_anchor_residuals_ = 0;

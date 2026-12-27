@@ -35,9 +35,9 @@
 #include <Eigen/Dense>
 
 #include "gtest/gtest.h"
-#include <ceres/rotation.h>
 #include <math.h>
 
+#include "theia/math/rotation_utils.h"
 #include "theia/sfm/camera/camera.h"
 #include "theia/sfm/camera/camera_intrinsics_model.h"
 #include "theia/sfm/camera/pinhole_camera_model.h"
@@ -124,7 +124,7 @@ TEST(Camera, ExternalParameterGettersAndSetters) {
   Vector3d gt_angle_axis(1.0, 1.0, 1.0);
   gt_angle_axis = Vector3d(0.3, 0.7, 0.4);
   Matrix3d gt_rotation_matrix;
-  ceres::AngleAxisToRotationMatrix(gt_angle_axis.data(),
+  theia::AngleAxisToRotationMatrix(gt_angle_axis.data(),
                                    gt_rotation_matrix.data());
   camera.SetOrientationFromRotationMatrix(gt_rotation_matrix);
   EXPECT_LT((camera.GetOrientationAsAngleAxis() - gt_angle_axis).squaredNorm(),
@@ -135,7 +135,7 @@ TEST(Camera, ExternalParameterGettersAndSetters) {
 
   // Check that rotation matrix getter/setters work.
   gt_angle_axis = Vector3d(0.3, 0.7, 0.4);
-  ceres::AngleAxisToRotationMatrix(gt_angle_axis.data(),
+  theia::AngleAxisToRotationMatrix(gt_angle_axis.data(),
                                    gt_rotation_matrix.data());
   camera.SetOrientationFromRotationMatrix(gt_rotation_matrix);
   EXPECT_LT((camera.GetOrientationAsAngleAxis() - gt_angle_axis).squaredNorm(),

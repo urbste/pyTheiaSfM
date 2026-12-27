@@ -123,7 +123,7 @@ pytheia sfm --list-options
 
 ## Native applications
 
-The same workflows are available as native C++ programs, built only with `BUILD_APPS` (off by default and not part of the Python wheel). They need the same system dependencies as the library (Eigen, Ceres 2.x, gflags, glog); the rapidjson copy that ships with cereal is used for JSON.
+The same workflows are available as native C++ programs, built only with `BUILD_APPS` (off by default and not part of the Python wheel). They need the same system dependencies as the library (Eigen and the system thread library); the rapidjson copy that ships with cereal is used for JSON.
 
 ```bash
 mkdir build_apps && cd build_apps
@@ -147,12 +147,12 @@ The SfM binaries read and write the same directories as `pytheia sfm`: `--input 
 
 Differences from the Python CLI:
 
-- Flags are parsed by gflags, which accepts `-` and `_` interchangeably: `--list_options` and `--list-options` are the same flag.
+- Flag names treat `-` and `_` the same: `--list_options` and `--list-options` are the same flag.
 - `--set` may be repeated, and `--set=key=value` works as well.
 - `intrinsics_to_optimize` also accepts combinations such as `FOCAL_LENGTH|RADIAL_DISTORTION` (quote them in the shell). The Python CLI accepts only the single named members.
 - The random generator in `ReconstructionEstimatorOptions.rng` cannot be set from a file or `--set`; use `--seed`.
 - `theia_convert` writes `transforms` (instant-ngp / gsplat style `transforms.json`), which the Python CLI does not offer.
-- Log messages go to stderr (glog). Use `--minloglevel=2` to hide the INFO lines.
+- Log messages go to stderr. Use `--minloglevel=2` to hide the INFO and WARNING lines, and `--v=N` for verbose messages (see [Logging](building.md#section-logging)).
 - Exit status is the same: `0` success, `1` runtime failure, `2` usage error.
 
 Examples:

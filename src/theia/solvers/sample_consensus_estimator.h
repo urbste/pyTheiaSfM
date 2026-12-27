@@ -37,6 +37,7 @@
 
 #include <algorithm>
 #include <cmath>
+#include <cstdint>
 #include <glog/logging.h>
 #include <limits>
 #include <memory>
@@ -139,8 +140,6 @@ struct RansacParameters {
   // is rejected. Notice that if the pose solver returns multiple poses, then
   // at most one pose is correct. If the selected match is correct, then only
   // the correct pose will pass the test. Per default, the test is disabled.
-  //
-  // NOTE: Not currently implemented!
   bool use_Tdd_test;
 
   // Use the Sturm-sequence-based 5-point solver (ported from PoseLib,
@@ -375,6 +374,19 @@ bool SampleConsensusEstimator<ModelEstimator>::Estimate(
   std::vector<Model> temp_models;
   std::vector<int> inlier_indices;
 
+  const bool use_fast_score =
+      quality_measurement_->SupportsDirectScoring() &&
+      estimator_.SupportsFastScore();
+  const bool use_mle = quality_measurement_->IsMle();
+  const bool use_tdd_test =
+      ransac_params_.use_Tdd_test &&
+      data.size() > static_cast<size_t>(estimator_.SampleSize());
+  uint64_t tdd_state =
+      0x9e3779b97f4a7c15ULL ^ static_cast<uint64_t>(data.size());
+  if (tdd_state == 0) {
+    tdd_state = 0x9e3779b97f4a7c15ULL;
+  }
+
   for (summary->num_iterations = 0; summary->num_iterations < max_iterations;
        summary->num_iterations++) {
     // Sample subset. Proceed if successfully sampled.
@@ -396,55 +408,116 @@ bool SampleConsensusEstimator<ModelEstimator>::Estimate(
       continue;
     }
 
-    // Calculate residuals from estimated model.
+    // Pick one verification point outside the minimal sample for the T_{1,1}
+    // pre-test (Chum & Matas, BMVC 2002) if enabled.
+    int test_idx = -1;
+    if (use_tdd_test && data_subset_indices.size() < data.size()) {
+      const int n = static_cast<int>(data.size());
+      auto in_subset = [&data_subset_indices](const int idx) {
+        return std::find(data_subset_indices.begin(),
+                         data_subset_indices.end(),
+                         idx) != data_subset_indices.end();
+      };
+      constexpr int kMaxTddDraws = 64;
+      for (int attempt = 0; attempt < kMaxTddDraws; ++attempt) {
+        int cand;
+        if (ransac_params_.rng != nullptr) {
+          cand = ransac_params_.rng->RandInt(0, n - 1);
+        } else {
+          tdd_state ^= tdd_state << 13;
+          tdd_state ^= tdd_state >> 7;
+          tdd_state ^= tdd_state << 17;
+          cand = static_cast<int>(tdd_state % static_cast<uint64_t>(n));
+        }
+        if (!in_subset(cand)) {
+          test_idx = cand;
+          break;
+        }
+      }
+      if (test_idx < 0) {
+        for (int idx = 0; idx < n; ++idx) {
+          if (!in_subset(idx)) {
+            test_idx = idx;
+            break;
+          }
+        }
+      }
+    }
+
+    // Score each candidate model.
     for (const Model& temp_model : temp_models) {
-      const std::vector<double> residuals =
-          estimator_.Residuals(data, temp_model);
+      if (test_idx >= 0 &&
+          !(estimator_.Error(data[test_idx], temp_model) <
+            ransac_params_.error_thresh)) {
+        continue;
+      }
 
-      // Count-only cost: avoids building the inlier index vector for models
-      // that do not end up beating the current best (the vast majority).
-      const double sample_cost = quality_measurement_->ComputeCost(residuals);
+      double sample_cost;
+      if (use_fast_score) {
+        sample_cost = estimator_.FastScore(
+            data, temp_model, ransac_params_.error_thresh, use_mle, best_cost);
+        if (!(sample_cost < best_cost)) {
+          continue;
+        }
+        // Only for the rare winning model, compute full residuals and inlier
+        // indices for LO-RANSAC and the stopping criterion.
+        const std::vector<double> residuals =
+            estimator_.Residuals(data, temp_model);
+        inlier_indices.clear();
+        sample_cost =
+            quality_measurement_->ComputeCost(residuals, &inlier_indices);
+        if (!(sample_cost < best_cost)) {
+          continue;
+        }
+      } else {
+        const std::vector<double> residuals =
+            estimator_.Residuals(data, temp_model);
 
-      // Update best model if error is the best we have seen.
-      if (sample_cost < best_cost) {
+        // Count-only cost: avoids building the inlier index vector for models
+        // that do not end up beating the current best (the vast majority).
+        sample_cost = quality_measurement_->ComputeCost(residuals);
+        if (!(sample_cost < best_cost)) {
+          continue;
+        }
+
         // Only now, for the (rare) winning model, pay for the inlier index
         // vector -- it is needed below for LO-RANSAC and the iteration
         // stopping criterion.
         inlier_indices.clear();
         quality_measurement_->ComputeCost(residuals, &inlier_indices);
-
-        *best_model = temp_model;
-        best_cost = sample_cost;
-        const double inlier_ratio =
-            static_cast<double>(inlier_indices.size()) /
-            static_cast<double>(data.size());
-
-        if (inlier_ratio <
-            estimator_.SampleSize() / static_cast<double>(data.size())) {
-          continue;
-        }
-
-        if (ransac_params_.use_lo &&
-            summary->num_iterations >= ransac_params_.lo_start_iterations) {
-          LocallyOptimize(data, best_model, &best_cost, &inlier_indices,
-                          summary);
-        }
-        const double refined_inlier_ratio =
-            static_cast<double>(inlier_indices.size()) /
-            static_cast<double>(data.size());
-
-        // A better cost does not guarantee a higher inlier ratio (i.e, the MLE
-        // case) so we only update the max iterations if the number decreases.
-        max_iterations = std::min(
-            ComputeMaxIterations(estimator_.SampleSize(),
-                                 refined_inlier_ratio,
-                                 log_failure_prob,
-                                 data.size()),
-            max_iterations);
-
-        VLOG(3) << "Inlier ratio = " << refined_inlier_ratio
-                << " and max number of iterations = " << max_iterations;
       }
+
+      *best_model = temp_model;
+      best_cost = sample_cost;
+      const double inlier_ratio =
+          static_cast<double>(inlier_indices.size()) /
+          static_cast<double>(data.size());
+
+      if (inlier_ratio <
+          estimator_.SampleSize() / static_cast<double>(data.size())) {
+        continue;
+      }
+
+      if (ransac_params_.use_lo &&
+          summary->num_iterations >= ransac_params_.lo_start_iterations) {
+        LocallyOptimize(data, best_model, &best_cost, &inlier_indices,
+                        summary);
+      }
+      const double refined_inlier_ratio =
+          static_cast<double>(inlier_indices.size()) /
+          static_cast<double>(data.size());
+
+      // A better cost does not guarantee a higher inlier ratio (i.e, the MLE
+      // case) so we only update the max iterations if the number decreases.
+      max_iterations = std::min(
+          ComputeMaxIterations(estimator_.SampleSize(),
+                               refined_inlier_ratio,
+                               log_failure_prob,
+                               data.size()),
+          max_iterations);
+
+      VLOG(3) << "Inlier ratio = " << refined_inlier_ratio
+              << " and max number of iterations = " << max_iterations;
     }
   }
 

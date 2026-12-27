@@ -3,7 +3,6 @@
 
 #include "theia/sfm/estimators/estimate_relative_rig_info.h"
 
-#include <ceres/rotation.h>
 #include <Eigen/Core>
 #include <Eigen/Geometry>
 #include <algorithm>
@@ -12,6 +11,7 @@
 #include <limits>
 #include <vector>
 
+#include "theia/math/rotation_utils.h"
 #include "theia/sfm/pose/five_point_one_point_generalized_relative_pose.h"
 #include "theia/sfm/pose/four_point_upright_generalized_relative_pose.h"
 #include "theia/util/random.h"
@@ -66,8 +66,8 @@ int ComputeMaxIterations(const RansacParameters& params,
 void RelativeRigInfo::ToTwoViewInfo(TwoViewInfo* info) const {
   CHECK_NOTNULL(info);
   Eigen::Vector3d aa;
-  ceres::RotationMatrixToAngleAxis(
-      ceres::ColumnMajorAdapter3x3(rotation.data()), aa.data());
+  theia::RotationMatrixToAngleAxis(
+      theia::ColumnMajorAdapter3x3(rotation.data()), aa.data());
   info->rotation_2 = aa;
   info->position_2 = position;
   info->scale_estimate = position.norm();

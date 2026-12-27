@@ -247,8 +247,8 @@ def _rewrite_observations(view, state: "_PinholeState", scale: float, undistort:
 
     Observations are undistorted with the same pinhole intrinsics that are used
     for the undistorted image (``K``), then scaled by ``scale`` for resizing.
-    The feature objects are updated in place so covariances and depth priors
-    are kept.
+    ``View.GetFeature`` returns a copy, so each modified feature is written back
+    with ``View.UpdateFeature``; covariances and depth priors are kept.
     """
     import numpy as np  # pylint: disable=import-outside-toplevel
 
@@ -272,8 +272,9 @@ def _rewrite_observations(view, state: "_PinholeState", scale: float, undistort:
 
     if scale != 1.0:
         points = points * scale
-    for feature, point in zip(features, points):
+    for tid, feature, point in zip(track_ids, features, points):
         feature.point = point
+        view.UpdateFeature(tid, feature)
 
 
 def _scaled_size(width: int, height: int, scale: float) -> Tuple[int, int]:

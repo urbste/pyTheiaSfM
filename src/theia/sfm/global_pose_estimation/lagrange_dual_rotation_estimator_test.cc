@@ -34,8 +34,6 @@
 
 #include "theia/sfm/global_pose_estimation/lagrange_dual_rotation_estimator.h"
 
-#include <ceres/rotation.h>
-
 #include <Eigen/Core>
 #include <Eigen/Dense>
 #include <cstring>
@@ -233,6 +231,54 @@ TEST_F(LagrangeDualRotationAveragingTest, smallTestNoNoise) {
                                     mean,
                                     variance,
                                     rotation_tolerance_degrees);
+}
+
+// Three views forming a cycle (K_3): exact analytical bound check.
+TEST_F(LagrangeDualRotationAveragingTest, threeViews) {
+  const int num_views = 3;
+  // The shared helper requires more pairs than views, but 3 views only have 3.
+  CreateGTOrientations(num_views);
+  CreateRelativeRotations(num_views, 1.0, 0.0, 0.1);
+  std::unordered_map<ViewId, Eigen::Vector3d> estimated_orientations;
+  InitializeRotationsFromSpanningTree(estimated_orientations);
+
+  LagrangeDualRotationEstimator rotation_estimator;
+  EXPECT_TRUE(rotation_estimator.EstimateRotations(view_pairs_,
+                                                   &estimated_orientations));
+  rotation_estimator.ComputeErrorBound(view_pairs_);
+  // For K_3: d_max = 2, lambda_2(L) = 3,
+  // alpha_max = 2 * asin(sqrt(0.25 + 3/4) - 0.5) = 2 * asin(0.5) = pi / 3.
+  EXPECT_NEAR(rotation_estimator.GetErrorBound(), M_PI / 3.0, 1e-9);
+}
+
+// 20-view cycle graph C_20: exercises the Spectra sparse eigensolver path and
+// verifies exact agreement with the analytical Fiedler value 2 - 2*cos(2*pi/N).
+TEST_F(LagrangeDualRotationAveragingTest, cycleGraphErrorBoundExact) {
+  const int num_views = 20;
+  CreateGTOrientations(num_views);
+  std::unordered_map<ViewId, Eigen::Vector3d> estimated_orientations;
+  InitializeRotationsFromSpanningTree(estimated_orientations);
+
+  for (int i = 0; i < num_views; ++i) {
+    const int j = (i + 1) % num_views;
+    const ViewIdPair pair(std::min(i, j), std::max(i, j));
+    view_pairs_[pair].rotation_2 = RelativeRotationFromTwoRotations(
+        FindOrDie(orientations_, pair.first),
+        FindOrDie(orientations_, pair.second),
+        0.0,
+        rng);
+  }
+
+  LagrangeDualRotationEstimator rotation_estimator;
+  EXPECT_TRUE(rotation_estimator.EstimateRotations(view_pairs_,
+                                                   &estimated_orientations));
+  rotation_estimator.ComputeErrorBound(view_pairs_);
+
+  const double lambda2_expected = 2.0 - 2.0 * std::cos(2.0 * M_PI / num_views);
+  const double d_max = 2.0;
+  const double alpha_expected =
+      2.0 * std::asin(std::sqrt(0.25 + lambda2_expected / (2.0 * d_max)) - 0.5);
+  EXPECT_NEAR(rotation_estimator.GetErrorBound(), alpha_expected, 1e-6);
 }
 
 TEST_F(LagrangeDualRotationAveragingTest, TwentyViewsTestWithSmallNoise) {

@@ -35,14 +35,23 @@
 #ifndef THEIA_SFM_RECONSTRUCTION_H_
 #define THEIA_SFM_RECONSTRUCTION_H_
 
+#include <algorithm>
 #include <cereal/access.hpp>
 #include <cereal/cereal.hpp>
 #include <cereal/types/string.hpp>
 #include <cereal/types/unordered_map.hpp>
 #include <cereal/types/unordered_set.hpp>
-#include <stdint.h>
+#include <cstddef>
+#include <cstdint>
+#include <cstring>
+#include <iterator>
 #include <map>
+#include <memory>
+#include <new>
+#include <stdint.h>
 #include <string>
+#include <tuple>
+#include <type_traits>
 #include <unordered_map>
 #include <unordered_set>
 #include <utility>
@@ -56,6 +65,457 @@
 #include "theia/sfm/view.h"
 
 namespace theia {
+
+// Pointer-stable paged dense slot map from unsigned integer IDs (ViewId /
+// TrackId) to ValueType. Dense sequential IDs are stored in fixed-size heap
+// pages of (1 << kPageShift) slots for O(1) shift+index lookup without hashing
+// or per-element heap allocations, while guaranteeing full pointer stability
+// across insertions. Arbitrary large or sparse out-of-range IDs spill cleanly
+// into an unordered_map overflow without excessive memory allocation.
+// Serializes with Cereal using the exact same wire format as
+// std::unordered_map<IdType, ValueType>.
+template <typename IdType, typename ValueType, size_t kPageShift = 12>
+class PagedIdMap {
+  static_assert(std::is_unsigned<IdType>::value,
+                "PagedIdMap requires an unsigned integer IdType.");
+
+ public:
+  static constexpr size_t kPageSize = size_t{1} << kPageShift;
+  static constexpr size_t kPageMask = kPageSize - 1;
+  static constexpr size_t kMaxPagedId = size_t{1} << 24;
+  static constexpr size_t kMaxPageJump = 64;
+
+  using key_type = IdType;
+  using mapped_type = ValueType;
+  using value_type = std::pair<const IdType, ValueType>;
+  using size_type = size_t;
+  using difference_type = std::ptrdiff_t;
+
+ private:
+  struct Page {
+    alignas(ValueType) unsigned char storage[kPageSize * sizeof(ValueType)];
+    uint8_t occupied[kPageSize];
+    uint32_t count = 0;
+
+    Page() noexcept { std::memset(occupied, 0, sizeof(occupied)); }
+
+    ~Page() {
+      if (count == 0) {
+        return;
+      }
+      for (size_t i = 0; i < kPageSize; ++i) {
+        if (occupied[i]) {
+          ptr(i)->~ValueType();
+        }
+      }
+    }
+
+    Page(const Page&) = delete;
+    Page& operator=(const Page&) = delete;
+
+    void* raw_slot(size_t off) noexcept {
+      return storage + off * sizeof(ValueType);
+    }
+
+    ValueType* ptr(size_t off) noexcept {
+      return std::launder(
+          reinterpret_cast<ValueType*>(storage + off * sizeof(ValueType)));
+    }
+
+    const ValueType* ptr(size_t off) const noexcept {
+      return std::launder(reinterpret_cast<const ValueType*>(
+          storage + off * sizeof(ValueType)));
+    }
+  };
+
+  using OverflowMap = std::unordered_map<IdType, ValueType>;
+
+ public:
+  template <bool IsConst>
+  class IteratorImpl {
+    using MapPtr =
+        typename std::conditional<IsConst, const PagedIdMap*, PagedIdMap*>::type;
+    using ValRef =
+        typename std::conditional<IsConst, const ValueType&, ValueType&>::type;
+    using OverflowIter =
+        typename std::conditional<IsConst,
+                                  typename OverflowMap::const_iterator,
+                                  typename OverflowMap::iterator>::type;
+
+    friend class PagedIdMap;
+    friend class IteratorImpl<true>;
+
+   public:
+    using iterator_category = std::forward_iterator_tag;
+    using value_type = std::pair<const IdType, ValueType>;
+    using difference_type = std::ptrdiff_t;
+    using reference = std::pair<const IdType, ValRef>;
+
+    struct ArrowProxy {
+      reference pair;
+      const reference* operator->() const noexcept { return &pair; }
+    };
+    using pointer = ArrowProxy;
+
+    IteratorImpl() noexcept : map_(nullptr), page_idx_(0), slot_idx_(0) {}
+
+    template <bool OtherConst,
+              typename = typename std::enable_if<IsConst && !OtherConst>::type>
+    IteratorImpl(const IteratorImpl<OtherConst>& other) noexcept
+        : map_(other.map_),
+          page_idx_(other.page_idx_),
+          slot_idx_(other.slot_idx_),
+          overflow_it_(other.overflow_it_) {}
+
+    reference operator*() const noexcept {
+      if (page_idx_ < map_->pages_.size()) {
+        const IdType id =
+            static_cast<IdType>((page_idx_ << kPageShift) | slot_idx_);
+        return reference(id, *map_->pages_[page_idx_]->ptr(slot_idx_));
+      }
+      return reference(overflow_it_->first, overflow_it_->second);
+    }
+
+    pointer operator->() const noexcept { return ArrowProxy{**this}; }
+
+    IteratorImpl& operator++() noexcept {
+      if (page_idx_ < map_->pages_.size()) {
+        ++slot_idx_;
+        AdvanceToNextValid();
+      } else {
+        ++overflow_it_;
+      }
+      return *this;
+    }
+
+    IteratorImpl operator++(int) noexcept {
+      IteratorImpl tmp(*this);
+      ++(*this);
+      return tmp;
+    }
+
+    bool operator==(const IteratorImpl& other) const noexcept {
+      if (map_ != other.map_ || page_idx_ != other.page_idx_) {
+        return false;
+      }
+      if (map_ == nullptr || page_idx_ < map_->pages_.size()) {
+        return slot_idx_ == other.slot_idx_;
+      }
+      return overflow_it_ == other.overflow_it_;
+    }
+
+    bool operator!=(const IteratorImpl& other) const noexcept {
+      return !(*this == other);
+    }
+
+   private:
+    IteratorImpl(MapPtr map,
+                 size_t page_idx,
+                 size_t slot_idx,
+                 OverflowIter overflow_it) noexcept
+        : map_(map),
+          page_idx_(page_idx),
+          slot_idx_(slot_idx),
+          overflow_it_(overflow_it) {}
+
+    void AdvanceToNextValid() noexcept {
+      const size_t num_pages = map_->pages_.size();
+      while (page_idx_ < num_pages) {
+        const Page* pg = map_->pages_[page_idx_].get();
+        if (pg != nullptr && pg->count > 0) {
+          while (slot_idx_ < kPageSize) {
+            if (pg->occupied[slot_idx_]) {
+              return;
+            }
+            ++slot_idx_;
+          }
+        }
+        ++page_idx_;
+        slot_idx_ = 0;
+      }
+      overflow_it_ = map_->overflow_.begin();
+    }
+
+    MapPtr map_;
+    size_t page_idx_;
+    size_t slot_idx_;
+    OverflowIter overflow_it_;
+  };
+
+  using iterator = IteratorImpl<false>;
+  using const_iterator = IteratorImpl<true>;
+
+  PagedIdMap() = default;
+  ~PagedIdMap() = default;
+
+  PagedIdMap(const PagedIdMap& other)
+      : overflow_(other.overflow_),
+        size_(other.size_),
+        reserved_pages_(other.reserved_pages_) {
+    pages_.resize(other.pages_.size());
+    for (size_t p = 0; p < other.pages_.size(); ++p) {
+      const Page* src = other.pages_[p].get();
+      if (src == nullptr || src->count == 0) {
+        continue;
+      }
+      auto dst = std::make_unique<Page>();
+      for (size_t i = 0; i < kPageSize; ++i) {
+        if (src->occupied[i]) {
+          ::new (dst->raw_slot(i)) ValueType(*src->ptr(i));
+          dst->occupied[i] = 1;
+          ++dst->count;
+        }
+      }
+      pages_[p] = std::move(dst);
+    }
+  }
+
+  PagedIdMap& operator=(const PagedIdMap& other) {
+    if (this != &other) {
+      PagedIdMap tmp(other);
+      swap(tmp);
+    }
+    return *this;
+  }
+
+  PagedIdMap(PagedIdMap&& other) noexcept
+      : pages_(std::move(other.pages_)),
+        overflow_(std::move(other.overflow_)),
+        size_(other.size_),
+        reserved_pages_(other.reserved_pages_) {
+    other.size_ = 0;
+    other.reserved_pages_ = 0;
+  }
+
+  PagedIdMap& operator=(PagedIdMap&& other) noexcept {
+    if (this != &other) {
+      pages_ = std::move(other.pages_);
+      overflow_ = std::move(other.overflow_);
+      size_ = other.size_;
+      reserved_pages_ = other.reserved_pages_;
+      other.size_ = 0;
+      other.reserved_pages_ = 0;
+    }
+    return *this;
+  }
+
+  void swap(PagedIdMap& other) noexcept {
+    pages_.swap(other.pages_);
+    overflow_.swap(other.overflow_);
+    std::swap(size_, other.size_);
+    std::swap(reserved_pages_, other.reserved_pages_);
+  }
+
+  size_t size() const noexcept { return size_; }
+  bool empty() const noexcept { return size_ == 0; }
+
+  void clear() noexcept {
+    pages_.clear();
+    overflow_.clear();
+    size_ = 0;
+    reserved_pages_ = 0;
+  }
+
+  void reserve(size_t n) {
+    if (n == 0) {
+      return;
+    }
+    const size_t capped = std::min(n, kMaxPagedId);
+    const size_t needed_pages = (capped + kPageSize - 1) >> kPageShift;
+    if (needed_pages > reserved_pages_) {
+      reserved_pages_ = needed_pages;
+    }
+    if (needed_pages > pages_.capacity()) {
+      pages_.reserve(needed_pages);
+    }
+  }
+
+  const ValueType* Find(IdType id) const noexcept {
+    const size_t uid = static_cast<size_t>(id);
+    const size_t p = uid >> kPageShift;
+    if (p < pages_.size()) {
+      const Page* pg = pages_[p].get();
+      if (pg != nullptr) {
+        const size_t off = uid & kPageMask;
+        if (pg->occupied[off]) {
+          return pg->ptr(off);
+        }
+      }
+    }
+    if (overflow_.empty()) {
+      return nullptr;
+    }
+    const auto it = overflow_.find(id);
+    return it == overflow_.end() ? nullptr : &it->second;
+  }
+
+  ValueType* FindMutable(IdType id) noexcept {
+    const size_t uid = static_cast<size_t>(id);
+    const size_t p = uid >> kPageShift;
+    if (p < pages_.size()) {
+      Page* pg = pages_[p].get();
+      if (pg != nullptr) {
+        const size_t off = uid & kPageMask;
+        if (pg->occupied[off]) {
+          return pg->ptr(off);
+        }
+      }
+    }
+    if (overflow_.empty()) {
+      return nullptr;
+    }
+    const auto it = overflow_.find(id);
+    return it == overflow_.end() ? nullptr : &it->second;
+  }
+
+  template <typename... Args>
+  std::pair<ValueType*, bool> Emplace(IdType id, Args&&... args) {
+    if (ValueType* existing = FindMutable(id)) {
+      return {existing, false};
+    }
+    const size_t uid = static_cast<size_t>(id);
+    const size_t p = uid >> kPageShift;
+    const size_t max_allowed_page =
+        std::min(kMaxPagedId >> kPageShift,
+                 std::max(pages_.size(), reserved_pages_) * 2 + kMaxPageJump);
+    if (uid < kMaxPagedId && p <= max_allowed_page) {
+      if (p >= pages_.size()) {
+        pages_.resize(p + 1);
+      }
+      if (pages_[p] == nullptr) {
+        pages_[p] = std::make_unique<Page>();
+      }
+      Page* pg = pages_[p].get();
+      const size_t off = uid & kPageMask;
+      ::new (pg->raw_slot(off)) ValueType(std::forward<Args>(args)...);
+      pg->occupied[off] = 1;
+      ++pg->count;
+      ++size_;
+      return {pg->ptr(off), true};
+    }
+    auto [it, inserted] =
+        overflow_.emplace(std::piecewise_construct,
+                          std::forward_as_tuple(id),
+                          std::forward_as_tuple(std::forward<Args>(args)...));
+    if (inserted) {
+      ++size_;
+    }
+    return {&it->second, inserted};
+  }
+
+  ValueType* InsertOrAssign(IdType id, const ValueType& value) {
+    if (ValueType* existing = FindMutable(id)) {
+      *existing = value;
+      return existing;
+    }
+    return Emplace(id, value).first;
+  }
+
+  ValueType* InsertOrAssign(IdType id, ValueType&& value) {
+    if (ValueType* existing = FindMutable(id)) {
+      *existing = std::move(value);
+      return existing;
+    }
+    return Emplace(id, std::move(value)).first;
+  }
+
+  bool Erase(IdType id) {
+    const size_t uid = static_cast<size_t>(id);
+    const size_t p = uid >> kPageShift;
+    if (p < pages_.size()) {
+      Page* pg = pages_[p].get();
+      if (pg != nullptr) {
+        const size_t off = uid & kPageMask;
+        if (pg->occupied[off]) {
+          pg->ptr(off)->~ValueType();
+          pg->occupied[off] = 0;
+          --pg->count;
+          --size_;
+          if (pg->count == 0) {
+            pages_[p].reset();
+          }
+          return true;
+        }
+      }
+    }
+    if (!overflow_.empty()) {
+      const auto it = overflow_.find(id);
+      if (it != overflow_.end()) {
+        overflow_.erase(it);
+        --size_;
+        return true;
+      }
+    }
+    return false;
+  }
+
+  iterator begin() noexcept {
+    iterator it(this, 0, 0, overflow_.end());
+    it.AdvanceToNextValid();
+    return it;
+  }
+
+  iterator end() noexcept {
+    return iterator(this, pages_.size(), 0, overflow_.end());
+  }
+
+  const_iterator begin() const noexcept {
+    const_iterator it(this, 0, 0, overflow_.end());
+    it.AdvanceToNextValid();
+    return it;
+  }
+
+  const_iterator end() const noexcept {
+    return const_iterator(this, pages_.size(), 0, overflow_.end());
+  }
+
+  const_iterator cbegin() const noexcept { return begin(); }
+  const_iterator cend() const noexcept { return end(); }
+
+ private:
+  friend class cereal::access;
+  // Bit-for-bit wire-compatible with Cereal's std::unordered_map<IdType,
+  // ValueType> serialization (size tag followed by key/value map items).
+  template <class Archive>
+  void save(Archive& ar) const {
+    ar(cereal::make_size_tag(static_cast<cereal::size_type>(size_)));
+    for (size_t p = 0; p < pages_.size(); ++p) {
+      const Page* pg = pages_[p].get();
+      if (pg == nullptr || pg->count == 0) {
+        continue;
+      }
+      const size_t base_id = p << kPageShift;
+      for (size_t off = 0; off < kPageSize; ++off) {
+        if (pg->occupied[off]) {
+          const IdType id = static_cast<IdType>(base_id | off);
+          ar(cereal::make_map_item(id, *pg->ptr(off)));
+        }
+      }
+    }
+    for (const auto& kv : overflow_) {
+      ar(cereal::make_map_item(kv.first, kv.second));
+    }
+  }
+
+  template <class Archive>
+  void load(Archive& ar) {
+    cereal::size_type count = 0;
+    ar(cereal::make_size_tag(count));
+    clear();
+    reserve(static_cast<size_t>(count));
+    for (cereal::size_type i = 0; i < count; ++i) {
+      IdType key;
+      ValueType value;
+      ar(cereal::make_map_item(key, value));
+      Emplace(key, std::move(value));
+    }
+  }
+
+  std::vector<std::unique_ptr<Page>> pages_;
+  OverflowMap overflow_;
+  size_t size_ = 0;
+  size_t reserved_pages_ = 0;
+};
 
 // A Reconstruction is the main object for structure from motion. It contains
 // all the 3D and camera information as well as visibility constraints. That is,
@@ -71,6 +531,10 @@ class Reconstruction {
  public:
   Reconstruction();
   ~Reconstruction();
+  Reconstruction(const Reconstruction&) = default;
+  Reconstruction& operator=(const Reconstruction&) = default;
+  Reconstruction(Reconstruction&&) = default;
+  Reconstruction& operator=(Reconstruction&&) = default;
 
   // Returns the unique ViewId of the view name, or kInvalidViewId if the view
   // does not
@@ -275,8 +739,8 @@ class Reconstruction {
 
   std::unordered_map<std::string, ViewId> view_name_to_id_;
   std::unordered_map<double, ViewId> view_timestamp_to_id_;
-  std::unordered_map<ViewId, class View> views_;
-  std::unordered_map<TrackId, class Track> tracks_;
+  PagedIdMap<ViewId, class View, 8> views_;
+  PagedIdMap<TrackId, class Track, 12> tracks_;
 
   std::unordered_map<ViewId, CameraIntrinsicsGroupId>
       view_id_to_camera_intrinsics_group_id_;

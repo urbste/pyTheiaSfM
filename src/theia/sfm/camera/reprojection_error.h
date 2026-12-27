@@ -35,11 +35,11 @@
 #ifndef THEIA_SFM_CAMERA_REPROJECTION_ERROR_H_
 #define THEIA_SFM_CAMERA_REPROJECTION_ERROR_H_
 
+#include "theia/math/rotation_utils.h"
+#include "theia/opt/cost_function.h"
 #include "theia/sfm/camera/camera.h"
 #include "theia/sfm/camera/pinhole_camera_model.h"
 #include "theia/sfm/feature.h"
-#include <ceres/ceres.h>
-#include <ceres/rotation.h>
 
 #include <Sophus/sophus/se3.hpp>
 #include <Sophus/sophus/sim3.hpp>
@@ -81,7 +81,7 @@ struct ReprojectionError {
 
     // Rotate the point to obtain the point in the camera coordinate system.
     T rotated_point[3];
-    ceres::AngleAxisRotatePoint(extrinsic_parameters + Camera::ORIENTATION,
+    theia::AngleAxisRotatePoint(extrinsic_parameters + Camera::ORIENTATION,
                                 adjusted_point.data(),
                                 rotated_point);
 
@@ -130,7 +130,7 @@ struct OrthoReprojectionError {
     typedef Eigen::Map<const Vector4T> ConstMap4T;
 
     Matrix3T R;
-    ceres::AngleAxisToRotationMatrix(extrinsic_parameters + Camera::ORIENTATION, R.data());
+    theia::AngleAxisToRotationMatrix(extrinsic_parameters + Camera::ORIENTATION, R.data());
     const Vector3T t = ConstMap3T(extrinsic_parameters + Camera::POSITION);
     const Vector4T pt_w = ConstMap4T(point);
 

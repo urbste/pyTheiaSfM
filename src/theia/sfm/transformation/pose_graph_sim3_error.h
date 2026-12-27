@@ -41,9 +41,11 @@
 
 #include <Sophus/sophus/sim3.hpp>
 
+#include "theia/opt/cost_function.h"
+
 namespace theia {
 
-class Sim3ReconAlignErrorTerm : public ceres::SizedCostFunction<7, 7, 7> {
+class Sim3ReconAlignErrorTerm : public theia::opt::SizedCostFunction<7, 7, 7> {
  public:
   Sim3ReconAlignErrorTerm(
       const Sophus::Sim3d& Sji,
@@ -91,7 +93,7 @@ class Sim3ReconAlignErrorTerm : public ceres::SizedCostFunction<7, 7, 7> {
 
   EIGEN_MAKE_ALIGNED_OPERATOR_NEW
 
-  static ceres::CostFunction* Create(
+  static theia::opt::CostFunction* Create(
       const Sophus::Sim3d& Sji,
       const Eigen::Matrix<double, 7, 7>& sqrt_information) {
     return new Sim3ReconAlignErrorTerm(Sji, sqrt_information);

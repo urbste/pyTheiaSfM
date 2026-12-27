@@ -8,18 +8,19 @@
 
 #include <Eigen/Core>
 #include <Eigen/Dense>
-#include <ceres/jet.h>
 #include <cmath>
 #include <limits>
+
+#include "theia/math/jet.h"
 
 namespace theia {
 namespace internal {
 
-// Returns the scalar value of a double or of a ceres::Jet (its real part).
+// Returns the scalar value of a double or of a theia::Jet (its real part).
 inline double ScalarValue(const double x) { return x; }
 
 template <typename S, int N>
-inline double ScalarValue(const ceres::Jet<S, N>& x) {
+inline double ScalarValue(const theia::Jet<S, N>& x) {
   return ScalarValue(x.a);
 }
 
@@ -30,8 +31,8 @@ template <typename T>
 inline void FisheyeFromNormal(const T u, const T v, T* uu, T* vv) {
   const T r_sq = u * u + v * v;
   if (ScalarValue(r_sq) > std::numeric_limits<double>::epsilon()) {
-    const T r = ceres::sqrt(r_sq);
-    const T scale = ceres::atan(r) / r;
+    const T r = theia::sqrt(r_sq);
+    const T scale = theia::atan(r) / r;
     *uu = u * scale;
     *vv = v * scale;
   } else {
@@ -46,8 +47,8 @@ template <typename T>
 inline void NormalFromFisheye(const T uu, const T vv, T* u, T* v) {
   const T theta_sq = uu * uu + vv * vv;
   if (ScalarValue(theta_sq) > std::numeric_limits<double>::epsilon()) {
-    const T theta = ceres::sqrt(theta_sq);
-    const T scale = ceres::tan(theta) / theta;
+    const T theta = theia::sqrt(theta_sq);
+    const T scale = theia::tan(theta) / theta;
     *u = uu * scale;
     *v = vv * scale;
   } else {
@@ -62,7 +63,7 @@ inline void NormalFromFisheye(const T uu, const T vv, T* u, T* v) {
 //
 // that maps the undistorted coordinates (u, v) to the distorted coordinates
 // (x, y). This function solves ApplyDistortion(extra_params, source) = target
-// with Newton's method. The Jacobian is evaluated with ceres::Jet in double
+// with Newton's method. The Jacobian is evaluated with theia::Jet in double
 // precision. Once converged, one further Newton step is taken in T so that the
 // returned value carries the exact implicit-function derivatives with respect
 // to both the distortion parameters and the target point (this is what allows
@@ -87,13 +88,13 @@ bool InvertDistortion(const T* extra_params, const T* target, T* source) {
   auto evaluate = [&params, &target_value](const Eigen::Vector2d& x,
                                            Eigen::Vector2d* residual,
                                            Eigen::Matrix2d* jacobian) {
-    ceres::Jet<double, 2> jet_params[kNumExtraParams];
+    theia::Jet<double, 2> jet_params[kNumExtraParams];
     for (int i = 0; i < kNumExtraParams; ++i) {
-      jet_params[i] = ceres::Jet<double, 2>(params[i]);
+      jet_params[i] = theia::Jet<double, 2>(params[i]);
     }
-    const ceres::Jet<double, 2> u(x.x(), 0);
-    const ceres::Jet<double, 2> v(x.y(), 1);
-    ceres::Jet<double, 2> dx, dy;
+    const theia::Jet<double, 2> u(x.x(), 0);
+    const theia::Jet<double, 2> v(x.y(), 1);
+    theia::Jet<double, 2> dx, dy;
     Model::ApplyDistortion(jet_params, u, v, &dx, &dy);
     *residual << dx.a - target_value.x(), dy.a - target_value.y();
     (*jacobian)(0, 0) = dx.v[0];

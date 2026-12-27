@@ -41,10 +41,10 @@
 #include <cereal/cereal.hpp>
 #include <cereal/types/base_class.hpp>
 #include <cereal/types/polymorphic.hpp>
-#include <ceres/jet.h>
 #include <stdint.h>
 #include <vector>
 
+#include "theia/math/jet.h"
 #include "theia/sfm/camera/camera_intrinsics_model.h"
 #include "theia/sfm/types.h"
 
@@ -284,11 +284,11 @@ bool DivisionUndistortionCameraModel::DistortPoint(
 
   // If the denominator is nearly zero then we can evaluate the distorted
   // coordinates as k or r_u^2 goes to zero. Both evaluate to the identity.
-  if (ceres::abs(denom) < kVerySmallNumber || inner_sqrt < T(0.0)) {
+  if (theia::abs(denom) < kVerySmallNumber || inner_sqrt < T(0.0)) {
     distorted_point[0] = undistorted_point[0];
     distorted_point[1] = undistorted_point[1];
   } else {
-    const T scale = (1.0 - ceres::sqrt(inner_sqrt)) / denom;
+    const T scale = (1.0 - theia::sqrt(inner_sqrt)) / denom;
     distorted_point[0] = undistorted_point[0] * scale;
     distorted_point[1] = undistorted_point[1] * scale;
   }

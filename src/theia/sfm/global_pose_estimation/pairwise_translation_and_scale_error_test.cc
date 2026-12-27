@@ -32,9 +32,9 @@
 // Please contact the author of this library if you have any questions.
 // Author: Chris Sweeney (cmsweeney@cs.ucsb.edu)
 
-#include <ceres/rotation.h>
 #include <glog/logging.h>
 
+#include "theia/math/rotation_utils.h"
 #include "theia/sfm/global_pose_estimation/pairwise_translation_and_scale_error.h"
 #include "gtest/gtest.h"
 
@@ -54,7 +54,7 @@ void PairwiseTranslationAndScaleErrorTest(const Vector3d& orientation,
   static const double kTolerance = 1e-8;
 
   Matrix3d rotation;
-  ceres::AngleAxisToRotationMatrix(orientation.data(), rotation.data());
+  theia::AngleAxisToRotationMatrix(orientation.data(), rotation.data());
 
   const Vector3d local_position1 = (rotation * position_1) / scale;
   const Vector3d local_position2 = (rotation * position_2) / scale;

@@ -1,10 +1,10 @@
 # Bundle adjustment {#documentation-bundle-adjustment}
 
-**Bundle adjustment (BA)** jointly refines **camera poses (and optionally intrinsics)** and **3D points** by minimizing **reprojection error** (and optional priors), usually with **[Ceres Solver](http://ceres-solver.org/)**. In Theia this is centered on **`BundleAdjustmentOptions`**, **`BundleAdjustmentSummary`**, and high-level functions that take a **`Reconstruction`**.
+**Bundle adjustment (BA)** jointly refines **camera poses (and optionally intrinsics)** and **3D points** by minimizing **reprojection error** (and optional priors), with solvers that are part of pyTheia (see [Solver backends](#ba-backend)). In Theia this is centered on **`BundleAdjustmentOptions`**, **`BundleAdjustmentSummary`**, and high-level functions that take a **`Reconstruction`**.
 
 C++: [`src/theia/sfm/bundle_adjustment/bundle_adjustment.h`](https://github.com/urbste/pyTheiaSfM/blob/master/src/theia/sfm/bundle_adjustment/bundle_adjustment.h), incremental builder [`bundle_adjuster.h`](https://github.com/urbste/pyTheiaSfM/blob/master/src/theia/sfm/bundle_adjustment/bundle_adjuster.h).
 
-Python: **`pytheia.sfm`** — options, summaries, Ceres enums, and `BundleAdjust*` wrappers; see [Python API overview](python_wrapper.md).
+Python: **`pytheia.sfm`** — options, summaries, solver enums, and `BundleAdjust*` wrappers; see [Python API overview](python_wrapper.md).
 
 ## What is optimized {#bundle-adjustment-what}
 
@@ -31,74 +31,49 @@ Variants suffixed with **`WithCov`** return **empirical covariance** blocks for 
 
 ## `BundleAdjustmentOptions` {#bundle-adjustment-options}
 
-Defaults below are from [`bundle_adjustment.h`](https://github.com/urbste/pyTheiaSfM/blob/master/src/theia/sfm/bundle_adjustment/bundle_adjustment.h) (C++). In **pyTheia**, all listed fields are exposed on `pt.sfm.BundleAdjustmentOptions` except where noted. Ceres enumerators are re-exported under `pt.sfm` (e.g. `pt.sfm.LinearSolverType.SPARSE_SCHUR`).
+Defaults below are from [`bundle_adjustment.h`](https://github.com/urbste/pyTheiaSfM/blob/master/src/theia/sfm/bundle_adjustment/bundle_adjustment.h) (C++). In **pyTheia**, all listed fields are exposed on `pt.sfm.BundleAdjustmentOptions` except where noted. Solver enumerators are exported under `pt.sfm` (e.g. `pt.sfm.LinearSolverType.SPARSE_SCHUR`).
 
-### Ceres linear solver (`linear_solver_type`) {#ba-linear-solver-type}
+### Solver backends (`backend`) {#ba-backend}
 
-Maps to `ceres::SolverOptions::linear_solver_type`. Exposed as **`LinearSolverType`** in Python.
+| `BundleAdjustmentBackend` | Meaning |
+|---------------------------|---------|
+| `AUTO` | **Default.** Uses `FAST_NATIVE` when the problem is eligible, else `GENERAL`. |
+| `FAST_NATIVE` | `FastBundleAdjuster`, a CPU solver specialized for cameras and points. Also falls back to `GENERAL` when the options or the camera graph are outside its fast path (e.g. inverse depth, orthographic cameras, or a graph wider than `fast_ba_max_avg_bandwidth`, default `64`, with more than 128 free cameras). |
+| `GENERAL` | The general `theia::opt` solver with full feature support. `CERES` is an alias of this value, kept for backward compatibility. |
+
+The fast path is tried by the reconstruction-level `BundleAdjust*` functions (full, partial, constant-track, relative-pose-edge and rig variants). The `BundleAdjuster` class always uses `GENERAL`. Both solvers run on the CPU.
+
+### Linear solver (`linear_solver_type`) {#ba-linear-solver-type}
+
+Exposed as **`LinearSolverType`** in Python. The table describes the `GENERAL` solver, which uses Eigen.
 
 | Value | Role (short) |
 |-------|----------------|
-| `DENSE_QR` | Dense normal equations via QR. Small problems only. |
+| `DENSE_QR` | Dense normal equations (solved like `DENSE_NORMAL_CHOLESKY`, with a QR-type fallback). Small problems only. |
 | `DENSE_NORMAL_CHOLESKY` | Dense normal equations + Cholesky. Small / dense structure. |
-| `DENSE_SCHUR` | Dense **Schur complement** elimination. Medium problems; uses **dense** linear algebra backend. |
-| `SPARSE_NORMAL_CHOLESKY` | Sparse Cholesky on the normal equations. |
-| `SPARSE_SCHUR` | Sparse Schur complement (**default** in `BundleAdjustmentOptions`). Good default for many SfM-sized problems. |
-| `ITERATIVE_SCHUR` | Iterative Schur + preconditioner; preferred for **very large** camera counts when memory or factorization cost bites. |
-| `CGNR` | CGNR on the reduced camera system. |
+| `DENSE_SCHUR` | **Schur complement** elimination with a dense camera system. Medium problems. |
+| `SPARSE_NORMAL_CHOLESKY` | Sparse Cholesky on the normal equations (dense for very small problems). |
+| `SPARSE_SCHUR` | Sparse Schur complement (**default**). Uses the dense camera system when it has at most 1000 unknowns. |
+| `ITERATIVE_SCHUR` | Iterative Schur with preconditioned conjugate gradients, for **very large** camera counts. |
+| `CGNR` | Conjugate gradients on the normal equations. |
 
-**Practical note:** Header comments suggest considering **`ITERATIVE_SCHUR`** when you have on the order of **\(> 1000\)** cameras. Pair it with a Schur-appropriate **`preconditioner_type`** (often `SCHUR_JACOBI` or a **cluster** preconditioner for iterative Schur). See also the [Ceres documentation on solvers](http://ceres-solver.org/nnls_solving.html).
+In `FAST_NATIVE`, `ITERATIVE_SCHUR` selects the iterative solver; otherwise it chooses the factorization itself.
 
-### Preconditioner (`preconditioner_type`) {#ba-preconditioner-type}
+### Preconditioner and visibility clustering {#ba-preconditioner-type}
 
-Exposed as **`PreconditionerType`**.
+<a id="ba-visibility-clustering-type"></a>
 
-| Value | Typical use |
-|-------|-------------|
-| `IDENTITY` | No preconditioning (rarely best for large BA). |
-| `JACOBI` | Jacobi preconditioner. |
-| `SCHUR_JACOBI` | **Default.** Schur–Jacobi; works well with Schur-based solvers. |
-| `CLUSTER_JACOBI` | Clustering-based Jacobi; used with **`ITERATIVE_SCHUR`** and visibility clustering. |
-| `CLUSTER_TRIDIAGONAL` | Cluster tridiagonal preconditioner; likewise for iterative Schur + clusters. |
-
-### Visibility clustering (`visibility_clustering_type`) {#ba-visibility-clustering-type}
-
-Used when the preconditioner uses **clusters** (`CLUSTER_*`). Exposed as **`VisibilityClusteringType`**.
-
-| Value | Meaning |
-|-------|---------|
-| `CANONICAL_VIEWS` | **Default.** Ceres “canonical views” clustering. |
-| `SINGLE_LINKAGE` | Single-linkage style clustering. |
+**`preconditioner_type`** (**`PreconditionerType`**, default `SCHUR_JACOBI`) and **`visibility_clustering_type`** (**`VisibilityClusteringType`**, default `CANONICAL_VIEWS`) are accepted for compatibility. `GENERAL` ignores both and uses a Jacobi-type preconditioner for `ITERATIVE_SCHUR`. The only effect is in the extrinsics-only iterative solve of `FAST_NATIVE`, where `CLUSTER_JACOBI` selects an incomplete-Cholesky preconditioner.
 
 ### Dense and sparse linear algebra libraries {#ba-linear-algebra-backends}
 
-These select **which library implements** dense/sparse factorization and mat-vec work inside Ceres. Exposed as **`DenseLinearAlgebraLibraryType`** and **`SparseLinearAlgebraLibraryType`**.
-
-**Dense (`dense_linear_algebra_library_type`)** — default **`EIGEN`**
-
-| Value | Notes |
-|-------|--------|
-| `EIGEN` | Eigen dense linear algebra (**default**). |
-| `LAPACK` | LAPACK-backed dense solves (if Ceres built with it). |
-| `CUDA` | GPU dense linear algebra — only if Ceres was **compiled with CUDA** **and** pyTheia was built with `THEIA_CERES_HAS_CUDA_DENSE`. Otherwise unavailable in Python. |
-
-**Sparse (`sparse_linear_algebra_library_type`)** — default **`EIGEN_SPARSE`**
-
-| Value | Notes |
-|-------|--------|
-| `SUITE_SPARSE` | SuiteSparse (CHOLMOD etc.) when Ceres links it. |
-| `EIGEN_SPARSE` | Eigen sparse (**default**). |
-| `ACCELERATE_SPARSE` | Apple Accelerate sparse (platform-specific). |
-| `CUDA_SPARSE` | GPU sparse — only if Ceres has CUDA sparse **and** pyTheia defines `THEIA_CERES_HAS_CUDA_SPARSE`. |
+**`dense_linear_algebra_library_type`** (default `EIGEN`) and **`sparse_linear_algebra_library_type`** (default `EIGEN_SPARSE`) are accepted for compatibility and **have no effect**: the solvers do not read them. Python exposes `EIGEN`, `LAPACK`, `SUITE_SPARSE`, `EIGEN_SPARSE` and `ACCELERATE_SPARSE`.
 
 #### CUDA / GPU usage {#ba-cuda}
 
-GPU backends are **optional** and depend entirely on your **Ceres build** and Theia’s CMake detecting CUDA support:
+Bundle adjustment has **no GPU backend**. The C++ enum values `CUDA` and `CUDA_SPARSE` still exist (the native apps also accept them), but like the other library settings they are ignored and the solve runs on the CPU. They are not exposed in Python.
 
-- For **dense** Schur-style solvers (e.g. `DENSE_SCHUR`), set **`dense_linear_algebra_library_type = CUDA`** when available.
-- For **sparse** solvers (e.g. `SPARSE_SCHUR`, `ITERATIVE_SCHUR`), set **`sparse_linear_algebra_library_type = CUDA_SPARSE`** when available.
-
-If CUDA was not enabled in Ceres, these settings either do not exist in the Python module or will not accelerate solves. **`num_threads`** still controls Ceres’ **CPU** parallelism.
+The CMake option `THEIA_WITH_CUDA_SOLVERS` is unrelated to bundle adjustment: it only builds GPU solvers for the [initialization-free estimator](init_free.md#cuda-backend).
 
 ### Robust loss (`loss_function_type`, widths) {#ba-robust-loss}
 
@@ -115,7 +90,7 @@ If CUDA was not enabled in Ceres, these settings either do not exist in the Pyth
 
 **Widths**
 
-- **`robust_loss_width`** — default `2.0` in `BundleAdjustmentOptions`; pipeline defaults from `ReconstructionEstimatorOptions` often use `10.0` for **`bundle_adjustment_robust_loss_width`** (see below).
+- **`robust_loss_width`** — default `1.0`, the same as **`bundle_adjustment_robust_loss_width`** in `ReconstructionEstimatorOptions`.
 - **`robust_loss_width_depth_prior`** — default `0.01`; scale for robust treatment of **depth priors** when enabled.
 
 C++ also defines **`LossFunctionType::TRUNCATED`** (`TruncatedLoss`); it is **not** currently exposed in pybind.
@@ -162,19 +137,16 @@ When you run **incremental / global** reconstruction, the pipeline sets these fr
 
 | Field | Default | Meaning |
 |-------|---------|---------|
-| `analytic_jacobians` | `true` | Use hand-derived Jacobians for the reprojection residuals instead of Ceres automatic differentiation. |
+| `analytic_jacobians` | `true` | Use hand-derived Jacobians for the reprojection residuals instead of automatic differentiation. |
 
-Covered camera models: `PINHOLE`, `PINHOLE_RADIAL_TANGENTIAL`, `FISHEYE`, `DOUBLE_SPHERE`, `EXTENDED_UNIFIED`, `FOV`, `DIVISION_UNDISTORTION`, `FULL_OPENCV`, `RADIAL_FISHEYE`, `THIN_PRISM_FISHEYE` and `RAD_TAN_THIN_PRISM_FISHEYE`. This applies to the homogeneous XYZ residual (extrinsics, intrinsics and the 4-vector point; Ceres applies the `SphereManifold`) and to the inverse-depth residuals (reference-view and other-view residual, including the pose-only variant), and to the reprojection residuals of `BundleAdjustTwoViews`. The residuals, the whitening by the feature covariance and the handling of invalid points (point at the camera center, behind a double-sphere / unified camera, `FOV` / fisheye branches) are the same as in the autodiff versions; Jacobians agree with autodiff to about 1e-8 relative (checked over many random evaluations for every model). `ORTHOGRAPHIC` cameras, `Sim3` residuals and all prior / relative-pose / depth-prior residuals still use autodiff.
+Covered camera models: `PINHOLE`, `PINHOLE_RADIAL_TANGENTIAL`, `FISHEYE`, `DOUBLE_SPHERE`, `EXTENDED_UNIFIED`, `FOV`, `DIVISION_UNDISTORTION`, `FULL_OPENCV`, `RADIAL_FISHEYE`, `THIN_PRISM_FISHEYE` and `RAD_TAN_THIN_PRISM_FISHEYE`. This applies to the homogeneous XYZ residual (extrinsics, intrinsics and the 4-vector point; the solver applies the `SphereManifold`) and to the inverse-depth residuals (reference-view and other-view residual, including the pose-only variant), and to the reprojection residuals of `BundleAdjustTwoViews`. The residuals, the whitening by the feature covariance and the handling of invalid points (point at the camera center, behind a double-sphere / unified camera, `FOV` / fisheye branches) are the same as in the autodiff versions; Jacobians agree with autodiff to about 1e-8 relative (checked over many random evaluations for every model). `ORTHOGRAPHIC` cameras, `Sim3` residuals and all prior / relative-pose / depth-prior residuals still use autodiff.
 
-The Jacobian and residual phase of a Ceres iteration is about 3x faster single-threaded (about 2x with 8 threads). Measured Ceres solve time (median over the models, 1 thread): about 4x for pose refinement with constant points, 2.3-2.9x for 3 to 10 views, 1.7x for 40 views / 5000 tracks with the XYZ parametrization (3-5x with inverse depth); with 8 threads about 1.2-2.3x. On large problems the sparse linear solve dominates and the gain tends to 1.1x. Set `analytic_jacobians = False` to fall back to autodiff everywhere, e.g. to compare results or when you add a camera model without an analytic implementation (models without one use autodiff automatically).
+Set `analytic_jacobians = False` to fall back to autodiff everywhere, e.g. to compare results or when you add a camera model without an analytic implementation (models without one use autodiff automatically).
 
 ```python
 opts = pt.sfm.BundleAdjustmentOptions()
 opts.analytic_jacobians = False   # default True
 ```
-
-!!! note "SuiteSparse is intentionally not used"
-    pyTheia does not use SuiteSparse / CHOLMOD (GPL) anywhere in its own code, and the wheels do not link it. The sparse linear solves use Eigen (`EIGEN_SPARSE`) or, in a local build, CUDA backends. The analytic Jacobians are one of the measures that make the BA cheaper without a GPL dependency. `SUITE_SPARSE` in `sparse_linear_algebra_library_type` is only available if you build against a Ceres that was compiled with SuiteSparse yourself.
 
 ### Camera constants, trajectory mode, orthographic {#ba-camera-flags}
 
@@ -274,24 +246,24 @@ Notes:
 - The residual is whitened by the sqrt information `S` (a 3x3 upper-triangular factor from the Cholesky decomposition of the information matrix when built from a covariance). Use `SetPositionPriorCovariance` if you have covariances; `SetPositionPrior` takes the sqrt information directly, like the view priors do.
 - Tracks with a prior are only constrained when they are optimized (`BundleAdjustReconstruction`, `BundleAdjustTracks`, and the other entry points that add the track). A track that is held constant gets no prior residual.
 - Point priors are only supported with the homogeneous point parametrization (`use_homogeneous_point_parametrization = True`, the default). With `use_inverse_depth_parametrization = True` they are **not supported**: the priors are ignored and a warning is logged once.
-- The point prior is part of the Ceres problem, so the covariance returned by `GetCovarianceForTrack` / `GetCovarianceForTracks` includes it.
+- The point prior is part of the optimization problem, so the covariance returned by `GetCovarianceForTrack` / `GetCovarianceForTracks` includes it.
 - The priors are stored in the track and written with `WriteReconstruction` (archive version 2); reconstructions written by older versions load without priors.
 
 ### Iterations, stopping, trust region, refinement {#ba-iterations-stopping}
 
 | Field | Default | Meaning |
 |-------|---------|---------|
-| `verbose` | `false` | Ceres logging (`PER_MINIMIZER_ITERATION` vs silent). |
-| `num_threads` | `hardware_concurrency()` | Ceres thread count (overridden when BA is invoked from **`ReconstructionEstimatorOptions.num_threads`**). |
+| `verbose` | `false` | Log solver reports. |
+| `num_threads` | `hardware_concurrency()` | Solver thread count (overridden when BA is invoked from **`ReconstructionEstimatorOptions.num_threads`**). |
 | `max_num_iterations` | `100` | Max optimizer iterations (pipeline default is often **50** via reconstruction options). |
 | `max_solver_time_in_seconds` | `3600` | Wall-clock cap for the solver. |
-| `use_inner_iterations` | `true` | Ceres inner iterations (can improve convergence). |
+| `use_inner_iterations` | `true` | Accepted for compatibility; has no effect. |
 | `function_tolerance` | `1e-6` | Stop when relative cost change is small. |
 | `gradient_tolerance` | `1e-10` | Gradient norm tolerance. |
 | `parameter_tolerance` | `1e-8` | Step tolerance. |
 | `max_trust_region_radius` | `1e12` | Trust-region radius cap. |
-| `use_mixed_precision_solves` | `false` | Ceres mixed-precision iterative refinement. |
-| `max_num_refinement_iterations` | `2` | Refinement iterations when mixed precision is on. |
+| `use_mixed_precision_solves` | `false` | Mixed-precision solves in `FAST_NATIVE`; no effect in `GENERAL`. |
+| `max_num_refinement_iterations` | `2` | Accepted for compatibility; has no effect. |
 
 ### Full field list (quick reference) {#ba-options-quick-ref}
 
@@ -300,6 +272,8 @@ Notes:
 | `loss_function_type` | `HUBER` |
 | `robust_loss_width` | `1.0` |
 | `robust_loss_width_depth_prior` | `0.01` |
+| `backend` | `AUTO` |
+| `fast_ba_max_avg_bandwidth` | `64` |
 | `linear_solver_type` | `SPARSE_SCHUR` |
 | `preconditioner_type` | `SCHUR_JACOBI` |
 | `visibility_clustering_type` | `CANONICAL_VIEWS` |
@@ -345,12 +319,14 @@ When you use **incremental / global / hybrid** reconstruction, bundle adjustment
 | Field | Role |
 |-------|------|
 | `bundle_adjustment_loss_function_type` | Maps to `loss_function_type`. |
-| `bundle_adjustment_robust_loss_width` | Maps to `robust_loss_width` (default **10.0** here vs **2.0** on raw BA options). |
+| `bundle_adjustment_robust_loss_width` | Maps to `robust_loss_width` (default **1.0** in both). |
 | `intrinsics_to_optimize` | Same bitmask as BA. |
 | `track_parametrization_type` | Sets `use_homogeneous_point_parametrization` / `use_inverse_depth_parametrization`. |
 | `dense_linear_algebra_library_type` | Same as BA. |
 | `sparse_linear_algebra_library_type` | Same as BA. |
 | `linear_solver_type` | Same as BA. |
+| `bundle_adjustment_backend` | Maps to `backend`. |
+| `fast_ba_max_avg_bandwidth` | Same as BA. |
 | `preconditioner_type` | Same as BA. |
 | `visibility_clustering_type` | Same as BA. |
 | `max_num_iterations` | BA iteration cap (default **50** in reconstruction options). |
@@ -370,7 +346,7 @@ When you use **incremental / global / hybrid** reconstruction, bundle adjustment
 
 ## `BundleAdjuster` (incremental / custom subsets) {#bundle-adjuster-class}
 
-**`BundleAdjuster(options, reconstruction)`** builds a Ceres problem explicitly:
+**`BundleAdjuster(options, reconstruction)`** builds a `theia::opt` problem explicitly:
 
 - **`AddView(view_id)`** — include this view’s parameters and reprojection residuals for observed tracks.
 - **`AddTrack(track_id)`** — include this point (must be consistent with added views).
@@ -465,7 +441,7 @@ Only **estimated** views and tracks are added; unestimated tracks (e.g. after a 
 
 ## `BundleAdjustmentSummary` {#bundle-adjustment-summary}
 
-- `success` — optimization ran without Ceres **failure** (does **not** guarantee geometric quality).
+- `success` — optimization ran without a solver **failure** (does **not** guarantee geometric quality).
 - `initial_cost` / `final_cost`
 - `setup_time_in_seconds` / `solve_time_in_seconds`
 

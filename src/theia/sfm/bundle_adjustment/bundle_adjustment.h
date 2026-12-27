@@ -35,7 +35,7 @@
 #ifndef THEIA_SFM_BUNDLE_ADJUSTMENT_BUNDLE_ADJUSTMENT_H_
 #define THEIA_SFM_BUNDLE_ADJUSTMENT_BUNDLE_ADJUSTMENT_H_
 
-#include <ceres/types.h>
+#include "theia/opt/solver_types.h"
 #include <map>
 #include <unordered_set>
 #include <vector>
@@ -92,6 +92,21 @@ enum class GravityPriorErrorType {
   DIRECTION_CROSS = 1,
 };
 
+// Solver backend for bundle adjustment.
+enum class BundleAdjustmentBackend {
+  // General native theia::opt solver backend (full feature support).
+  GENERAL = 0,
+  // Backward-compatible alias for GENERAL.
+  CERES = 0,
+  // Native matrix-free fused Schur + Block-6x6 Skyline SIMD LM backend
+  // (CPU-only, BSD-clean, ~10-20x faster on sequential/video/trail SfM).
+  // Automatically falls back to GENERAL when options or graph bandwidth are
+  // outside its fast path.
+  FAST_NATIVE = 1,
+  // Automatic dispatch: uses FAST_NATIVE when eligible, else GENERAL.
+  AUTO = 2,
+};
+
 struct BundleAdjustmentOptions {
   // The type of loss function used for BA. By default, we use a Huber loss
   // (robust to the few outlier observations that survive verification); set
@@ -104,17 +119,27 @@ struct BundleAdjustmentOptions {
 
   // For larger problems (> 1000 cameras) it is recommended to use the
   // ITERATIVE_SCHUR solver.
-  ceres::LinearSolverType linear_solver_type = ceres::SPARSE_SCHUR;
-  ceres::PreconditionerType preconditioner_type = ceres::SCHUR_JACOBI;
-  ceres::VisibilityClusteringType visibility_clustering_type =
-      ceres::CANONICAL_VIEWS;
+  theia::opt::LinearSolverType linear_solver_type = theia::opt::SPARSE_SCHUR;
+  theia::opt::PreconditionerType preconditioner_type = theia::opt::SCHUR_JACOBI;
+  theia::opt::VisibilityClusteringType visibility_clustering_type =
+      theia::opt::CANONICAL_VIEWS;
 
-  ceres::DenseLinearAlgebraLibraryType dense_linear_algebra_library_type = ceres::EIGEN;
-  ceres::SparseLinearAlgebraLibraryType sparse_linear_algebra_library_type = ceres::EIGEN_SPARSE;
-
+  theia::opt::DenseLinearAlgebraLibraryType dense_linear_algebra_library_type =
+      theia::opt::EIGEN;
+  theia::opt::SparseLinearAlgebraLibraryType
+      sparse_linear_algebra_library_type = theia::opt::EIGEN_SPARSE;
 
   // Collapse intrinsics and extrinsics into a single parameter block
   bool optimize_for_forward_facing_trajectory = false;
+
+  // Solver backend (AUTO by default: uses FAST_NATIVE when eligible, else
+  // GENERAL).
+  BundleAdjustmentBackend backend = BundleAdjustmentBackend::AUTO;
+
+  // Maximum average skyline block height per free camera for FAST_NATIVE on
+  // large graphs (> 128 free cameras). Graphs wider than this after RCM
+  // reordering automatically fall back to GENERAL.
+  int fast_ba_max_avg_bandwidth = 64;
 
   // Use mixed precision solves
   bool use_mixed_precision_solves = false;
@@ -122,7 +147,7 @@ struct BundleAdjustmentOptions {
   // Max number of refinement iterations
   int max_num_refinement_iterations = 2;
 
-  // If true, ceres will log verbosely.
+  // If true, the solver will log verbosely.
   bool verbose = false;
 
   // If true, the camera orientations and/or positions will be set to
@@ -137,7 +162,7 @@ struct BundleAdjustmentOptions {
 
   // Use hand-derived (analytic) Jacobians for the reprojection residuals
   // (XYZ and inverse depth) of all camera models except ORTHOGRAPHIC instead of
-  // Ceres autodiff. Results agree with autodiff to ~1e-9; set to false to use
+  // autodiff. Results agree with autodiff to ~1e-9; set to false to use
   // autodiff everywhere.
   bool analytic_jacobians = true;
 
@@ -155,7 +180,7 @@ struct BundleAdjustmentOptions {
   // Max BA time is 1 hour.
   double max_solver_time_in_seconds = 3600.0;
 
-  // Inner iterations can improve the quality according to the Ceres email list.
+  // Inner iterations can improve the quality of bundle adjustment.
   bool use_inner_iterations = true;
 
   // These variables may be useful to change if the optimization is converging

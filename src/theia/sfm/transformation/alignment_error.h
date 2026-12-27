@@ -35,14 +35,350 @@
 #ifndef THEIA_SFM_TRANSFORMATION_ALIGNMENT_ERROR_H_
 #define THEIA_SFM_TRANSFORMATION_ALIGNMENT_ERROR_H_
 
+#include <cmath>
+#include <vector>
+
 #include <Eigen/Core>
 #include <Eigen/Geometry>
-#include <vector>
-#include <ceres/ceres.h>
-
 #include <Sophus/sophus/sim3.hpp>
+#include <glog/logging.h>
+
+#include "theia/opt/cost_function.h"
 
 namespace theia {
+
+namespace alignment_detail {
+
+inline Eigen::Matrix3d Skew(const Eigen::Vector3d& v) {
+  Eigen::Matrix3d S;
+  S << 0.0, -v[2], v[1], v[2], 0.0, -v[0], -v[1], v[0], 0.0;
+  return S;
+}
+
+inline Eigen::Matrix3d RightJacobianSO3(const Eigen::Vector3d& omega) {
+  const double th2 = omega.squaredNorm();
+  double A, B;
+  if (th2 < 1e-8) {
+    A = 0.5 - th2 / 24.0;
+    B = 1.0 / 6.0 - th2 / 120.0;
+  } else {
+    const double th = std::sqrt(th2);
+    A = (1.0 - std::cos(th)) / th2;
+    B = (th - std::sin(th)) / (th2 * th);
+  }
+  const Eigen::Matrix3d W = Skew(omega);
+  return Eigen::Matrix3d::Identity() - A * W + B * (W * W);
+}
+
+// Computes W(omega, sigma) and the derivatives of (W * upsilon) with respect to
+// omega (3x3) and sigma (3x1) for Sophus::Sim3::exp([upsilon, omega, sigma]).
+inline void ComputeSim3WAndDerivatives(const Eigen::Vector3d& omega,
+                                       double sigma,
+                                       const Eigen::Vector3d& upsilon,
+                                       Eigen::Matrix3d* W,
+                                       Eigen::Matrix3d* dWu_domega,
+                                       Eigen::Vector3d* dWu_dsigma) {
+  const double theta2 = omega.squaredNorm();
+  const double theta = std::sqrt(theta2);
+  const Eigen::Matrix3d Omega = Skew(omega);
+  const Eigen::Matrix3d Omega2 = Omega * Omega;
+
+  double A, B, C;
+  double A_dtheta_over_theta, B_dtheta_over_theta;
+  double A_dsigma, B_dsigma, C_dsigma;
+
+  if (theta < 1e-2) {
+    // Compute I_k(sigma) = int_0^1 tau^k exp(tau * sigma) d tau for k = 0..7.
+    double I[8];
+    if (std::abs(sigma) < 2.0) {
+      for (int k = 0; k < 8; ++k) {
+        double sum = 0.0;
+        double term = 1.0;  // sigma^m / m!
+        for (int m = 0; m < 24; ++m) {
+          const double add = term / static_cast<double>(k + m + 1);
+          sum += add;
+          if (std::abs(add) < 1e-17 * std::max(1.0, std::abs(sum))) {
+            break;
+          }
+          term *= sigma / static_cast<double>(m + 1);
+        }
+        I[k] = sum;
+      }
+    } else {
+      const double s = std::exp(sigma);
+      const double inv_sig = 1.0 / sigma;
+      I[0] = (s - 1.0) * inv_sig;
+      for (int k = 1; k < 8; ++k) {
+        I[k] = (s - static_cast<double>(k) * I[k - 1]) * inv_sig;
+      }
+    }
+    const double theta4 = theta2 * theta2;
+    C = I[0];
+    C_dsigma = I[1];
+    A = I[1] - (theta2 / 6.0) * I[3] + (theta4 / 120.0) * I[5];
+    A_dsigma = I[2] - (theta2 / 6.0) * I[4] + (theta4 / 120.0) * I[6];
+    A_dtheta_over_theta = -I[3] / 3.0 + (theta2 / 30.0) * I[5];
+    B = 0.5 * I[2] - (theta2 / 24.0) * I[4] + (theta4 / 720.0) * I[6];
+    B_dsigma = 0.5 * I[3] - (theta2 / 24.0) * I[5] + (theta4 / 720.0) * I[7];
+    B_dtheta_over_theta = -I[4] / 12.0 + (theta2 / 180.0) * I[6];
+  } else {
+    const double scale = std::exp(sigma);
+    const double sigma2 = sigma * sigma;
+    if (std::abs(sigma) < 1e-3) {
+      C = 1.0 + sigma * (0.5 + sigma * (1.0 / 6.0 +
+                         sigma * (1.0 / 24.0 + sigma / 120.0)));
+      C_dsigma = 0.5 + sigma * (1.0 / 3.0 + sigma * (1.0 / 8.0 +
+                                sigma * (1.0 / 30.0 + sigma / 144.0)));
+    } else {
+      C = (scale - 1.0) / sigma;
+      C_dsigma = (scale * (sigma - 1.0) + 1.0) / sigma2;
+    }
+
+    const double sin_th = std::sin(theta);
+    const double cos_th = std::cos(theta);
+    const double a = scale * sin_th;
+    const double b = scale * cos_th;
+    const double b_one = b - 1.0;
+    const double c = theta2 + sigma2;
+    const double c_sq = c * c;
+
+    const double a_sigma = sigma * a;
+    const double b_sigma = sigma * b;
+    const double a_theta = theta * a;
+    const double b_theta = theta * b;
+    const double theta_b_one = theta * b_one;
+
+    const double inv_th = 1.0 / theta;
+    const double inv_th2 = 1.0 / theta2;
+    const double inv_c = 1.0 / c;
+    const double inv_th_c = inv_th * inv_c;
+
+    A = (a_sigma - theta_b_one) * inv_th_c;
+    const double A_dtheta =
+        2.0 * (theta_b_one - a_sigma) / c_sq +
+        (b_sigma - b + a_theta + 1.0) * inv_th_c +
+        (theta_b_one - a_sigma) / (theta2 * c);
+    A_dtheta_over_theta = A_dtheta * inv_th;
+    A_dsigma = (a - b_theta + a_sigma) * inv_th_c -
+               2.0 * sigma * (theta - b_theta + a_sigma) / (theta * c_sq);
+
+    const double num_B_term = (sigma * b_one + a_theta) * inv_c;
+    B = (C - num_B_term) * inv_th2;
+    const double d_num_B_dtheta =
+        (b_theta - a_sigma + a) * inv_c -
+        2.0 * theta * (sigma * b_one + a_theta) / c_sq;
+    const double B_dtheta =
+        (-d_num_B_dtheta) * inv_th2 - 2.0 * B * inv_th;
+    B_dtheta_over_theta = B_dtheta * inv_th;
+    const double d_num_B_dsigma =
+        (b_sigma + a_theta + b_one) * inv_c -
+        2.0 * sigma * (sigma * b_one + a_theta) / c_sq;
+    B_dsigma = (C_dsigma - d_num_B_dsigma) * inv_th2;
+  }
+
+  *W = A * Omega + B * Omega2 + C * Eigen::Matrix3d::Identity();
+  const Eigen::Vector3d Omega_u = Omega * upsilon;
+  const Eigen::Vector3d Omega2_u = Omega * Omega_u;
+  *dWu_domega =
+      (A_dtheta_over_theta * Omega_u + B_dtheta_over_theta * Omega2_u) *
+          omega.transpose() -
+      A * Skew(upsilon) - B * (Skew(Omega_u) + Omega * Skew(upsilon));
+  *dWu_dsigma =
+      C_dsigma * upsilon + A_dsigma * Omega_u + B_dsigma * Omega2_u;
+}
+
+struct Sim3JacobianContext {
+  Sophus::Sim3d sim3;
+  Eigen::Matrix3d sR;
+  Eigen::Matrix3d Jr;
+  Eigen::Matrix3d W;
+  Eigen::Matrix3d dWu_domega;
+  Eigen::Vector3d dWu_dsigma;
+
+  void Init(const double* sim3_pose, bool need_jac) {
+    const Eigen::Map<const Eigen::Matrix<double, 7, 1>> params(sim3_pose);
+    sim3 = Sophus::Sim3d::exp(params);
+    if (!need_jac) {
+      return;
+    }
+    const Eigen::Vector3d upsilon = params.segment<3>(0);
+    const Eigen::Vector3d omega = params.segment<3>(3);
+    const double sigma = params[6];
+    sR = sim3.scale() * sim3.rotationMatrix();
+    Jr = RightJacobianSO3(omega);
+    ComputeSim3WAndDerivatives(omega, sigma, upsilon, &W, &dWu_domega,
+                               &dWu_dsigma);
+  }
+
+  // Returns 3x7 Jacobian d(sim3 * p) / d(sim3_pose).
+  Eigen::Matrix<double, 3, 7> PointJacobian(const Eigen::Vector3d& p) const {
+    Eigen::Matrix<double, 3, 7> J;
+    J.block<3, 3>(0, 0) = W;
+    J.block<3, 3>(0, 3) = -sR * Skew(p) * Jr + dWu_domega;
+    J.col(6) = sR * p + dWu_dsigma;
+    return J;
+  }
+};
+
+}  // namespace alignment_detail
+
+class AnalyticSim3PointToPointError
+    : public theia::opt::SizedCostFunction<3, 7> {
+ public:
+  AnalyticSim3PointToPointError(const Eigen::Vector3d& source_point,
+                                const Eigen::Vector3d& target_point,
+                                double weight)
+      : source_point_(source_point),
+        target_point_(target_point),
+        weight_(weight) {}
+  ~AnalyticSim3PointToPointError() override = default;
+
+  bool Evaluate(double const* const* parameters,
+                double* residuals,
+                double** jacobians) const override {
+    const double* sim3_pose = parameters[0];
+    for (int k = 0; k < 7; ++k) {
+      if (!std::isfinite(sim3_pose[k])) {
+        return false;
+      }
+    }
+    const bool need_jac = (jacobians != nullptr && jacobians[0] != nullptr);
+    alignment_detail::Sim3JacobianContext ctx;
+    ctx.Init(sim3_pose, need_jac);
+
+    const Eigen::Vector3d transformed = ctx.sim3 * source_point_;
+    Eigen::Map<Eigen::Vector3d> res(residuals);
+    res = weight_ * (target_point_ - transformed);
+
+    if (need_jac) {
+      Eigen::Map<Eigen::Matrix<double, 3, 7, Eigen::RowMajor>> J(jacobians[0]);
+      J = -weight_ * ctx.PointJacobian(source_point_);
+    }
+    return true;
+  }
+
+ private:
+  const Eigen::Vector3d source_point_;
+  const Eigen::Vector3d target_point_;
+  const double weight_;
+};
+
+class AnalyticSim3PointToPlaneError
+    : public theia::opt::SizedCostFunction<1, 7> {
+ public:
+  AnalyticSim3PointToPlaneError(const Eigen::Vector3d& source_point,
+                                const Eigen::Vector3d& target_point,
+                                const Eigen::Vector3d& target_normal,
+                                double weight)
+      : source_point_(source_point),
+        target_point_(target_point),
+        target_normal_(target_normal.normalized()),
+        weight_(weight) {}
+  ~AnalyticSim3PointToPlaneError() override = default;
+
+  bool Evaluate(double const* const* parameters,
+                double* residuals,
+                double** jacobians) const override {
+    const double* sim3_pose = parameters[0];
+    for (int k = 0; k < 7; ++k) {
+      if (!std::isfinite(sim3_pose[k])) {
+        return false;
+      }
+    }
+    const bool need_jac = (jacobians != nullptr && jacobians[0] != nullptr);
+    alignment_detail::Sim3JacobianContext ctx;
+    ctx.Init(sim3_pose, need_jac);
+
+    const Eigen::Vector3d transformed = ctx.sim3 * source_point_;
+    residuals[0] = weight_ * target_normal_.dot(target_point_ - transformed);
+
+    if (need_jac) {
+      Eigen::Map<Eigen::Matrix<double, 1, 7, Eigen::RowMajor>> J(jacobians[0]);
+      J = -weight_ *
+          (target_normal_.transpose() * ctx.PointJacobian(source_point_));
+    }
+    return true;
+  }
+
+ private:
+  const Eigen::Vector3d source_point_;
+  const Eigen::Vector3d target_point_;
+  const Eigen::Vector3d target_normal_;
+  const double weight_;
+};
+
+class AnalyticSim3PointCloudAlignmentError : public theia::opt::CostFunction {
+ public:
+  AnalyticSim3PointCloudAlignmentError(
+      const std::vector<Eigen::Vector3d>& source_points,
+      const std::vector<Eigen::Vector3d>& target_points,
+      double weight)
+      : source_points_(source_points),
+        target_points_(target_points),
+        weight_(weight) {
+    CHECK_EQ(source_points_.size(), target_points_.size())
+        << "Source and target point clouds must have the same size.";
+    set_num_residuals(3 * static_cast<int>(source_points_.size()));
+    *mutable_parameter_block_sizes() = {7};
+  }
+  ~AnalyticSim3PointCloudAlignmentError() override = default;
+
+  bool Evaluate(double const* const* parameters,
+                double* residuals,
+                double** jacobians) const override {
+    const double* sim3_pose = parameters[0];
+    for (int k = 0; k < 7; ++k) {
+      if (!std::isfinite(sim3_pose[k])) {
+        return false;
+      }
+    }
+    const bool need_jac = (jacobians != nullptr && jacobians[0] != nullptr);
+    alignment_detail::Sim3JacobianContext ctx;
+    ctx.Init(sim3_pose, need_jac);
+
+    for (size_t i = 0; i < source_points_.size(); ++i) {
+      const Eigen::Vector3d transformed = ctx.sim3 * source_points_[i];
+      Eigen::Map<Eigen::Vector3d> res_i(residuals + 3 * i);
+      res_i = weight_ * (target_points_[i] - transformed);
+      if (need_jac) {
+        Eigen::Map<Eigen::Matrix<double, 3, 7, Eigen::RowMajor>> J_i(
+            jacobians[0] + 21 * i);
+        J_i = -weight_ * ctx.PointJacobian(source_points_[i]);
+      }
+    }
+    return true;
+  }
+
+ private:
+  const std::vector<Eigen::Vector3d> source_points_;
+  const std::vector<Eigen::Vector3d> target_points_;
+  const double weight_;
+};
+
+class AnalyticSim3ScaleConstraintError
+    : public theia::opt::SizedCostFunction<1, 7> {
+ public:
+  AnalyticSim3ScaleConstraintError(double target_scale, double scale_weight)
+      : target_scale_(target_scale), scale_weight_(scale_weight) {}
+  ~AnalyticSim3ScaleConstraintError() override = default;
+
+  bool Evaluate(double const* const* parameters,
+                double* residuals,
+                double** jacobians) const override {
+    residuals[0] = scale_weight_ * (parameters[0][6] - target_scale_);
+    if (jacobians != nullptr && jacobians[0] != nullptr) {
+      for (int k = 0; k < 6; ++k) {
+        jacobians[0][k] = 0.0;
+      }
+      jacobians[0][6] = scale_weight_;
+    }
+    return true;
+  }
+
+ private:
+  const double target_scale_;
+  const double scale_weight_;
+};
 
 /**
  * @brief SIM3 point-to-point alignment error for Ceres Solver.
@@ -85,11 +421,11 @@ struct Sim3PointToPointError {
     return true;
   }
 
-  static ceres::CostFunction* Create(const Eigen::Vector3d& source_point,
-                                    const Eigen::Vector3d& target_point,
-                                    double weight = 1.0) {
-    return new ceres::AutoDiffCostFunction<Sim3PointToPointError, 3, 7>(
-        new Sim3PointToPointError(source_point, target_point, weight));
+  static theia::opt::CostFunction* Create(const Eigen::Vector3d& source_point,
+                                          const Eigen::Vector3d& target_point,
+                                          double weight = 1.0) {
+    return new AnalyticSim3PointToPointError(
+        source_point, target_point, weight);
   }
 
  private:
@@ -145,12 +481,12 @@ struct Sim3PointToPlaneError {
     return true;
   }
 
-  static ceres::CostFunction* Create(const Eigen::Vector3d& source_point,
-                                    const Eigen::Vector3d& target_point,
-                                    const Eigen::Vector3d& target_normal,
-                                    double weight = 1.0) {
-    return new ceres::AutoDiffCostFunction<Sim3PointToPlaneError, 1, 7>(
-        new Sim3PointToPlaneError(source_point, target_point, target_normal, weight));
+  static theia::opt::CostFunction* Create(const Eigen::Vector3d& source_point,
+                                          const Eigen::Vector3d& target_point,
+                                          const Eigen::Vector3d& target_normal,
+                                          double weight = 1.0) {
+    return new AnalyticSim3PointToPlaneError(
+        source_point, target_point, target_normal, weight);
   }
 
  private:
@@ -205,13 +541,12 @@ struct Sim3PointCloudAlignmentError {
     return true;
   }
 
-  static ceres::CostFunction* Create(const std::vector<Eigen::Vector3d>& source_points,
-                                    const std::vector<Eigen::Vector3d>& target_points,
-                                    double weight = 1.0) {
-    return new ceres::AutoDiffCostFunction<Sim3PointCloudAlignmentError, 
-                                          ceres::DYNAMIC, 7>(
-        new Sim3PointCloudAlignmentError(source_points, target_points, weight),
-        3 * source_points.size());
+  static theia::opt::CostFunction* Create(
+      const std::vector<Eigen::Vector3d>& source_points,
+      const std::vector<Eigen::Vector3d>& target_points,
+      double weight = 1.0) {
+    return new AnalyticSim3PointCloudAlignmentError(
+        source_points, target_points, weight);
   }
 
  private:
@@ -252,9 +587,9 @@ struct Sim3ScaleConstraintError {
     return true;
   }
 
-  static ceres::CostFunction* Create(double target_scale, double scale_weight = 1.0) {
-    return new ceres::AutoDiffCostFunction<Sim3ScaleConstraintError, 1, 7>(
-        new Sim3ScaleConstraintError(target_scale, scale_weight));
+  static theia::opt::CostFunction* Create(double target_scale,
+                                          double scale_weight = 1.0) {
+    return new AnalyticSim3ScaleConstraintError(target_scale, scale_weight);
   }
 
  private:

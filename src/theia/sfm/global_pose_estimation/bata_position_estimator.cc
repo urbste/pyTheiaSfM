@@ -36,7 +36,6 @@
 
 #include <Eigen/Core>
 #include <Eigen/SparseCore>
-#include <ceres/rotation.h>
 #include <Eigen/Dense>
 #include <Eigen/Sparse>
 #include <Eigen/SparseCholesky>
@@ -48,6 +47,7 @@
 #include <vector>
 #include <iostream>
 
+#include "theia/math/rotation_utils.h"
 #include "theia/sfm/types.h"
 #include "theia/util/map_util.h"
 #include "theia/util/util.h"
@@ -61,9 +61,9 @@ using Eigen::Vector3d;
 Vector3d GetRotatedTranslation(const Vector3d& rotation_angle_axis,
                               const Vector3d& translation) {
 Matrix3d rotation;
-ceres::AngleAxisToRotationMatrix(
+theia::AngleAxisToRotationMatrix(
     rotation_angle_axis.data(),
-    ceres::ColumnMajorAdapter3x3(rotation.data()));
+    theia::ColumnMajorAdapter3x3(rotation.data()));
 return rotation.transpose() * translation;
 }
 

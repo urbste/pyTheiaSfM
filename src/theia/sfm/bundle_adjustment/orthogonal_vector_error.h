@@ -35,9 +35,9 @@
 #ifndef THEIA_SFM_BUNDLE_ADJUSTMENT_ORTHOGONAL_VECTOR_ERROR_H_
 #define THEIA_SFM_BUNDLE_ADJUSTMENT_ORTHOGONAL_VECTOR_ERROR_H_
 
-#include <ceres/ceres.h>
-
 #include <Eigen/Core>
+
+#include "theia/opt/cost_function.h"
 
 namespace theia {
 
@@ -54,9 +54,10 @@ struct OrthogonalVectorError {
     return true;
   }
 
-  static ceres::CostFunction* Create(const Eigen::Vector3d& orthogonal_vector) {
+  static theia::opt::CostFunction* Create(
+      const Eigen::Vector3d& orthogonal_vector) {
     static const int kParameterSize = 3;
-    return new ceres::
+    return new theia::opt::
         AutoDiffCostFunction<OrthogonalVectorError, 1, kParameterSize>(
             new OrthogonalVectorError(orthogonal_vector));
   }

@@ -71,6 +71,16 @@ class QualityMeasurement {
     return ComputeCost(residuals, &scratch_inliers);
   }
 
+  // Returns true if the quality metric can be computed directly inside
+  // Estimator::FastScore() (i.e. InlierSupport or MLEQualityMeasurement)
+  // without allocating a residuals vector.
+  virtual bool SupportsDirectScoring() const { return false; }
+
+  // When SupportsDirectScoring() is true, returns true for truncated MLE
+  // scoring (MLEQualityMeasurement) and false for outlier-count scoring
+  // (InlierSupport).
+  virtual bool IsMle() const { return false; }
+
  protected:
   double error_thresh_;
 };

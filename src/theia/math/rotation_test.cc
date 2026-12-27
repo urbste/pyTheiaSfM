@@ -34,11 +34,11 @@
 
 #include <Eigen/Core>
 #include <Eigen/Geometry>
-#include <ceres/rotation.h>
 
 #include "gtest/gtest.h"
 
 #include "theia/math/rotation.h"
+#include "theia/math/rotation_utils.h"
 #include "theia/math/util.h"
 
 namespace theia {
@@ -48,10 +48,10 @@ void TestTwoRotations(const Eigen::Vector3d& rotation1,
                       const double tolerance_degrees) {
   // Convert to rotation matrices.
   Eigen::Matrix3d rotation1_matrix, rotation2_matrix;
-  ceres::AngleAxisToRotationMatrix(
-      rotation1.data(), ceres::ColumnMajorAdapter3x3(rotation1_matrix.data()));
-  ceres::AngleAxisToRotationMatrix(
-      rotation2.data(), ceres::ColumnMajorAdapter3x3(rotation2_matrix.data()));
+  theia::AngleAxisToRotationMatrix(
+      rotation1.data(), theia::ColumnMajorAdapter3x3(rotation1_matrix.data()));
+  theia::AngleAxisToRotationMatrix(
+      rotation2.data(), theia::ColumnMajorAdapter3x3(rotation2_matrix.data()));
 
   // Compose the rotations to obtain R3 = R1 * R2;
   const Eigen::Matrix3d rotation_matrix = rotation1_matrix * rotation2_matrix;
@@ -62,9 +62,9 @@ void TestTwoRotations(const Eigen::Vector3d& rotation1,
 
   // Convert the estimated rotation to a rotation matrix.
   Eigen::Matrix3d estimated_rotation_matrix;
-  ceres::AngleAxisToRotationMatrix(
+  theia::AngleAxisToRotationMatrix(
       estimated_rotation.data(),
-      ceres::ColumnMajorAdapter3x3(estimated_rotation_matrix.data()));
+      theia::ColumnMajorAdapter3x3(estimated_rotation_matrix.data()));
 
   // Determine the angle between the two rotations.
   const Eigen::AngleAxisd rotation_difference(rotation_matrix.transpose() *

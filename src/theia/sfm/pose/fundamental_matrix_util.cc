@@ -60,11 +60,11 @@ bool FocalLengthsFromFundamentalMatrix(const double fmatrix[3 * 3],
   Map<const Matrix3d> fundamental_matrix(fmatrix);
 
   // Compute the epipoles for each image.
-  const Vector3d epipole1 = fundamental_matrix.jacobiSvd(Eigen::ComputeFullV)
+  const Vector3d epipole1 = fundamental_matrix.jacobiSvd<Eigen::ComputeFullV>()
                                 .matrixV()
                                 .rightCols<1>();
   const Vector3d epipole2 = fundamental_matrix.transpose()
-                                .jacobiSvd(Eigen::ComputeFullV)
+                                .jacobiSvd<Eigen::ComputeFullV>()
                                 .matrixV()
                                 .rightCols<1>();
   if (epipole1.x() == 0 || epipole2.x() == 0) {
@@ -203,7 +203,7 @@ void ProjectionMatricesFromFundamentalMatrix(const double fmatrix[3 * 3],
                                              double pmatrix2[3 * 4]) {
   Map<const Matrix3d> fmatrix_map(fmatrix);
   const Vector3d right_epipole =
-      fmatrix_map.jacobiSvd(Eigen::ComputeFullV).matrixV().rightCols<1>();
+      fmatrix_map.jacobiSvd<Eigen::ComputeFullV>().matrixV().rightCols<1>();
 
   Map<Matrix3d>(pmatrix1, 3, 3) = Matrix3d::Identity();
   Map<Vector3d>(pmatrix1 + 9, 3) = Vector3d::Zero();

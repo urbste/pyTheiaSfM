@@ -42,6 +42,7 @@
 
 #include "theia/matching/feature_correspondence.h"
 #include "theia/sfm/create_and_initialize_ransac_variant.h"
+#include "theia/sfm/estimators/ransac_simd_kernels.h"
 #include "theia/sfm/pose/essential_matrix_utils.h"
 #include "theia/sfm/pose/five_point_relative_pose.h"
 #include "theia/sfm/pose/five_point_relative_pose_sturm.h"
@@ -80,34 +81,39 @@ class RelativePoseEstimator
   // fills them in.
   bool EstimateModel(const std::vector<FeatureCorrespondence>& correspondences,
                      std::vector<RelativePose>* relative_poses) const {
-    std::vector<Matrix3d> essential_matrices;
-    // The ported Sturm-sequence-based solver (theia/sfm/pose/
-    // five_point_relative_pose_sturm.h) is strictly minimal, so it is only
-    // used for exactly-5-point samples (the only case RANSAC ever calls this
-    // with); larger, non-minimal samples always use FivePointRelativePose.
     if (use_sturm_5pt_ && correspondences.size() == 5) {
-      std::vector<Vector3d> x1h, x2h;
-      x1h.reserve(5);
-      x2h.reserve(5);
+      Vector3d x1h[5], x2h[5];
       for (int i = 0; i < 5; i++) {
-        x1h.emplace_back(correspondences[i].feature1.point_.homogeneous());
-        x2h.emplace_back(correspondences[i].feature2.point_.homogeneous());
+        x1h[i] = correspondences[i].feature1.point_.homogeneous();
+        x2h[i] = correspondences[i].feature2.point_.homogeneous();
       }
-      if (FivePointRelativePoseSturm(x1h, x2h, &essential_matrices) == 0) {
+      Matrix3d emats[10];
+      const int n_sols = FivePointRelativePoseSturm(x1h, x2h, emats);
+      if (n_sols == 0) {
         return false;
       }
-    } else {
-      std::vector<Eigen::Vector2d> image1_points, image2_points;
-      image1_points.reserve(correspondences.size());
-      image2_points.reserve(correspondences.size());
-      for (int i = 0; i < correspondences.size(); i++) {
-        image1_points.emplace_back(correspondences[i].feature1.point_);
-        image2_points.emplace_back(correspondences[i].feature2.point_);
+      relative_poses->reserve(n_sols);
+      for (int i = 0; i < n_sols; ++i) {
+        RelativePose relative_pose;
+        relative_pose.essential_matrix = emats[i];
+        relative_pose.rotation.setIdentity();
+        relative_pose.position.setZero();
+        relative_poses->push_back(relative_pose);
       }
-      if (!FivePointRelativePose(
-              image1_points, image2_points, &essential_matrices)) {
-        return false;
-      }
+      return true;
+    }
+
+    std::vector<Matrix3d> essential_matrices;
+    std::vector<Eigen::Vector2d> image1_points, image2_points;
+    image1_points.reserve(correspondences.size());
+    image2_points.reserve(correspondences.size());
+    for (size_t i = 0; i < correspondences.size(); i++) {
+      image1_points.emplace_back(correspondences[i].feature1.point_);
+      image2_points.emplace_back(correspondences[i].feature2.point_);
+    }
+    if (!FivePointRelativePose(
+            image1_points, image2_points, &essential_matrices)) {
+      return false;
     }
 
     relative_poses->reserve(essential_matrices.size());
@@ -170,31 +176,86 @@ class RelativePoseEstimator
   }
 
   // Vectorized Sampson residuals for all correspondences at once. Packs the
-  // homogeneous point coordinates into 3xN matrices lazily on first call and
-  // reuses them across RANSAC iterations (the `data` vector passed in by
-  // SampleConsensusEstimator::Estimate is the same object every iteration).
+  // point coordinates in SoA layout lazily on first call and reuses them
+  // across RANSAC iterations with zero intermediate allocations.
   std::vector<double> Residuals(
       const std::vector<FeatureCorrespondence>& correspondences,
       const RelativePose& relative_pose) const override {
-    if (cached_correspondences_ != &correspondences ||
-        cached_x1_.cols() != static_cast<int>(correspondences.size())) {
-      cached_x1_.resize(3, correspondences.size());
-      cached_x2_.resize(3, correspondences.size());
-      for (int i = 0; i < correspondences.size(); i++) {
-        cached_x1_.col(i) = correspondences[i].feature1.point_.homogeneous();
-        cached_x2_.col(i) = correspondences[i].feature2.point_.homogeneous();
-      }
-      cached_correspondences_ = &correspondences;
+    EnsureCache(correspondences);
+    const size_t n = cached_x1_.size();
+    std::vector<double> residuals(n);
+    if (n == 0) {
+      return residuals;
     }
-    return SquaredSampsonDistances(
-        relative_pose.essential_matrix, cached_x1_, cached_x2_);
+
+    const Matrix3d& E = relative_pose.essential_matrix;
+    const double F[9] = {E(0, 0), E(0, 1), E(0, 2),
+                         E(1, 0), E(1, 1), E(1, 2),
+                         E(2, 0), E(2, 1), E(2, 2)};
+    SampsonResidualsSimd(F,
+                         cached_x1_.data(),
+                         cached_y1_.data(),
+                         cached_x2_.data(),
+                         cached_y2_.data(),
+                         n,
+                         residuals.data());
+    return residuals;
+  }
+
+  bool SupportsFastScore() const override { return true; }
+
+  double FastScore(const std::vector<FeatureCorrespondence>& correspondences,
+                   const RelativePose& relative_pose,
+                   const double error_thresh,
+                   const bool use_mle,
+                   const double best_cost) const override {
+    EnsureCache(correspondences);
+    const size_t n = cached_x1_.size();
+    if (n == 0) {
+      return 0.0;
+    }
+
+    const Matrix3d& E = relative_pose.essential_matrix;
+    const double F[9] = {E(0, 0), E(0, 1), E(0, 2),
+                         E(1, 0), E(1, 1), E(1, 2),
+                         E(2, 0), E(2, 1), E(2, 2)};
+    return SampsonFastScoreSimd(F,
+                                cached_x1_.data(),
+                                cached_y1_.data(),
+                                cached_x2_.data(),
+                                cached_y2_.data(),
+                                n,
+                                error_thresh,
+                                use_mle,
+                                best_cost);
   }
 
  private:
+  void EnsureCache(
+      const std::vector<FeatureCorrespondence>& correspondences) const {
+    const size_t n = correspondences.size();
+    if (cached_correspondences_ != &correspondences ||
+        cached_data_ != correspondences.data() || cached_x1_.size() != n) {
+      cached_x1_.resize(n);
+      cached_y1_.resize(n);
+      cached_x2_.resize(n);
+      cached_y2_.resize(n);
+      for (size_t i = 0; i < n; ++i) {
+        cached_x1_[i] = correspondences[i].feature1.point_.x();
+        cached_y1_[i] = correspondences[i].feature1.point_.y();
+        cached_x2_[i] = correspondences[i].feature2.point_.x();
+        cached_y2_[i] = correspondences[i].feature2.point_.y();
+      }
+      cached_correspondences_ = &correspondences;
+      cached_data_ = correspondences.data();
+    }
+  }
+
   const bool use_sturm_5pt_;
-  mutable Eigen::Matrix3Xd cached_x1_, cached_x2_;
+  mutable std::vector<double> cached_x1_, cached_y1_, cached_x2_, cached_y2_;
   mutable const std::vector<FeatureCorrespondence>* cached_correspondences_ =
       nullptr;
+  mutable const FeatureCorrespondence* cached_data_ = nullptr;
 
   DISALLOW_COPY_AND_ASSIGN(RelativePoseEstimator);
 };
