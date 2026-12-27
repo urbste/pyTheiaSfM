@@ -381,14 +381,16 @@ bool LoadBALFileFlat(const std::string& bal_file, BALProblem* P) {
     }
     if (cam_idx < 0 || cam_idx >= num_cameras || pt_idx < 0 ||
         pt_idx >= num_points) {
-      raw_cam[i] = -1;
-      raw_pt[i] = -1;
-    } else {
-      raw_cam[i] = cam_idx;
-      raw_pt[i] = pt_idx;
-      raw_u[i] = x;
-      raw_v[i] = -y;  // Match ReadBALFile 180-deg X-rotation: obs = (x, -y).
+      LOG(ERROR) << "Observation " << i << " refers to camera " << cam_idx
+                 << " and point " << pt_idx << ", which are not in "
+                 << bal_file;
+      std::fclose(fp);
+      return false;
     }
+    raw_cam[i] = cam_idx;
+    raw_pt[i] = pt_idx;
+    raw_u[i] = x;
+    raw_v[i] = -y;  // Match ReadBALFile 180-deg X-rotation: obs = (x, -y).
   }
 
   // Read cameras (rx, ry, rz, tx, ty, tz, f, k1, k2).
@@ -442,10 +444,7 @@ bool LoadBALFileFlat(const std::string& bal_file, BALProblem* P) {
   // Bucket-sort observations into CSR by track (zero hash maps).
   P->track_obs_off.assign(static_cast<size_t>(num_points) + 1, 0);
   for (int i = 0; i < num_observations; ++i) {
-    const int32_t t = raw_pt[i];
-    if (t >= 0) {
-      ++P->track_obs_off[static_cast<size_t>(t) + 1];
-    }
+    ++P->track_obs_off[static_cast<size_t>(raw_pt[i]) + 1];
   }
   for (int t = 0; t < num_points; ++t) {
     P->track_obs_off[t + 1] += P->track_obs_off[t];
@@ -459,9 +458,7 @@ bool LoadBALFileFlat(const std::string& bal_file, BALProblem* P) {
   P->obs_v.resize(valid_obs);
 
   for (int i = 0; i < num_observations; ++i) {
-    const int32_t t = raw_pt[i];
-    if (t < 0) continue;
-    const int32_t pos = write_pos[t]++;
+    const int32_t pos = write_pos[raw_pt[i]]++;
     P->obs_cam[pos] = raw_cam[i];
     P->obs_u[pos] = raw_u[i];
     P->obs_v[pos] = raw_v[i];

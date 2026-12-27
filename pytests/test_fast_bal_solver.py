@@ -370,3 +370,15 @@ def test_fast_bal_solver_invalid_observation_gives_infinite_cost(
             assert ok and np.isfinite(initial)
         else:
             assert not ok and initial == np.inf
+
+
+@pytest.mark.parametrize("bad_index", ["6 0", "-1 0", "0 45", "0 -1"])
+def test_bal_file_with_an_unknown_index_is_rejected(tmp_path, bad_index):
+    path = tmp_path / "bad.txt"
+    _write_synthetic_bal(path, num_cams=6, num_pts=45)
+    lines = path.read_text(encoding="ascii").splitlines()
+    lines[1] = bad_index + " " + " ".join(lines[1].split()[2:])
+    path.write_text("\n".join(lines) + "\n", encoding="ascii")
+    options = pt.sfm.BundleAdjustmentOptions()
+    assert not pt.sfm.BundleAdjustBALFile(str(path), options).success
+    assert not pt.io.ReadBALFile(str(path))[0]

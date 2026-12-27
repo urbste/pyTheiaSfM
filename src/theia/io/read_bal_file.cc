@@ -162,6 +162,14 @@ bool ReadBALFile(const std::string& bal_file, Reconstruction* reconstruction) {
       std::fclose(fp);
       return false;
     }
+    if (obs[i].cam_idx < 0 || obs[i].cam_idx >= num_cameras ||
+        obs[i].pt_idx < 0 || obs[i].pt_idx >= num_points) {
+      LOG(ERROR) << "Observation " << i << " refers to camera "
+                 << obs[i].cam_idx << " and point " << obs[i].pt_idx
+                 << ", which are not in " << bal_file;
+      std::fclose(fp);
+      return false;
+    }
   }
 
   // Read cameras (9 parameters each: rx, ry, rz, tx, ty, tz, f, k1, k2).
@@ -233,10 +241,6 @@ bool ReadBALFile(const std::string& bal_file, Reconstruction* reconstruction) {
 
   // Add observations (negating y to match the 180-degree X-rotation).
   for (const auto& o : obs) {
-    if (o.cam_idx < 0 || o.cam_idx >= num_cameras || o.pt_idx < 0 ||
-        o.pt_idx >= num_points) {
-      continue;
-    }
     // Skip duplicate (view, track) observations if any exist in a BAL file.
     const ViewId vid = view_ids[o.cam_idx];
     const TrackId tid = track_ids[o.pt_idx];
