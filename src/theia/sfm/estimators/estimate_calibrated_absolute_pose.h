@@ -48,8 +48,8 @@ struct RansacParameters;
 struct RansacSummary;
 
 struct CalibratedAbsolutePose {
-  Eigen::Matrix3d rotation;
-  Eigen::Vector3d position;
+  Eigen::Matrix3d rotation = Eigen::Matrix3d::Identity();
+  Eigen::Vector3d position = Eigen::Vector3d::Zero();
 };
 
 // KNEIP, DLS, and SQPnP use 3-point minimal samples in RANSAC. MLPnP requires

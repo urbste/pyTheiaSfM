@@ -82,9 +82,9 @@ struct ListImgEntry {
   // Image filename.
   std::string filename;
   // Second entry in the line.
-  float second_entry;
-  // Focal length.
-  float focal_length;
+  float second_entry = 0.0f;
+  // Focal length, 0 if the line has none.
+  float focal_length = 0.0f;
 };
 
 class BundlerFileReader {

@@ -102,9 +102,9 @@ bool EstimateRelativeRigInfo(
   const double sq_thresh = ransac_params.error_thresh;
   int max_iters = ransac_params.max_iterations;
   if (max_iters > 1000000) {
-    max_iters = 10000;  // practical default when unset
+    // Practical default when unset.
+    max_iters = std::max(10000, ransac_params.min_iterations);
   }
-  max_iters = std::max(max_iters, ransac_params.min_iterations);
 
   RelativeRigInfo best_info;
   std::vector<int> best_inliers;
@@ -179,9 +179,8 @@ bool EstimateRelativeRigInfoUpright(
   const double sq_thresh = ransac_params.error_thresh;
   int max_iters = ransac_params.max_iterations;
   if (max_iters > 1000000) {
-    max_iters = 10000;
+    max_iters = std::max(10000, ransac_params.min_iterations);
   }
-  max_iters = std::max(max_iters, ransac_params.min_iterations);
 
   RelativeRigInfo best_info;
   std::vector<int> best_inliers;

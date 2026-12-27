@@ -118,7 +118,7 @@ bool ProsacSampler::Sample(std::vector<int>* subset_indices) {
       subset_indices->push_back(rand_number);
     }
     // Make the last point from the nth position.
-    subset_indices->push_back(n);
+    subset_indices->push_back(std::min(n, num_datapoints_ - 1));
   }
   CHECK_EQ(subset_indices->size(), this->min_num_samples_)
       << "Prosac subset is incorrect "

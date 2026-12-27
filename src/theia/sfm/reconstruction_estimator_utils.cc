@@ -357,6 +357,7 @@ void RefineRelativeTranslationsWithKnownRotations(
              FindOrDie(orientations, view_pair.first.second),
              &info->position_2);
   }
+  pool.Wait();
 }
 
 int SetUnderconstrainedTracksToUnestimated(Reconstruction* reconstruction) {
