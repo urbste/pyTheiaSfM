@@ -37,6 +37,7 @@
 #include <cereal/archives/portable_binary.hpp>
 #include <cstdio>
 #include <cstdlib>
+#include <exception>
 #include <fstream>   // NOLINT
 #include <iostream>  // NOLINT
 #include <unordered_map>
@@ -63,8 +64,15 @@ bool ViewGraph::ReadFromDisk(const std::string& input_file) {
     return false;
   }
 
-  cereal::PortableBinaryInputArchive input_archive(input_reader);
-  input_archive(*this);
+  try {
+    cereal::PortableBinaryInputArchive input_archive(input_reader);
+    input_archive(*this);
+  } catch (const std::exception& e) {
+    LOG(ERROR) << "Could not read a view graph from " << input_file << ": "
+               << e.what();
+    *this = ViewGraph();
+    return false;
+  }
 
   return true;
 }
