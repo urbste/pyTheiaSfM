@@ -133,6 +133,12 @@ ReconstructionEstimatorSummary HybridReconstructionEstimator::Estimate(
 
   // The hybrid estimator always starts from scratch.
   SetReconstructionAsUnestimated(reconstruction_);
+  summary_ = ReconstructionEstimatorSummary();
+  if (view_graph_->NumEdges() == 0) {
+    LOG(ERROR) << "The view graph has no edges.";
+    summary_.success = false;
+    return summary_;
+  }
   reconstructed_views_.clear();
   num_optimized_views_ = 0;
   unlocalized_views_.clear();
@@ -287,7 +293,8 @@ ReconstructionEstimatorSummary HybridReconstructionEstimator::Estimate(
                                       &summary_.estimated_views);
   GetEstimatedTracksFromReconstruction(*reconstruction_,
                                        &summary_.estimated_tracks);
-  summary_.success = true;
+  // A single view is not a reconstruction.
+  summary_.success = summary_.estimated_views.size() >= 2;
   summary_.total_time = total_timer.ElapsedTimeInSeconds();
 
   std::ostringstream string_stream;
