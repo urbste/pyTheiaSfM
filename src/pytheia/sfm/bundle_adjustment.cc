@@ -370,8 +370,17 @@ void BindBundleAdjustment(nb::module_& m) {
 
   // Bundle Adjuster
   nb::class_<theia::BundleAdjuster>(m, "BundleAdjuster")
-      // Not constructible from Python: the constructor takes a pointer to an
-      // object which the adjuster does not own.
+      // The adjuster does not own the reconstruction: keep it alive as long as
+      // the adjuster (argument 1 is self, 3 is the reconstruction).
+      .def(nb::init<const theia::BundleAdjustmentOptions&,
+                    theia::Reconstruction*>(),
+           nb::arg("options"),
+           nb::arg("reconstruction"),
+           nb::keep_alive<1, 3>(),
+           "Adds nothing yet: call AddView() for all views, then AddTrack(), "
+           "then Optimize() once. The ids must exist in the reconstruction (an "
+           "unknown id raises RuntimeError). Do not remove views or tracks from "
+           "the reconstruction while the adjuster is in use.")
       .def("AddView", &theia::BundleAdjuster::AddView, nb::arg("view_id"))
       .def("AddTrack", &theia::BundleAdjuster::AddTrack, nb::arg("track_id"))
       .def(

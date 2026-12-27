@@ -495,7 +495,9 @@ inline bool InvSym3x3(const double H[6], double inv[6]) {
   const double c01 = a02 * a12 - a01 * a22;
   const double c02 = a01 * a12 - a02 * a11;
   const double det = a00 * c00 + a01 * c01 + a02 * c02;
-  if (!(det > 1e-24) || !std::isfinite(det)) return false;
+  if (!(det > std::numeric_limits<double>::min()) || !std::isfinite(det)) {
+    return false;
+  }
   const double id = 1.0 / det;
   inv[0] = c00 * id;
   inv[1] = c01 * id;
@@ -503,7 +505,10 @@ inline bool InvSym3x3(const double H[6], double inv[6]) {
   inv[3] = (a00 * a22 - a02 * a02) * id;
   inv[4] = (a01 * a02 - a00 * a12) * id;
   inv[5] = (a00 * a11 - a01 * a01) * id;
-  return true;
+  // With det > 0: positive leading minors, a test independent of the scale of
+  // the block. Tested on the result, so that the rounding of the inverse does
+  // not change with FMA.
+  return a00 > 0.0 && inv[5] > 0.0;
 }
 
 struct LossEval {
@@ -1942,6 +1947,31 @@ double EvaluateVarCost(const VarProblem& P,
   return total;
 }
 
+// Pose Jacobian jdc and residual rdw of the depth prior of a constant track,
+// both weighted by the loss.
+inline void ConstDepthPoseRow(const VarConstObs& co,
+                              const BundleAdjustmentOptions& opts,
+                              const double* R,
+                              const double qx,
+                              const double qy,
+                              const double qz,
+                              const bool fix_pos,
+                              const bool fix_ori,
+                              double jdc[6],
+                              double* rdw) {
+  const double rd = co.depth_sqrt_info * (qz - co.depth_prior);
+  const double lw = EvaluateLoss(opts.loss_function_type,
+                                 opts.robust_loss_width_depth_prior,
+                                 rd * rd)
+                        .sqrt_weight;
+  const double d_w = co.depth_sqrt_info * lw;
+  for (int i = 0; i < 3; ++i) jdc[i] = fix_pos ? 0.0 : -d_w * R[6 + i];
+  jdc[3] = fix_ori ? 0.0 : d_w * qy;
+  jdc[4] = fix_ori ? 0.0 : -d_w * qx;
+  jdc[5] = 0.0;
+  *rdw = rd * lw;
+}
+
 // Helper: add unary camera priors + relative SE3 edges into per-camera diagonal
 // and off-diagonal Schur blocks (6x6 pose sub-block at offset 0 of each camera).
 template <typename AddDiagFn, typename AddOffFn>
@@ -2724,6 +2754,26 @@ void RunPerCameraFusedLM(VarProblem& P,
           for (int b = 0; b < D; ++b)
             dst[a * D + b] +=
                 static_cast<SchurScalar>(jc0[a] * jc0[b] + jc1[a] * jc1[b]);
+      }
+      if (co.depth_sqrt_info > 0.0) {
+        double jdc[6], rdw;
+        ConstDepthPoseRow(co, opts, R, qx, qy, qz, fix_pos, fix_ori, jdc, &rdw);
+        for (int a = 0; a < 6; ++a) {
+          gc[a] -= jdc[a] * rdw;
+          raw_b_diag[cam_off[co.cam_idx] + a] += jdc[a] * jdc[a];
+        }
+        if (tier == PerCamTier::kDense) {
+          const int off = cam_off[co.cam_idx];
+          for (int a = 0; a < 6; ++a)
+            for (int b = a; b < 6; ++b)
+              S_dense(off + a, off + b) +=
+                  static_cast<SchurScalar>(jdc[a] * jdc[b]);
+        } else {
+          SchurScalar* dst = global_bcc_diag.data() + diag_off[co.cam_idx];
+          for (int a = 0; a < 6; ++a)
+            for (int b = 0; b < 6; ++b)
+              dst[a * D + b] += static_cast<SchurScalar>(jdc[a] * jdc[b]);
+        }
       }
     }
 
@@ -3850,6 +3900,18 @@ void RunSharedBorderLM(VarProblem& P,
             bcc_diag[co.cam_idx](a, b) +=
                 static_cast<SchurScalar>(jc0[a] * jc0[b] + jc1[a] * jc1[b]);
         }
+        if (co.depth_sqrt_info > 0.0) {
+          double jdc[6], rdw;
+          ConstDepthPoseRow(co, opts, R, qx, qy, qz, fix_pos, fix_ori, jdc,
+                            &rdw);
+          for (int a = 0; a < 6; ++a) {
+            g_c[6 * co.cam_idx + a] -= jdc[a] * rdw;
+            raw_cam_diag[6 * co.cam_idx + a] += jdc[a] * jdc[a];
+            for (int b = 0; b < 6; ++b)
+              bcc_diag[co.cam_idx](a, b) +=
+                  static_cast<SchurScalar>(jdc[a] * jdc[b]);
+          }
+        }
       }
       if (k_free) {
         const int mk = grp.num_active, koff = grp.active_offset;
@@ -4920,7 +4982,13 @@ bool TryFastBundleAdjustVarIntrinsics(
     active_var_tids.push_back(tid);
     raw_pts.push_back(pt3);
     if (options.use_point_priors && tr->HasPositionPrior()) {
-      has_any_point_prior = true;
+      if (options.use_homogeneous_point_parametrization) {
+        has_any_point_prior = true;
+      } else {
+        LOG_FIRST_N(WARNING, 1)
+            << "Point priors (use_point_priors) require "
+               "use_homogeneous_point_parametrization and are ignored.";
+      }
     }
   }
 
@@ -4928,11 +4996,14 @@ bool TryFastBundleAdjustVarIntrinsics(
     const Track* tr = reconstruction->Track(tid);
     if (tr == nullptr || !tr->IsEstimated()) continue;
     const Eigen::Vector4d& hpt = tr->Point();
-    if (!hpt.allFinite() || std::abs(hpt[3]) < 1e-12) continue;
+    if (!hpt.allFinite()) continue;
+    const bool at_infinity = std::abs(hpt[3]) < 1e-12;
     const Eigen::Vector3d pt3 = hpt.head<3>() / hpt[3];
     for (const ViewId vid : tr->ViewIds()) {
       auto it = vid_to_idx.find(vid);
       if (it == vid_to_idx.end()) continue;
+      // As for variable tracks at infinity, which fall back.
+      if (at_infinity) return false;
       const Feature* feat = reconstruction->View(vid)->GetFeature(tid);
       if (feat == nullptr) continue;
       const Eigen::Matrix2d si = feat->SqrtInformation();
@@ -4957,7 +5028,8 @@ bool TryFastBundleAdjustVarIntrinsics(
         const Track* tr = reconstruction->Track(tid);
         if (tr == nullptr || !tr->IsEstimated()) continue;
         const Eigen::Vector4d& hpt = tr->Point();
-        if (!hpt.allFinite() || std::abs(hpt[3]) < 1e-12) continue;
+        if (!hpt.allFinite()) continue;
+        if (std::abs(hpt[3]) < 1e-12) return false;
         const Eigen::Vector3d pt3 = hpt.head<3>() / hpt[3];
         const Feature* feat = v->GetFeature(tid);
         if (feat == nullptr) continue;

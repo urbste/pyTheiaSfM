@@ -26,6 +26,7 @@ The bindings moved from pybind11 to nanobind.
 
 - `View.GetFeature(track_id)` returns a copy (or `None`), not a reference into the view. Use `View.UpdateFeature` to change a stored feature.
 - Position estimators and `TrackEstimator` keep the `Reconstruction` they were created with alive.
+- `pt.sfm.DenseLinearAlgebraLibraryType.CUDA` and `pt.sfm.SparseLinearAlgebraLibraryType.CUDA_SPARSE` (only present in builds against a Ceres with CUDA) are gone. Use `DenseLinearAlgebraLibraryType.EIGEN` and `SparseLinearAlgebraLibraryType.EIGEN_SPARSE`: bundle adjustment runs on the CPU.
 
 ## C++ {#section-cpp}
 

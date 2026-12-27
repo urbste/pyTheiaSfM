@@ -364,8 +364,7 @@ struct ReconstructionEstimatorOptions {
   // reprojection errors.
   double bundle_adjustment_robust_loss_width = 1.0;
 
-  // Use SPARSE_SCHUR for problems smaller than this size and ITERATIVE_SCHUR
-  // for problems larger than this size.
+  // Accepted but ignored: the linear solver does not depend on it.
   int min_cameras_for_iterative_solver = 1000;
 
   // If accurate calibration is known ahead of time then it is recommended to
@@ -394,6 +393,7 @@ struct ReconstructionEstimatorOptions {
 
   // Set the maximum number of bundle adjustment iterations
   int max_num_iterations = 50;
+  // Accepted but ignored by the solver.
   int use_inner_iterations = true;
 
   // Collapse intrinsics and extrinsics into a single parameter block

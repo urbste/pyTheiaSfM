@@ -42,15 +42,49 @@
 #include "theia/sfm/global_pose_estimation/linear_position_estimator.h"
 #include "theia/sfm/global_pose_estimation/nonlinear_position_estimator.h"
 #include "theia/sfm/global_pose_estimation/position_estimator.h"
+#include "theia/sfm/feature.h"
 #include "theia/sfm/reconstruction.h"
+#include "theia/sfm/view_triplet.h"
 
 namespace pytheia {
 namespace sfm {
 
 void BindPositionEstimation(nb::module_& m) {
   // Global SfM
+  nb::class_<theia::ViewTriplet>(m, "ViewTriplet")
+      .def("__init__",
+           [](theia::ViewTriplet* self) { new (self) theia::ViewTriplet{}; })
+      .def_prop_rw(
+          "view_ids",
+          [](const theia::ViewTriplet& triplet) {
+            return std::make_tuple(triplet.view_ids[0],
+                                   triplet.view_ids[1],
+                                   triplet.view_ids[2]);
+          },
+          [](theia::ViewTriplet& triplet,
+             const std::tuple<theia::ViewId, theia::ViewId, theia::ViewId>&
+                 view_ids) {
+            std::tie(triplet.view_ids[0],
+                     triplet.view_ids[1],
+                     triplet.view_ids[2]) = view_ids;
+          })
+      .def_rw("info_one_two", &theia::ViewTriplet::info_one_two)
+      .def_rw("info_one_three", &theia::ViewTriplet::info_one_three)
+      .def_rw("info_two_three", &theia::ViewTriplet::info_two_three);
+
   m.def("ComputeTripletBaselineRatios",
-        theia::ComputeTripletBaselineRatiosWrapper,
+        [](const theia::ViewTriplet& triplet,
+           const std::vector<theia::Feature>& feature1,
+           const std::vector<theia::Feature>& feature2,
+           const std::vector<theia::Feature>& feature3) {
+          if (feature1.size() != feature2.size() ||
+              feature1.size() != feature3.size()) {
+            throw nb::value_error(
+                "feature1, feature2 and feature3 must have the same length.");
+          }
+          return theia::ComputeTripletBaselineRatiosWrapper(
+              triplet, feature1, feature2, feature3);
+        },
         nb::arg("triplet"),
         nb::arg("feature1"),
         nb::arg("feature2"),

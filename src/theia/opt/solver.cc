@@ -16,6 +16,7 @@
 #include <algorithm>
 #include <chrono>
 #include <cmath>
+#include <exception>
 #include <iomanip>
 #include <iostream>
 #include <limits>
@@ -45,17 +46,29 @@ void ParallelForRange(int n, int num_threads, Fn&& fn) {
     fn(0, 0, n);
     return;
   }
+  // Exceptions of all threads are rethrown here after they are joined.
+  std::vector<std::exception_ptr> errors(threads);
+  const auto run = [&fn, &errors](int t, int begin, int end) {
+    try {
+      fn(t, begin, end);
+    } catch (...) {
+      errors[t] = std::current_exception();
+    }
+  };
   std::vector<std::thread> workers;
   workers.reserve(threads - 1);
   for (int t = 1; t < threads; ++t) {
     const int begin = static_cast<int>((static_cast<int64_t>(n) * t) / threads);
     const int end =
         static_cast<int>((static_cast<int64_t>(n) * (t + 1)) / threads);
-    workers.emplace_back([t, begin, end, &fn]() { fn(t, begin, end); });
+    workers.emplace_back([t, begin, end, &run]() { run(t, begin, end); });
   }
   const int end0 = static_cast<int>(static_cast<int64_t>(n) / threads);
-  fn(0, 0, end0);
+  run(0, 0, end0);
   for (auto& w : workers) w.join();
+  for (const std::exception_ptr& error : errors) {
+    if (error) std::rethrow_exception(error);
+  }
 }
 
 // Fast 3x3 symmetric positive definite inverse (returns false if singular).
@@ -67,7 +80,9 @@ inline bool InvertSym3x3(const double* A, double* Ainv) {
   const double c01 = a02 * a12 - a01 * a22;
   const double c02 = a01 * a12 - a02 * a11;
   const double det = a00 * c00 + a01 * c01 + a02 * c02;
-  if (!(det > 1e-24) || !std::isfinite(det)) return false;
+  if (!(det > std::numeric_limits<double>::min()) || !std::isfinite(det)) {
+    return false;
+  }
   const double inv_det = 1.0 / det;
   Ainv[0] = c00 * inv_det;
   Ainv[1] = c01 * inv_det;
@@ -78,13 +93,19 @@ inline bool InvertSym3x3(const double* A, double* Ainv) {
   Ainv[6] = c02 * inv_det;
   Ainv[7] = Ainv[5];
   Ainv[8] = (a00 * a11 - a01 * a01) * inv_det;
-  return true;
+  // With det > 0: positive leading minors, a test independent of the scale of
+  // the block. Tested on the result, so that the rounding of the inverse does
+  // not change with FMA.
+  return a00 > 0.0 && Ainv[8] > 0.0;
 }
 
 inline bool InvertSymSmall(const Eigen::MatrixXd& A, Eigen::MatrixXd* Ainv) {
   const int d = static_cast<int>(A.rows());
   if (d == 1) {
-    if (!(A(0, 0) > 1e-24) || !std::isfinite(A(0, 0))) return false;
+    if (!(A(0, 0) > std::numeric_limits<double>::min()) ||
+        !std::isfinite(A(0, 0))) {
+      return false;
+    }
     Ainv->resize(1, 1);
     (*Ainv)(0, 0) = 1.0 / A(0, 0);
     return true;
@@ -110,7 +131,6 @@ struct RobustLossWeights {
   double cost = 0.0;
   double rho1 = 1.0;
   double sqrt_rho1 = 1.0;
-  double alpha_over_s = 0.0;
   bool zero_weight = false;
 };
 
@@ -121,7 +141,6 @@ inline RobustLossWeights ComputeLossWeights(const LossFunction* loss,
     w.cost = 0.5 * sq_norm;
     w.rho1 = 1.0;
     w.sqrt_rho1 = 1.0;
-    w.alpha_over_s = 0.0;
     return w;
   }
   double rho[3] = {sq_norm, 1.0, 0.0};
@@ -135,7 +154,6 @@ inline RobustLossWeights ComputeLossWeights(const LossFunction* loss,
     return w;
   }
   w.sqrt_rho1 = std::sqrt(rho[1]);
-  w.alpha_over_s = 0.0;
   return w;
 }
 
@@ -159,19 +177,17 @@ struct EvalScratch {
                             Eigen::RowMajor>>
       jac_tangent;
   std::vector<double> plus_jac;
-  std::vector<double> r_dot_j;
 };
 
 // Evaluate one residual block, projecting active block Jacobians into tangent
-// space and applying Triggs robust weighting.
+// space and applying the robust weighting.
 // Outputs:
 //   - cost contribution (*out_cost)
 //   - scratch.residuals (raw residuals)
 //   - scratch.jac_tangent[k] (raw tangent Jacobian, nres x t_dim)
-//   - Also stores Triggs-corrected tangent Jacobian in jac_corr[k] if needed,
-//     or returns RobustLossWeights so caller computes:
+//   - (*out_j_corr)[k] = w.sqrt_rho1 * J_k and RobustLossWeights, so that the
+//     caller computes:
 //       g_k += w.rho1 * J_k^T * r
-//       J_corr_k = w.sqrt_rho1 * (J_k - w.alpha_over_s * r * (r^T J_k))
 //       H_ab += J_corr_a^T * J_corr_b
 inline bool EvalResidualBlockTangent(
     const ResidualBlockInfo& rb,
@@ -247,8 +263,6 @@ inline bool EvalResidualBlockTangent(
     out_j_corr->resize(nblk);
   }
 
-  Eigen::Map<const Eigen::VectorXd> r_vec(sc.residuals.data(), nres);
-
   for (int k = 0; k < nblk; ++k) {
     const int aid = rb_active_idx[k];
     if (aid < 0) continue;
@@ -277,12 +291,6 @@ inline bool EvalResidualBlockTangent(
     if (out_j_corr != nullptr) {
       if (w.zero_weight) {
         (*out_j_corr)[k].setZero(nres, t_dim);
-      } else if (w.alpha_over_s > 0.0) {
-        // J_corr = sqrt_rho1 * (J - alpha_over_s * r * (r^T * J))
-        Eigen::RowVectorXd rtJ = r_vec.transpose() * sc.jac_tangent[k];
-        (*out_j_corr)[k] =
-            w.sqrt_rho1 *
-            (sc.jac_tangent[k] - (w.alpha_over_s * r_vec) * rtJ);
       } else if (w.sqrt_rho1 != 1.0) {
         (*out_j_corr)[k] = w.sqrt_rho1 * sc.jac_tangent[k];
       } else {
@@ -1269,6 +1277,9 @@ void Solve(const Solver::Options& options,
 
   // Main Levenberg-Marquardt loop.
   Eigen::VectorXd dx_full(total_tangent);
+  // The result if no break below changes it.
+  summary->termination_type = NO_CONVERGENCE;
+  summary->message = "Maximum number of iterations reached.";
   for (int iter = 0; iter < options.max_num_iterations; ++iter) {
     const auto iter_start = Clock::now();
     if (ElapsedSeconds(total_start) >= options.max_solver_time_in_seconds) {
@@ -1397,8 +1408,13 @@ void Solve(const Solver::Options& options,
           Eigen::MatrixXd Ee = e_data[e].H_ee;
           Ee.diagonal() += damp_e.segment(ab_e.sub_offset, de);
           if (!InvertSymSmall(Ee, &E_inv[e])) {
-            t_ok[tid] = 0;
-            return;
+            if (!Ee.allFinite()) {
+              t_ok[tid] = 0;
+              return;
+            }
+            // A singular block keeps its parameters for this step. It must not
+            // make the step of all others fail.
+            E_inv[e].setZero(de, de);
           }
           E_inv_ge[e].noalias() = E_inv[e] * e_data[e].g_e;
 
@@ -1735,11 +1751,6 @@ void Solve(const Solver::Options& options,
       summary->message = "Trust region radius reached minimum.";
       break;
     }
-  }
-
-  if (summary->termination_type == FAILURE && !summary->iterations.empty()) {
-    summary->termination_type = NO_CONVERGENCE;
-    summary->message = "Maximum number of iterations reached.";
   }
 
   summary->final_cost = current_cost;

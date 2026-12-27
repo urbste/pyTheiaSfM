@@ -22,7 +22,7 @@ pytheia objects do not lock themselves.
 - **Reading** one object from several threads is fine, as long as nothing modifies it at the same time.
 - **Writing** to an object which another thread reads or writes needs a lock in your code. A function which takes a reconstruction, view graph or estimator and changes it (bundle adjustment, triangulation, reconstruction estimators, ...) is a write for as long as it runs.
 
-This applies to ordinary (GIL) Python too: while a bundle adjustment runs, other threads run as well and must not touch that reconstruction. The same holds for the options passed to a running call, for estimator objects (`TrackEstimator`, position and rotation estimators, the pose graph optimizer and the arrays returned by its `variable_poses()`), and for views, tracks and arrays which point into an object.
+This applies to ordinary (GIL) Python too: while a bundle adjustment runs, other threads run as well and must not touch that reconstruction. The same holds for the options passed to a running call, for estimator objects (`TrackEstimator`, position and rotation estimators, the pose graph optimizer), and for views, tracks and arrays which point into an object.
 
 ## Objects which share state
 
@@ -30,6 +30,26 @@ Some objects which look separate are not.
 
 - **Camera intrinsics are shared.** Copying a camera or a view copies a reference to its intrinsics, not the values. A reconstruction made with `CreateEstimatedSubreconstruction` therefore shares the intrinsics with its source, as does `Camera(camera)` or the result of `view.Camera()`. Optimizing the intrinsics of one while another thread uses the other needs a lock. Writing a reconstruction to a file and reading it back, or `Camera.DeepCopy`, gives independent intrinsics.
 - **The default random seed** (`pt.solvers.SetDefaultRandomSeed`) and the log level are process-wide.
+
+## References into reconstructions and view graphs
+
+`Reconstruction.View`, `MutableView`, `Track`, `MutableTrack` and `ViewGraph.GetEdge` return references into the object, not copies. Removing the element destroys it:
+
+| Call | Invalidates |
+|------|-------------|
+| `Reconstruction.RemoveView(view_id)` | references to that view |
+| `Reconstruction.RemoveTrack(track_id)` | references to that track |
+| `ViewGraph.RemoveEdge(id_1, id_2)` | the reference to that edge |
+| `ViewGraph.RemoveView(view_id)` | references to all edges of that view |
+
+Using an invalid reference is not detected and can end the process with a segmentation fault. The same holds for removals done by another pytheia function, for example one which filters a view graph. Read the values you need before removing, or ask the object again afterwards.
+
+```python
+view = reconstruction.View(view_id)
+name = view.Name()              # a copy, stays valid
+reconstruction.RemoveView(view_id)
+del view                        # must not be used any more
+```
 
 ## Random numbers
 

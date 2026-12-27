@@ -78,8 +78,11 @@ std::vector<ViewIdTriplet> GetLargetConnectedTripletGraph(
   // Extract connected triplets.
   TripletExtractor<ViewId> extractor;
   std::vector<std::vector<ViewIdTriplet> > triplets;
-  CHECK(extractor.ExtractTriplets(view_id_pairs, &triplets));
-  CHECK_GT(triplets.size(), 0);
+  // A view graph without triplets, e.g. of two views, gives an empty result.
+  if (!extractor.ExtractTriplets(view_id_pairs, &triplets) ||
+      triplets.empty()) {
+    return {};
+  }
   return triplets[kLargestCCIndex];
 }
 
@@ -187,6 +190,7 @@ bool LinearPositionEstimator::EstimatePositions(
               &baselines_[i],
               &baseline_ok[i]);
   }
+  pool->Wait();
   pool.reset(nullptr);
 
   // Discard triplets whose baseline ratios could not be computed. Their

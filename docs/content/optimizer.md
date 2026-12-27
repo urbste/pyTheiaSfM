@@ -36,7 +36,7 @@ These always use `theia::opt`: `BundleAdjustView(s)`, `BundleAdjustTrack(s)`, al
 | Camera rig and intrinsics to optimize | `theia::opt` |
 | `use_inverse_depth_parametrization` | `theia::opt` |
 | `orthographic_camera`, or a view with an orthographic camera | `theia::opt` |
-| A variable track at or near infinity (\(\lvert w\rvert < 10^{-12}\)) | `theia::opt` |
+| An optimized or constant track at or near infinity (\(\lvert w\rvert < 10^{-12}\)) | `theia::opt` |
 
 The size or shape of the camera graph does not cause a fallback to `theia::opt`. It only changes the linear solver inside the specialised solver:
 
@@ -63,7 +63,7 @@ where \(\rho\) is the loss function of residual block \(i\).
 
 The reprojection residual is \(r = S\,(\pi(q) - z)\), with the observation \(z\), the point in the camera frame \(q = R\,(X - c)\), the camera projection \(\pi\) and the square-root information \(S\) of the feature covariance (identity by default). A depth prior adds \(\sigma_d^{-1}(q_z - d)\), with its own loss width `robust_loss_width_depth_prior` (default `0.01`).
 
-Position, orientation and gravity priors have no robust loss. Point priors use the loss type of the problem with width `robust_loss_width_point_prior`; a width of `0` (default) means no loss.
+Position, orientation and gravity priors have no robust loss. Point priors use the loss type of the problem with width `robust_loss_width_point_prior`; a width of `0` (default) means no loss. All bundle adjusters apply them only with `use_homogeneous_point_parametrization`. A depth prior needs a depth other than 0 and a variance above 0.
 
 ### Robust losses
 
@@ -74,7 +74,7 @@ The losses enter the normal equations by **iteratively reweighted least squares*
 | | `theia::opt` bundle adjustment | Specialised solvers |
 |--|--------------------------------|---------------------|
 | Camera pose | position and angle-axis, updated additively | position updated additively, rotation by \(R \leftarrow \exp(\delta\theta^\wedge)R\) |
-| Point | homogeneous 4-vector on a sphere (`SphereManifold<4>`); plain 4-vector without `use_homogeneous_point_parametrization`; or inverse depth | Euclidean XYZ (the homogeneous option has no effect) |
+| Point | homogeneous 4-vector on a sphere (`SphereManifold<4>`); plain 4-vector without `use_homogeneous_point_parametrization`; or inverse depth | Euclidean XYZ (the homogeneous option does not change the parameters) |
 | Constant parts | `SubsetManifold` or constant blocks | identity rows / blocks left out |
 
 ### Gauge
@@ -93,7 +93,7 @@ $$\begin{bmatrix} B & E \\ E^\top & C \end{bmatrix}
 
 $$S = B - E C^{-1} E^\top, \qquad S\,\delta_c = -g_c + E C^{-1} g_p,$$
 
-and computes each point from \(\delta_p = C^{-1}(-g_p - E^\top \delta_c)\). Observations of constant points, and observations of free points by constant cameras, only contribute to \(B\) or to \(C\).
+and computes each point from \(\delta_p = C^{-1}(-g_p - E^\top \delta_c)\). Observations of constant points, and observations of free points by constant cameras, only contribute to \(B\) or to \(C\). A point whose block cannot be inverted, for example because all its observations are beyond the width of a Tukey loss, is left unchanged for that step; the test does not depend on the scale of the block.
 
 ### Relative pose edges
 
@@ -104,8 +104,7 @@ An edge compares the predicted relative pose of two views with the measured one,
 A point can be impossible to project (depth of zero, behind a double sphere or unified camera, and so on).
 
 * `theia::opt`: the cost function returns `false`. At the start this is a failure; in a trial step it rejects the step.
-* Variable-intrinsics and rig solvers: the observation is left out, and a step is accepted only if it does not increase the number of such observations.
-* Fixed-intrinsics solver: the observation is left out of cost and step. The number of left out observations is not checked.
+* Fixed-intrinsics, variable-intrinsics and rig solvers: the observation is left out of cost and step, together with its depth prior, and a step is accepted only if it does not increase the number of such observations.
 * BAL solver: the trial cost is infinite, so the step is rejected.
 
 ## Levenberg-Marquardt {#optimizer-lm}
@@ -131,13 +130,14 @@ The solver stops when one of these holds:
 | Accepted step and (\(F = 0\) or \(\lvert\Delta F\rvert \le\) `function_tolerance` \(\cdot F\)) | `CONVERGENCE` |
 | \(\lVert\delta\rVert \le\) `parameter_tolerance` \(\cdot(\lVert x\rVert +\) `parameter_tolerance`\()\) | `CONVERGENCE` |
 | Rejected step and \(\mu <\) `min_trust_region_radius` | `CONVERGENCE` |
-| `max_solver_time_in_seconds` or `max_num_iterations` reached | `NO_CONVERGENCE` |
+| `max_solver_time_in_seconds` or `max_num_iterations` (also `0`) reached | `NO_CONVERGENCE` |
+| A cost or Jacobian evaluation which is needed fails | `FAILURE` |
 
 A problem which starts at the minimum therefore runs until the step is shorter than `parameter_tolerance` or the radius is at its minimum.
 
 ### Specialised bundle adjusters
 
-They start with \(\lambda = 10^{-4}\), \(\nu = 2\) and add \(\lambda D + 10^{-9}\) to the diagonal, with \(D = \max(\mathrm{diag}, 10^{-6})\). For cameras, the fixed-intrinsics solver takes the diagonal of the reduced system when it forms it. A step is accepted if the trial cost is finite and lower (the rig and variable-intrinsics solvers also require that no more observations become unprojectable). \(\lambda\) then follows the same gain ratio rule, with a lower limit of \(10^{-9}\); after a rejected step \(\lambda \leftarrow \min(10^{10}, \lambda\nu)\), \(\nu \leftarrow 2\nu\).
+They start with \(\lambda = 10^{-4}\), \(\nu = 2\) and add \(\lambda D + 10^{-9}\) to the diagonal, with \(D = \max(\mathrm{diag}, 10^{-6})\). For cameras, the fixed-intrinsics solver takes the diagonal of the reduced system when it forms it. A step is accepted if the trial cost is finite and lower (the fixed-intrinsics, variable-intrinsics and rig solvers also require that no more observations become unprojectable). \(\lambda\) then follows the same gain ratio rule, with a lower limit of \(10^{-9}\); after a rejected step \(\lambda \leftarrow \min(10^{10}, \lambda\nu)\), \(\nu \leftarrow 2\nu\).
 
 They stop when
 
@@ -312,6 +312,6 @@ The names are alike, but it is not a full replacement.
 * CPU only; there is no GPU bundle adjustment.
 * No bounds other than clamping, no equality constraints, no gauge handling.
 * The specialised solvers support the problem types of the dispatch table and nothing else; custom residuals need `theia::opt`, which is not tuned for large bundle adjustment.
-* The fixed-intrinsics solver does not check how many observations it leaves out as unprojectable, so compare the reprojection errors and inlier counts after adjusting data with many points near or behind cameras.
+* Observations which cannot be projected at the start are left out of the cost of the specialised solvers, so compare the reprojection errors and inlier counts after adjusting data with many points near or behind cameras.
 * PCG solves the linear system only approximately, so iteration counts differ from a direct solve.
 * ARM64 is untested on a device.

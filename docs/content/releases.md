@@ -49,6 +49,15 @@ See [Migrating to 2.0](migrating.md) for what to change in existing code.
 - **Native logging.** `theia::SetVlogLevel`, `theia::SetMinLogLevel` and `theia::SetLogSink`, and the environment variables `THEIA_VLOG` and `THEIA_MINLOGLEVEL` (`GLOG_v` and `GLOG_minloglevel` are still honoured). Messages go to stderr. `<glog/logging.h>` and `<gflags/gflags.h>` shims keep existing includes working, and the native apps accept `--v` and `--minloglevel`. See [Logging](building.md#section-logging).
 - **C++ tests build without Ceres**, and 48 more gtest suites are enabled in CMake.
 
+- **Licence texts:** the wheels and the source distribution carry the licences of the code they contain (see [License](license.md)).
+
+### Bindings which could not be used before
+
+- `FeatureMatcherOptions.geometric_verification_options` (`sfm.TwoViewMatchGeometricVerificationOptions`), `sfm.ComputeTripletBaselineRatios` (with the new `sfm.ViewTriplet`) and `sfm.EstimateRadialHomographyMatrix` (returns `sfm.RadialHomographyResult`) can be called.
+- `sfm.BundleAdjuster(options, reconstruction)` can be constructed from Python.
+- `math.Sim3d.quaternion()` returns, and `SE3d.set_quaternion` and `Sim3d.set_quaternion` take, a quaternion `[w, x, y, z]`. The constructor overloads which took unbound C++ types are gone.
+- `CrossReconstructionSim3PoseGraphOptimizer.variable_poses()` returns copies. Before, the arrays pointed into the optimizer and dangled after `set_variable_reconstruction`.
+
 ### Python bindings: nanobind
 
 The bindings moved from pybind11 to [nanobind](https://nanobind.readthedocs.io) 3.1.0. Module, class, method and argument names are unchanged.
@@ -96,6 +105,8 @@ Position estimators and `TrackEstimator` now keep the `Reconstruction` they were
 - **`min_num_absolute_pose_inliers` defaults to 15** (was 30), used by the incremental and hybrid estimators. With 30, views that observe few triangulated points were never added: on one 14-view ETH3D scene the incremental estimator registered 9 views with 30 and all 14 with 15. Set it to 30 for the old behaviour.
 - **The incremental estimator ends with a retriangulation of all tracks and a full bundle adjustment**, and then tries the remaining views again. Before, tracks that had failed or been removed were not retried while the model grew by less than `full_bundle_adjustment_growth_percent`, so views could be left out and the last views never got a full bundle adjustment.
 - **`FISHEYE` cameras project points close to the optical axis correctly.** Before, a point closer than 1e-4 to the axis (in scene units) was projected to `(X, Y)` instead of `(X/Z, Y/Z)`: at most about 0.1 px off at f = 1000 for depths above 1, but by large errors in scenes of very small scale. The projection, in the camera model and in the analytic Jacobians of bundle adjustment, no longer depends on the length of the ray.
+- **RANSAC estimators return `success = False`** if there are fewer data than the minimal sample, no model was accepted, or the final model has fewer inliers than the sample size. Before, they returned `True` with an uninitialized or unsupported model, or aborted the process on too few data. `max_iterations` below `min_iterations` now limits the iterations instead of aborting.
+- **Failed checks raise `RuntimeError` in Python** instead of aborting the interpreter (`CHECK` and `LOG(FATAL)`). C++ builds abort as before. Exceptions from the library's worker threads are passed on to the caller.
 
 ### Performance & Memory
 
@@ -139,6 +150,17 @@ Position estimators and `TrackEstimator` now keep the `Reconstruction` they were
 - **Reading reconstructions**: `ReadReconstruction` crashed on files written before August 2025, because orientation priors had been added to the format without a new version number. These files load again. Truncated or corrupt reconstruction, view graph and match files are now reported as an error (`False`) instead of crashing or raising.
 - **`Reconstruction.AddView(name, timestamp)`** could put the view into an existing camera intrinsics group, so that it silently shared the intrinsics of another camera: after views had been added with explicit group ids, and after reading a reconstruction from a file. It now always gets a new group.
 - **Native bundle adjustment with variable intrinsics**: an observation which the camera model cannot project (e.g. a point behind a `DOUBLE_SPHERE` camera) is now skipped, together with its depth prior, and the solver takes no step which adds such observations. Before, one of them in a variable track dropped the cost of 512 or more tracks, so that the solver could report a cost of 0, reject every step and still report success; one in a constant track made the cost infinite.
+- **RANSAC with bad input**: `LMed` found no inliers when the median residual was zero, `PROSAC` read past the data when it had as many data as the sample size, and the radial distortion absolute pose crashed on coinciding or NaN points.
+- **Hybrid estimator**: a view graph without edges aborted the process; it now returns `success = False`, as it does when fewer than 2 views were estimated.
+- **Bad input to file readers and position estimation**: these aborted the process. `LINEAR_TRIPLET` position estimation now fails on a view graph without view triplets, `ReadBundlerFiles` names a view by its listed path if the file name is taken (and returns `False` if the same path is listed twice), and `WriteReconstructionJson` returns `False` for a path it cannot write.
+- **Depth priors of constant tracks**: the native bundle adjusters counted them in the cost but left them out of the gradient and Hessian, so they had no effect on the result.
+- **Native bundle adjustment with constant intrinsics** takes no step which adds observations the camera model cannot project. Before, the cost could fall by moving points out of view.
+- **A point without information**, e.g. with `TUKEY` all of its observations beyond the loss width, made the Schur step of the `GENERAL` solver fail for the whole problem once the damping was small. The point is now left unchanged for that step. All bundle adjusters now test point blocks for invertibility independently of their scale.
+- **Optimizer termination**: a failed Jacobian evaluation was reported as `NO_CONVERGENCE`, i.e. as success, and `max_num_iterations = 0` as a failure.
+- **Native bundle adjustment and constant tracks at infinity**: they were silently left out. The general solver is now used, as for optimized tracks at infinity.
+- **Point priors without the homogeneous point parametrization** are now ignored (with a warning) by all bundle adjusters, as documented. Some native ones applied them.
+- **View covariance with constant position or orientation** (`BundleAdjustViewWithCov`, `BundleAdjustViewsWithCov`) returned scrambled 6x6 matrices; the entries of the constant part are now zero.
+- **Depth priors with a variance of 0** made the `GENERAL` bundle adjuster fail; they are now ignored, as by the native ones.
 
 ---
 

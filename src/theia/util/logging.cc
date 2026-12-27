@@ -37,6 +37,7 @@
 #include <cstdio>
 #include <cstdlib>
 #include <cstring>
+#include <exception>
 #include <ctime>
 #include <mutex>
 #include <string>
@@ -298,8 +299,15 @@ LogMessageFatal::LogMessageFatal(const char* file,
   }
 }
 
-LogMessageFatal::~LogMessageFatal() {
+LogMessageFatal::~LogMessageFatal() noexcept(false) {
   Flush();
+#ifdef PYTHON_BUILD
+  // Throwing while another exception unwinds the stack would terminate.
+  if (std::uncaught_exceptions() == 0) {
+    throw CheckFailedError(std::string(file_) + ":" + std::to_string(line_) +
+                           ": " + stream_.str());
+  }
+#endif
   std::abort();
 }
 

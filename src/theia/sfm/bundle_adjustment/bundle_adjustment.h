@@ -100,10 +100,10 @@ enum class BundleAdjustmentBackend {
   CERES = 0,
   // Native matrix-free fused Schur + Block-6x6 Skyline SIMD LM backend
   // (CPU-only, BSD-clean, ~10-20x faster on sequential/video/trail SfM).
-  // Automatically falls back to GENERAL when options or graph bandwidth are
-  // outside its fast path.
+  // Falls back to GENERAL when the options or the data are outside its fast
+  // path.
   FAST_NATIVE = 1,
-  // Automatic dispatch: uses FAST_NATIVE when eligible, else GENERAL.
+  // Same as FAST_NATIVE.
   AUTO = 2,
 };
 
@@ -272,8 +272,8 @@ BundleAdjustmentSummary BundleAdjustReconstruction(
 // the RigCaptures and propagated to their views with
 // PropagateCameraPosesForCapture. The inverse depth parametrization is not used
 // (XYZ points only). The gauge is not fixed, as in BundleAdjustReconstruction.
-// Per-view position/orientation/gravity priors and depth priors are not applied
-// to rig member views.
+// Per-view position/orientation/gravity priors and depth priors also apply to
+// rig member views.
 BundleAdjustmentSummary BundleAdjustRigReconstruction(
     const BundleAdjustmentOptions& options, Reconstruction* reconstruction);
 

@@ -1,4 +1,5 @@
 # MkDocs stack (install: pip install -r docs/requirements.txt)
-mkdocs>=1.6
+# MkDocs 2 does not support the Material theme and mkdocs.yml.
+mkdocs>=1.6,<2
 mkdocs-material>=9.5
 pymdown-extensions>=10.0

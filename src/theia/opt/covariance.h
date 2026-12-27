@@ -18,6 +18,7 @@ namespace opt {
 
 enum CovarianceAlgorithmType {
   DENSE_SVD = 0,
+  // Despite the name no QR: sparse LDL^T of J^T J, with a dense fallback.
   SPARSE_QR = 1,
 };
 

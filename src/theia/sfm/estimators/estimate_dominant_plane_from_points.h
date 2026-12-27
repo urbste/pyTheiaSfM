@@ -46,8 +46,8 @@ struct RansacParameters;
 struct RansacSummary;
 
 struct Plane {
-  Eigen::Vector3d point;
-  Eigen::Vector3d unit_normal;
+  Eigen::Vector3d point = Eigen::Vector3d::Zero();
+  Eigen::Vector3d unit_normal = Eigen::Vector3d::Zero();
 };
 
 // Estimates a dominant plane from a set of 3D points. Note that unless the

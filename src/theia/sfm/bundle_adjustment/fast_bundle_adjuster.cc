@@ -1286,7 +1286,9 @@ inline bool InvSym3x3(const double H[6], double inv[6]) {
   const double c01 = c * e - b * f;
   const double c02 = b * e - c * d;
   const double det = a * c00 + b * c01 + c * c02;
-  if (det <= 1e-24 || !std::isfinite(det)) return false;
+  if (!(det > std::numeric_limits<double>::min()) || !std::isfinite(det)) {
+    return false;
+  }
   const double id = 1.0 / det;
   inv[0] = c00 * id;
   inv[1] = c01 * id;
@@ -1294,7 +1296,10 @@ inline bool InvSym3x3(const double H[6], double inv[6]) {
   inv[3] = (a * f - c * c) * id;
   inv[4] = (b * c - a * e) * id;
   inv[5] = (a * d - b * b) * id;
-  return true;
+  // With det > 0: positive leading minors, a test independent of the scale of
+  // the block. Tested on the result, so that the rounding of the inverse does
+  // not change with FMA.
+  return a > 0.0 && inv[5] > 0.0;
 }
 
 // ============================================================================
@@ -1769,7 +1774,8 @@ THEIA_AVX2_INLINE void LoadObsSqrtInformation(const FastProblem& P,
   avx2::LoadTransposed<4>(p, si);
 }
 
-// Cost of the variable tracks [tb, te).
+// Cost of the variable tracks [tb, te). Adds the number of observations which
+// cannot be projected to *invalid.
 THEIA_AVX2 __attribute__((flatten)) double CostChunk_Avx2(
     const FastProblem& P,
     const BatchCameras& batch,
@@ -1781,10 +1787,12 @@ THEIA_AVX2 __attribute__((flatten)) double CostChunk_Avx2(
     const std::vector<double>& py,
     const std::vector<double>& pz,
     const int tb,
-    const int te) {
+    const int te,
+    int* invalid) {
   PointBuffer points;
   std::vector<ProjectionGroup> groups;
   double cost = 0.0;
+  int num_valid = 0;
   __m256d rho_sum = _mm256_setzero_pd();
   for (int t0 = tb, t1; t0 < te; t0 = t1) {
     t1 = NextBlockEnd(P.track_obs_off, t0, te);
@@ -1809,6 +1817,7 @@ THEIA_AVX2 __attribute__((flatten)) double CostChunk_Avx2(
       const __m256d rho =
           avx2::LossRho4(loss_type, loss_w, avx2::SquaredNorm2(r0, r1));
       rho_sum += avx2::And(avx2::LaneMask(group.valid), rho);
+      num_valid += __builtin_popcount(group.valid);
       if (P.has_any_depth_prior) {
         for (int l = 0; l < 4; ++l) {
           const int o = o0 + k + l;
@@ -1825,6 +1834,7 @@ THEIA_AVX2 __attribute__((flatten)) double CostChunk_Avx2(
       }
     }
   }
+  *invalid += P.track_obs_off[te] - P.track_obs_off[tb] - num_valid;
   alignas(32) double s[4];
   _mm256_store_pd(s, rho_sum);
   return cost + 0.5 * (s[0] + s[1] + s[2] + s[3]);
@@ -2245,6 +2255,8 @@ THEIA_AVX2 __attribute__((flatten)) void BackSubstituteObs_Avx2(
 
 // ============================================================================
 // Cost evaluation (exact Ceres cost = 0.5 * sum rho(||r||^2)).
+// Observations which cannot be projected add nothing and are counted in
+// invalid_obs_count, as the linearization skips them too.
 // ============================================================================
 double EvaluateCost(const FastProblem& P,
                     const BundleAdjustmentOptions& opts,
@@ -2253,7 +2265,8 @@ double EvaluateCost(const FastProblem& P,
                     const std::vector<double>& py,
                     const std::vector<double>& pz,
                     BatchCameras* batch,  // nullptr: scalar loops
-                    const int num_threads) {
+                    const int num_threads,
+                    int* invalid_obs_count) {
   const LossFunctionType loss_type = opts.loss_function_type;
   const double loss_w = opts.robust_loss_width;
   const double depth_loss_w = opts.robust_loss_width_depth_prior;
@@ -2261,6 +2274,7 @@ double EvaluateCost(const FastProblem& P,
 
   const int num_chunks = static_cast<int>(P.residual_bounds.size()) - 1;
   std::vector<double> chunk_costs(num_chunks, 0.0);
+  std::vector<int> chunk_invalid(num_chunks, 0);
 
 #if THEIA_FAST_BA_X86_AVX2_DISPATCH
   if (batch != nullptr) batch->Update(cams);
@@ -2277,11 +2291,13 @@ double EvaluateCost(const FastProblem& P,
           if (batch != nullptr) {
             chunk_costs[chunk] = CostChunk_Avx2(P, *batch, loss_type, loss_w,
                                                 depth_loss_w, pt_loss_w, px, py,
-                                                pz, begin, end);
+                                                pz, begin, end,
+                                                &chunk_invalid[chunk]);
             continue;
           }
 #endif
           double local_cost = 0.0;
+          int local_invalid = 0;
           const bool div_shared = P.all_division_shared;
           const bool id_cov = P.all_identity_cov;
           const bool use_depth = P.has_any_depth_prior;
@@ -2305,7 +2321,10 @@ double EvaluateCost(const FastProblem& P,
               const double qz = cam.R[6] * dx + cam.R[7] * dy + cam.R[8] * dz;
               double u_pred = 0.0, v_pred = 0.0;
               if (div_shared) {
-                if (std::abs(qz) < 1e-12) continue;
+                if (std::abs(qz) < 1e-12) {
+                  ++local_invalid;
+                  continue;
+                }
                 const double inv_z = 1.0 / qz;
                 const double ux = f * qx * inv_z;
                 const double uy = fy * qy * inv_z;
@@ -2318,6 +2337,7 @@ double EvaluateCost(const FastProblem& P,
               } else {
                 if (!ProjectGenericCamera(cam.model_type, cam.intrinsics, qx,
                                           qy, qz, &u_pred, &v_pred, nullptr)) {
+                  ++local_invalid;
                   continue;
                 }
               }
@@ -2345,12 +2365,15 @@ double EvaluateCost(const FastProblem& P,
             }
           }
           chunk_costs[chunk] = local_cost;
+          chunk_invalid[chunk] = local_invalid;
           }
         });
   }
 
   double total_cost = 0.0;
+  int total_invalid = 0;
   for (double c : chunk_costs) total_cost += c;
+  for (int inv : chunk_invalid) total_invalid += inv;
 
   // Constant track observations
   for (const auto& co : P.const_obs) {
@@ -2364,6 +2387,7 @@ double EvaluateCost(const FastProblem& P,
     double u_pred = 0.0, v_pred = 0.0;
     if (!ProjectGenericCamera(cam.model_type, cam.intrinsics, qx, qy, qz,
                               &u_pred, &v_pred, nullptr)) {
+      ++total_invalid;
       continue;
     }
     const double ex = u_pred - co.u;
@@ -2460,6 +2484,7 @@ double EvaluateCost(const FastProblem& P,
     }
   }
 
+  *invalid_obs_count = total_invalid;
   return total_cost;
 }
 
@@ -3425,8 +3450,9 @@ void RunLevenbergMarquardt(
   }
 #endif
 
+  int cur_invalid = 0;
   double cur_cost = EvaluateCost(P, opts, P.cams, P.pt_x, P.pt_y, P.pt_z,
-                                 batch, num_threads);
+                                 batch, num_threads, &cur_invalid);
   summary->initial_cost = cur_cost;
 
   double lambda = 1e-4;
@@ -3786,11 +3812,32 @@ void RunLevenbergMarquardt(
         jc1[4] = static_cast<SchurScalar>(j10 * qz - j12 * qx);
         jc1[5] = static_cast<SchurScalar>(-j10 * qy + j11 * qx);
       }
-      AddOuter2x6_Scalar(get_diag_block(co.cam_idx), jc0, jc1);
+      SchurScalar* Sii = get_diag_block(co.cam_idx);
+      AddOuter2x6_Scalar(Sii, jc0, jc1);
       double* gc = g_cam.data() + 6 * co.cam_idx;
       for (int a = 0; a < 6; ++a) {
         gc[a] -= static_cast<double>(jc0[a]) * r0 +
                  static_cast<double>(jc1[a]) * r1;
+      }
+      if (co.depth_prior != 0.0) {
+        const double rd = co.depth_sqrt_info * (qz - co.depth_prior);
+        const double lw =
+            EvaluateLoss(loss_type, depth_loss_w, rd * rd).sqrt_weight;
+        const double d_w = co.depth_sqrt_info * lw;
+        double jdc[6] = {0, 0, 0, 0, 0, 0};
+        if (!fix_pos) {
+          for (int i = 0; i < 3; ++i) jdc[i] = -d_w * R[6 + i];
+        }
+        if (!fix_ori) {
+          jdc[3] = d_w * qy;
+          jdc[4] = -d_w * qx;
+        }
+        for (int a = 0; a < 6; ++a) {
+          gc[a] -= jdc[a] * rd * lw;
+          for (int b = 0; b < 6; ++b) {
+            Sii[8 * a + b] += static_cast<SchurScalar>(jdc[a] * jdc[b]);
+          }
+        }
       }
     }
 
@@ -4084,19 +4131,24 @@ void RunLevenbergMarquardt(
     // ------------------------------------------------------------------
     // 8. Trial cost evaluation & Nielsen LM trust-region update
     // ------------------------------------------------------------------
+    int trial_invalid = 0;
     const double trial_cost =
         EvaluateCost(P, opts, trial_cams, trial_px, trial_py, trial_pz, batch,
-                     num_threads);
+                     num_threads, &trial_invalid);
     const double pred_red = std::max(pred_red_cam + pred_red_pt, 1e-12);
     const double rho = (cur_cost - trial_cost) / pred_red;
 
-    if (std::isfinite(trial_cost) && trial_cost < cur_cost) {
+    // No step may add unprojectable observations, or the cost would fall by
+    // moving points out of view.
+    if (trial_invalid <= cur_invalid && std::isfinite(trial_cost) &&
+        trial_cost < cur_cost) {
       const double rel_dec = (cur_cost - trial_cost) / std::max(cur_cost, 1e-12);
       P.cams.swap(trial_cams);
       P.pt_x.swap(trial_px);
       P.pt_y.swap(trial_py);
       P.pt_z.swap(trial_pz);
       cur_cost = trial_cost;
+      cur_invalid = trial_invalid;
       const double tmp = 2.0 * rho - 1.0;
       lambda =
           std::max(1e-9, lambda * std::max(1.0 / 3.0, 1.0 - tmp * tmp * tmp));
@@ -4342,7 +4394,13 @@ bool TryFastBundleAdjust(
       raw_pts.push_back(chunk.points[i]);
       if (options.use_point_priors &&
           reconstruction->Track(tid)->HasPositionPrior()) {
-        has_any_point_prior = true;
+        if (options.use_homogeneous_point_parametrization) {
+          has_any_point_prior = true;
+        } else {
+          LOG_FIRST_N(WARNING, 1)
+              << "Point priors (use_point_priors) require "
+                 "use_homogeneous_point_parametrization and are ignored.";
+        }
       }
     }
   }
@@ -4352,11 +4410,14 @@ bool TryFastBundleAdjust(
     const Track* tr = reconstruction->Track(tid);
     if (tr == nullptr || !tr->IsEstimated()) continue;
     const Eigen::Vector4d& hpt = tr->Point();
-    if (!hpt.allFinite() || std::abs(hpt[3]) < 1e-12) continue;
+    if (!hpt.allFinite()) continue;
+    const bool at_infinity = std::abs(hpt[3]) < 1e-12;
     const Eigen::Vector3d pt3 = hpt.head<3>() / hpt[3];
     for (const ViewId vid : tr->ViewIds()) {
       auto it = vid_to_idx.find(vid);
       if (it == vid_to_idx.end() || it->second >= num_free) continue;
+      // As for variable tracks at infinity, which fall back.
+      if (at_infinity) return false;
       const Feature* feat = reconstruction->View(vid)->GetFeature(tid);
       if (feat == nullptr) continue;
       const Eigen::Matrix2d si = feat->SqrtInformation();
@@ -4378,6 +4439,7 @@ bool TryFastBundleAdjust(
   if (var_track_ids.size() + const_track_ids.size() <
       static_cast<size_t>(reconstruction->NumTracks())) {
     std::vector<std::vector<FastProblem::ConstObs>> view_obs(num_free);
+    std::vector<uint8_t> view_sees_infinity(num_free, 0);
     ParallelFor(
         gather_threads, num_free, 1,
         [&](const int begin, const int end, const int) {
@@ -4392,7 +4454,11 @@ bool TryFastBundleAdjust(
                 continue;
               }
               const Eigen::Vector4d& hpt = tr->Point();
-              if (!hpt.allFinite() || std::abs(hpt[3]) < 1e-12) continue;
+              if (!hpt.allFinite()) continue;
+              if (std::abs(hpt[3]) < 1e-12) {
+                view_sees_infinity[i] = 1;
+                continue;
+              }
               const Eigen::Vector3d pt3 = hpt.head<3>() / hpt[3];
               const Feature* feat = &track_and_feature.second;
               double si00 = 1.0, si01 = 0.0, si10 = 0.0, si11 = 1.0;
@@ -4412,6 +4478,9 @@ bool TryFastBundleAdjust(
             }
           }
         });
+    for (const uint8_t sees_infinity : view_sees_infinity) {
+      if (sees_infinity) return false;
+    }
     for (const auto& obs : view_obs) {
       const_obs.insert(const_obs.end(), obs.begin(), obs.end());
     }

@@ -6,7 +6,7 @@ For **Python** entry points and NumPy types, see [Python API overview](python_wr
 
 ## Concepts {#triangulation-concepts}
 
-- **Projection matrices** \(P_i \in \mathbb{R}^{3 \times 4}\) map homogeneous 3D points \(X\) to image pixels (or normalized coordinates, depending on how you built \(P\)). Two-view helpers assume consistent conventions with the rest of Theia (see [`fundamental_matrix_utils`](https://github.com/urbste/pyTheiaSfM/blob/master/src/theia/sfm/pose/fundamental_matrix_utils.h) if you only have \(E\) or \(F\)).
+- **Projection matrices** \(P_i \in \mathbb{R}^{3 \times 4}\) map homogeneous 3D points \(X\) to image pixels (or normalized coordinates, depending on how you built \(P\)). Two-view helpers assume consistent conventions with the rest of Theia (see [`fundamental_matrix_util`](https://github.com/urbste/pyTheiaSfM/blob/master/src/theia/sfm/pose/fundamental_matrix_util.h) if you only have \(E\) or \(F\)).
 - **Output** is a homogeneous 4-vector \([x, y, z, w]^\top\); Euclidean 3D is \((x/w,\, y/w,\, z/w)\) when \(w \neq 0\).
 - **Cheirality**: a candidate should lie **in front of** the cameras that observe it. Use the library’s cheirality / angle checks before accepting a point.
 

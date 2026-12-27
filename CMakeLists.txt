@@ -153,14 +153,17 @@ endif ()
 # Enable Link Time Optimization (LTO) for better performance.
 # Skip for PYTHON_BUILD: LTO on libTHEIA.a linked into pytheia.so often produces
 # undefined Eigen (and similar) template symbols at dlopen with GCC/Clang.
+# "auto" starts one link job per core and ignores -j.
+set(THEIA_LTO_JOBS "auto" CACHE STRING
+  "Parallel jobs of GCC's link time optimization: a number or auto")
 if (NOT PYTHON_BUILD)
   if (CMAKE_CXX_COMPILER_ID STREQUAL "GNU" OR CMAKE_CXX_COMPILER_ID STREQUAL "Clang")
-    set(CMAKE_CXX_FLAGS "${CMAKE_CXX_FLAGS} -flto=auto")
-    set(CMAKE_C_FLAGS "${CMAKE_C_FLAGS} -flto=auto")
-    set(CMAKE_EXE_LINKER_FLAGS "${CMAKE_EXE_LINKER_FLAGS} -flto=auto")
-    set(CMAKE_SHARED_LINKER_FLAGS "${CMAKE_SHARED_LINKER_FLAGS} -flto=auto")
-    set(CMAKE_MODULE_LINKER_FLAGS "${CMAKE_MODULE_LINKER_FLAGS} -flto=auto")
-    message(STATUS "Link Time Optimization (LTO): ENABLED with -flto=auto")
+    set(CMAKE_CXX_FLAGS "${CMAKE_CXX_FLAGS} -flto=${THEIA_LTO_JOBS}")
+    set(CMAKE_C_FLAGS "${CMAKE_C_FLAGS} -flto=${THEIA_LTO_JOBS}")
+    set(CMAKE_EXE_LINKER_FLAGS "${CMAKE_EXE_LINKER_FLAGS} -flto=${THEIA_LTO_JOBS}")
+    set(CMAKE_SHARED_LINKER_FLAGS "${CMAKE_SHARED_LINKER_FLAGS} -flto=${THEIA_LTO_JOBS}")
+    set(CMAKE_MODULE_LINKER_FLAGS "${CMAKE_MODULE_LINKER_FLAGS} -flto=${THEIA_LTO_JOBS}")
+    message(STATUS "Link Time Optimization (LTO): ENABLED with -flto=${THEIA_LTO_JOBS}")
   elseif (CMAKE_CXX_COMPILER_ID STREQUAL "MSVC")
     set(CMAKE_CXX_FLAGS "${CMAKE_CXX_FLAGS} /GL")
     set(CMAKE_C_FLAGS "${CMAKE_C_FLAGS} /GL")

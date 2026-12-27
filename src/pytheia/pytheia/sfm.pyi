@@ -1696,7 +1696,17 @@ def EstimateFundamentalMatrix(ransac_params: pytheia.pytheia.solvers.RansacParam
 
 def EstimateHomography(ransac_params: pytheia.pytheia.solvers.RansacParameters, ransac_type: RansacType, correspondences: Iterable[pytheia.pytheia.matching.FeatureCorrespondence]) -> tuple[bool, Annotated[NDArray[numpy.float64], dict(shape=(3, 3), order='F')], pytheia.pytheia.solvers.RansacSummary]: ...
 
-def EstimateRadialHomographyMatrix(ransac_params: pytheia.pytheia.solvers.RansacParameters, ransac_type: RansacType, normalized_correspondences: Iterable[RadialDistortionFeatureCorrespondence]) -> tuple[bool, object, pytheia.pytheia.solvers.RansacSummary]: ...
+class RadialHomographyResult:
+    @property
+    def H(self) -> Annotated[NDArray[numpy.float64], dict(shape=(3, 3), order='F')]: ...
+
+    @property
+    def l1(self) -> float: ...
+
+    @property
+    def l2(self) -> float: ...
+
+def EstimateRadialHomographyMatrix(ransac_params: pytheia.pytheia.solvers.RansacParameters, ransac_type: RansacType, normalized_correspondences: Iterable[RadialDistortionFeatureCorrespondence]) -> tuple[bool, RadialHomographyResult, pytheia.pytheia.solvers.RansacSummary]: ...
 
 def EstimateRelativePose(ransac_params: pytheia.pytheia.solvers.RansacParameters, ransac_type: RansacType, normalized_correspondences: Iterable[pytheia.pytheia.matching.FeatureCorrespondence]) -> tuple[bool, RelativePose, pytheia.pytheia.solvers.RansacSummary]: ...
 
@@ -1817,6 +1827,63 @@ class TrackEstimator:
     def EstimateAllTracks(self) -> TrackEstimatorSummary: ...
 
     def EstimateTracks(self, track_ids: Set[int]) -> TrackEstimatorSummary: ...
+
+class TwoViewMatchGeometricVerificationOptions:
+    def __init__(self) -> None: ...
+
+    @property
+    def estimate_twoview_info_options(self) -> EstimateTwoViewInfoOptions: ...
+
+    @estimate_twoview_info_options.setter
+    def estimate_twoview_info_options(self, arg: EstimateTwoViewInfoOptions, /) -> None: ...
+
+    @property
+    def min_num_inlier_matches(self) -> int: ...
+
+    @min_num_inlier_matches.setter
+    def min_num_inlier_matches(self, arg: int, /) -> None: ...
+
+    @property
+    def guided_matching(self) -> bool: ...
+
+    @guided_matching.setter
+    def guided_matching(self, arg: bool, /) -> None: ...
+
+    @property
+    def guided_matching_max_distance_pixels(self) -> float: ...
+
+    @guided_matching_max_distance_pixels.setter
+    def guided_matching_max_distance_pixels(self, arg: float, /) -> None: ...
+
+    @property
+    def guided_matching_lowes_ratio(self) -> float: ...
+
+    @guided_matching_lowes_ratio.setter
+    def guided_matching_lowes_ratio(self, arg: float, /) -> None: ...
+
+    @property
+    def bundle_adjustment(self) -> bool: ...
+
+    @bundle_adjustment.setter
+    def bundle_adjustment(self, arg: bool, /) -> None: ...
+
+    @property
+    def triangulation_max_reprojection_error(self) -> float: ...
+
+    @triangulation_max_reprojection_error.setter
+    def triangulation_max_reprojection_error(self, arg: float, /) -> None: ...
+
+    @property
+    def min_triangulation_angle_degrees(self) -> float: ...
+
+    @min_triangulation_angle_degrees.setter
+    def min_triangulation_angle_degrees(self, arg: float, /) -> None: ...
+
+    @property
+    def final_max_reprojection_error(self) -> float: ...
+
+    @final_max_reprojection_error.setter
+    def final_max_reprojection_error(self, arg: float, /) -> None: ...
 
 class EstimateTwoViewInfoOptions:
     def __init__(self) -> None: ...
@@ -2032,13 +2099,21 @@ class ViewGraph:
 
     def HasView(self, view_id: int) -> bool: ...
 
-    def RemoveView(self, view_id: int) -> bool: ...
+    def RemoveView(self, view_id: int) -> bool:
+        """
+        Removes the view and its edges. TwoViewInfo references returned earlier by
+        GetEdge() for these edges are invalid afterwards: do not use them again.
+        """
 
     def HasEdge(self, view_id_1: int, view_id_2: int) -> bool: ...
 
     def AddEdge(self, view_id_1: int, view_id_2: int, two_view_info: TwoViewInfo) -> None: ...
 
-    def RemoveEdge(self, view_id_1: int, view_id_2: int) -> bool: ...
+    def RemoveEdge(self, view_id_1: int, view_id_2: int) -> bool:
+        """
+        Removes the edge. A TwoViewInfo reference returned earlier by GetEdge() for
+        it is invalid afterwards: do not use it again.
+        """
 
     def NumViews(self) -> int: ...
 
@@ -2046,7 +2121,12 @@ class ViewGraph:
 
     def GetNeighborIdsForView(self, view_id: int) -> set[int]: ...
 
-    def GetEdge(self, view_id_1: int, view_id_2: int) -> TwoViewInfo: ...
+    def GetEdge(self, view_id_1: int, view_id_2: int) -> TwoViewInfo:
+        """
+        Returns a reference into the view graph, not a copy. It is invalid after
+        the edge is removed by RemoveEdge() or RemoveView(): using it then
+        crashes the interpreter.
+        """
 
     def GetAllEdges(self) -> dict[tuple[int, int], TwoViewInfo]: ...
 
@@ -2283,7 +2363,11 @@ class Reconstruction:
     @overload
     def AddView(self, view_name: str, group_id: int, timestamp: float) -> int: ...
 
-    def RemoveView(self, view_id: int) -> bool: ...
+    def RemoveView(self, view_id: int) -> bool:
+        """
+        Removes the view. References returned earlier by View() or MutableView()
+        for this view are invalid afterwards: do not use them again.
+        """
 
     def ViewIds(self) -> list[int]: ...
 
@@ -2298,7 +2382,11 @@ class Reconstruction:
     @overload
     def AddTrack(self, track: Iterable[tuple[int, Feature]]) -> int: ...
 
-    def RemoveTrack(self, track_id: int) -> bool: ...
+    def RemoveTrack(self, track_id: int) -> bool:
+        """
+        Removes the track. References returned earlier by Track() or MutableTrack()
+        for this track are invalid afterwards: do not use them again.
+        """
 
     def TrackIds(self) -> list[int]: ...
 
@@ -2312,13 +2400,29 @@ class Reconstruction:
 
     def CameraIntrinsicsGroupIds(self) -> set[int]: ...
 
-    def View(self, view_id: int) -> View: ...
+    def View(self, view_id: int) -> View:
+        """
+        Returns a reference into the reconstruction, not a copy. It is invalid
+        after RemoveView() of this view: using it then crashes the interpreter.
+        """
 
-    def MutableView(self, view_id: int) -> View: ...
+    def MutableView(self, view_id: int) -> View:
+        """
+        Returns a reference into the reconstruction, not a copy. It is invalid
+        after RemoveView() of this view: using it then crashes the interpreter.
+        """
 
-    def Track(self, track_id: int) -> Track: ...
+    def Track(self, track_id: int) -> Track:
+        """
+        Returns a reference into the reconstruction, not a copy. It is invalid
+        after RemoveTrack() of this track: using it then crashes the interpreter.
+        """
 
-    def MutableTrack(self, track_id: int) -> Track: ...
+    def MutableTrack(self, track_id: int) -> Track:
+        """
+        Returns a reference into the reconstruction, not a copy. It is invalid
+        after RemoveTrack() of this track: using it then crashes the interpreter.
+        """
 
     def GetViewsInCameraIntrinsicGroup(self, group_id: int) -> set[int]: ...
 
@@ -3093,6 +3197,11 @@ def OptimizeRelativePositionWithKnownRotation(correspondences: Iterable[pytheia.
 def OptimizeAbsolutePoseOnNormFeatures(correspondences_2d_3d: Iterable[FeatureCorrespondence2D3D], rotation_init: numpy.typing.ArrayLike, position_init: numpy.typing.ArrayLike, ba_options: BundleAdjustmentOptions) -> tuple[bool, Annotated[NDArray[numpy.float64], dict(shape=(3, 3), order='F')], Annotated[NDArray[numpy.float64], dict(shape=(3), order='C')]]: ...
 
 class BundleAdjuster:
+    def __init__(self, options: BundleAdjustmentOptions, reconstruction: Reconstruction) -> None:
+        """
+        Adds nothing yet: call AddView() for all views, then AddTrack(), then Optimize() once. The ids must exist in the reconstruction (an unknown id raises RuntimeError). Do not remove views or tracks from the reconstruction while the adjuster is in use.
+        """
+
     def AddView(self, view_id: int) -> None: ...
 
     def AddTrack(self, track_id: int) -> None: ...
@@ -3100,6 +3209,35 @@ class BundleAdjuster:
     def AddInvTrack(self, track_id: int, views_constant: bool = False, variable_views: Set[int] | None = None) -> bool: ...
 
     def Optimize(self) -> BundleAdjustmentSummary: ...
+
+class ViewTriplet:
+    def __init__(self) -> None: ...
+
+    @property
+    def view_ids(self) -> tuple[int, int, int]: ...
+
+    @view_ids.setter
+    def view_ids(self, arg: tuple[int, int, int], /) -> None: ...
+
+    @property
+    def info_one_two(self) -> TwoViewInfo: ...
+
+    @info_one_two.setter
+    def info_one_two(self, arg: TwoViewInfo, /) -> None: ...
+
+    @property
+    def info_one_three(self) -> TwoViewInfo: ...
+
+    @info_one_three.setter
+    def info_one_three(self, arg: TwoViewInfo, /) -> None: ...
+
+    @property
+    def info_two_three(self) -> TwoViewInfo: ...
+
+    @info_two_three.setter
+    def info_two_three(self, arg: TwoViewInfo, /) -> None: ...
+
+def ComputeTripletBaselineRatios(triplet: ViewTriplet, feature1: Iterable[Feature], feature2: Iterable[Feature], feature3: Iterable[Feature]) -> tuple[bool, Annotated[NDArray[numpy.float64], dict(shape=(3), order='C')]]: ...
 
 class PositionEstimator:
     pass

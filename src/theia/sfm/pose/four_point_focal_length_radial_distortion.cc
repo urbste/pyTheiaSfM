@@ -216,6 +216,12 @@ bool FourPointsPoseFocalLengthRadialDistortion(
   data(60, 0) = d(0, 0);
   data.bottomRows<3>() = U.topRows<3>().col(0);
 
+  // Degenerate points (e.g. coinciding ones) give non-finite coefficients, on
+  // which the solver crashes.
+  if (!data.allFinite()) {
+    return false;
+  }
+
   std::vector<Vector5d> valid_solutions;
   FourPointsPoseFocalLengthRadialDistortionSolver(data, &valid_solutions);
 

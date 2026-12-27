@@ -41,7 +41,7 @@ Six SfM pipelines on the 13 [ETH3D](https://www.eth3d.net) high-resolution train
 | OpenMVG-rs 0.2.0 global | 93.7 | 450 | 26.8 s | 31.2 s |
 | OpenMVG-rs 0.2.0 incremental | 95.0 | 450 | 53.4 s | 57.9 s |
 
-<sub>AUC: mean over scenes, 100 is best. Times: sum over all scenes. Medians of 3 runs on 8 cores of a Ryzen 7 6800HS, no GPU, measured on 2026-12-24. Whole process adds start-up, reading and writing, and for pyTheia and COLMAP the conversion of the matches (3.3 s for OpenMVG-rs, not included).</sub>
+<sub>AUC: mean over scenes, 100 is best. Times: sum over all scenes. Medians of 3 runs on 8 cores of a Ryzen 7 6800HS, no GPU, measured on 2026-12-24 with a build from just before the release; the last fixes are not in these numbers. Whole process adds start-up, reading and writing, and for pyTheia and COLMAP the conversion of the matches (3.3 s for OpenMVG-rs, not included).</sub>
 
 - **pyTheia has the shortest mapping time on each of the 13 scenes.** In total, its incremental pipeline maps 6 times as fast as OpenMVG-rs's and 20 times as fast as COLMAP's. Its global pipeline maps 5 times as fast as OpenMVG-rs's and 31 times as fast as GLOMAP.
 - **Over the whole process** it is 2.5 to 3.5 times as fast as OpenMVG-rs. On the smallest scene, `meadow`, starting Python takes longer than mapping and OpenMVG-rs is as fast or faster.
@@ -334,16 +334,15 @@ Parameters and conventions: [Camera models](https://urbste.github.io/pyTheiaSfM/
 
 ## Pipeline
 
-```mermaid
-flowchart TD
-    M["Matches (yours)"] --> T["Two-view geometry<br/>5/7/8-point, homography, monodepth"]
-    T --> G["View graph, tracks"]
-    G --> R["Rotation averaging<br/>L1-L2, nonlinear, linear,<br/>Lagrange dual, hybrid"]
-    R --> P["Positions<br/>LUD, linear triplet, nonlinear,<br/>LiGT, ART, GLOMAP"]
-    P --> X["Triangulation"] --> B["Bundle adjustment"]
-    G -. "incremental" .-> X
-    G -. "init-free (experimental)" .-> B
-```
+1. **Matches** (yours).
+2. **Two-view geometry:** 5/7/8-point, homography, monodepth.
+3. **View graph and tracks.**
+4. **Rotation averaging:** L1-L2, nonlinear, linear, Lagrange dual, hybrid.
+5. **Positions:** LUD, linear triplet, nonlinear, LiGT, ART, GLOMAP.
+6. **Triangulation.**
+7. **Bundle adjustment.**
+
+Incremental SfM goes from the view graph to triangulation and skips steps 4 and 5. The initialization-free route (experimental) goes from the view graph to bundle adjustment.
 
 ## Documentation and contributing
 
