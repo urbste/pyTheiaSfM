@@ -179,7 +179,8 @@ void BundleAdjuster::AddView(const ViewId view_id) {
 
     // Add depth priors
     // a depth of zero does not make much sense for a camera
-    if (options_.use_depth_priors && feature->depth_prior() != 0.0) {
+    if (options_.use_depth_priors && feature->depth_prior() != 0.0 &&
+        feature->depth_prior_variance() > 0.0) {
       AddDepthPriorErrorResidual(*feature, camera, track);
     }
   }
@@ -243,7 +244,8 @@ void BundleAdjuster::AddTrack(const TrackId track_id) {
     const auto rig_view = rig_views_.find(view_id);
     if (rig_view != rig_views_.end()) {
       AddRigReprojectionErrorResidual(*feature, rig_view->second, camera, track);
-      if (options_.use_depth_priors && feature->depth_prior() != 0.0) {
+      if (options_.use_depth_priors && feature->depth_prior() != 0.0 &&
+          feature->depth_prior_variance() > 0.0) {
         problem_->AddResidualBlock(
             WrapCostFunctionWithRigPose(DepthPriorError::Create(*feature),
                                         rig_view->second.rotation_rig_to_cam,

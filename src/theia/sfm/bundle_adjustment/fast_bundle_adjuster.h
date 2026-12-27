@@ -48,11 +48,9 @@ class Reconstruction;
 //
 // Returns true if the problem was eligible and solved (updating
 // |reconstruction| in place and populating |summary|). Returns false if the
-// problem requires features outside the fast native path (e.g., intrinsics
-// optimization, inverse-depth parametrization, orthographic cameras, or a large
-// non-banded graph whose post-RCM skyline width exceeds
-// options.fast_ba_max_avg_bandwidth), in which case callers should fall back to
-// the Ceres BundleAdjuster.
+// problem requires features outside the fast native path (e.g., inverse-depth
+// parametrization, orthographic cameras or points at infinity), in which case
+// callers should fall back to the general BundleAdjuster.
 bool TryFastBundleAdjust(
     const BundleAdjustmentOptions& options,
     const std::unordered_set<ViewId>& var_view_ids,

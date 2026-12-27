@@ -139,6 +139,7 @@ Position estimators and `TrackEstimator` now keep the `Reconstruction` they were
 - **Native bundle adjustment and constant tracks at infinity**: they were silently left out. The general solver is now used, as for optimized tracks at infinity.
 - **Point priors without the homogeneous point parametrization** are now ignored (with a warning) by all bundle adjusters, as documented. Some native ones applied them.
 - **View covariance with constant position or orientation** (`BundleAdjustViewWithCov`, `BundleAdjustViewsWithCov`) returned scrambled 6x6 matrices; the entries of the constant part are now zero.
+- **Depth priors with a variance of 0** made the `GENERAL` bundle adjuster fail; they are now ignored, as by the native ones.
 
 ---
 

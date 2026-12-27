@@ -118,7 +118,6 @@ struct RobustLossWeights {
   double cost = 0.0;
   double rho1 = 1.0;
   double sqrt_rho1 = 1.0;
-  double alpha_over_s = 0.0;
   bool zero_weight = false;
 };
 
@@ -129,7 +128,6 @@ inline RobustLossWeights ComputeLossWeights(const LossFunction* loss,
     w.cost = 0.5 * sq_norm;
     w.rho1 = 1.0;
     w.sqrt_rho1 = 1.0;
-    w.alpha_over_s = 0.0;
     return w;
   }
   double rho[3] = {sq_norm, 1.0, 0.0};
@@ -143,7 +141,6 @@ inline RobustLossWeights ComputeLossWeights(const LossFunction* loss,
     return w;
   }
   w.sqrt_rho1 = std::sqrt(rho[1]);
-  w.alpha_over_s = 0.0;
   return w;
 }
 
@@ -167,19 +164,17 @@ struct EvalScratch {
                             Eigen::RowMajor>>
       jac_tangent;
   std::vector<double> plus_jac;
-  std::vector<double> r_dot_j;
 };
 
 // Evaluate one residual block, projecting active block Jacobians into tangent
-// space and applying Triggs robust weighting.
+// space and applying the robust weighting.
 // Outputs:
 //   - cost contribution (*out_cost)
 //   - scratch.residuals (raw residuals)
 //   - scratch.jac_tangent[k] (raw tangent Jacobian, nres x t_dim)
-//   - Also stores Triggs-corrected tangent Jacobian in jac_corr[k] if needed,
-//     or returns RobustLossWeights so caller computes:
+//   - (*out_j_corr)[k] = w.sqrt_rho1 * J_k and RobustLossWeights, so that the
+//     caller computes:
 //       g_k += w.rho1 * J_k^T * r
-//       J_corr_k = w.sqrt_rho1 * (J_k - w.alpha_over_s * r * (r^T J_k))
 //       H_ab += J_corr_a^T * J_corr_b
 inline bool EvalResidualBlockTangent(
     const ResidualBlockInfo& rb,
@@ -255,8 +250,6 @@ inline bool EvalResidualBlockTangent(
     out_j_corr->resize(nblk);
   }
 
-  Eigen::Map<const Eigen::VectorXd> r_vec(sc.residuals.data(), nres);
-
   for (int k = 0; k < nblk; ++k) {
     const int aid = rb_active_idx[k];
     if (aid < 0) continue;
@@ -285,12 +278,6 @@ inline bool EvalResidualBlockTangent(
     if (out_j_corr != nullptr) {
       if (w.zero_weight) {
         (*out_j_corr)[k].setZero(nres, t_dim);
-      } else if (w.alpha_over_s > 0.0) {
-        // J_corr = sqrt_rho1 * (J - alpha_over_s * r * (r^T * J))
-        Eigen::RowVectorXd rtJ = r_vec.transpose() * sc.jac_tangent[k];
-        (*out_j_corr)[k] =
-            w.sqrt_rho1 *
-            (sc.jac_tangent[k] - (w.alpha_over_s * r_vec) * rtJ);
       } else if (w.sqrt_rho1 != 1.0) {
         (*out_j_corr)[k] = w.sqrt_rho1 * sc.jac_tangent[k];
       } else {
