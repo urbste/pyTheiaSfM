@@ -37,7 +37,9 @@
 
 #include <memory>
 
-#include "theia/opt/loss_function.h"
+namespace ceres {
+class LossFunction;
+}  // namespace ceres
 
 namespace theia {
 
@@ -56,8 +58,8 @@ enum class LossFunctionType {
   TRUNCATED = 6,
 };
 
-// Creates a theia::opt::LossFunction based on the enum type that is passed in.
-std::unique_ptr<theia::opt::LossFunction> CreateLossFunction(
+// Creates a ceres LossFunction based on the enum type that is passed in.
+std::unique_ptr<ceres::LossFunction> CreateLossFunction(
     const LossFunctionType& loss_function_type, const double robust_loss_width);
 
 }  // namespace theia

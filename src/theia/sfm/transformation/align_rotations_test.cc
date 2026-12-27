@@ -34,9 +34,10 @@
 
 #include <Eigen/Core>
 #include <Eigen/Geometry>
+#include <ceres/ceres.h>
+#include <ceres/rotation.h>
 #include <glog/logging.h>
 
-#include "theia/math/rotation_utils.h"
 #include "theia/math/util.h"
 #include "theia/sfm/transformation/align_rotations.h"
 #include "theia/util/random.h"
@@ -57,14 +58,14 @@ void ApplyRotation(const Eigen::Matrix3d& rotation_transformation,
 
   // Apply the transformation to the rotation.
   Eigen::Matrix3d rotation_mat;
-  theia::AngleAxisToRotationMatrix(
-      rotation->data(), theia::ColumnMajorAdapter3x3(rotation_mat.data()));
+  ceres::AngleAxisToRotationMatrix(
+      rotation->data(), ceres::ColumnMajorAdapter3x3(rotation_mat.data()));
   const Eigen::Matrix3d transformed_rotation =
       rotation_mat * (noisy_rotation * rotation_transformation);
 
   // Convert back to angle axis.
-  theia::RotationMatrixToAngleAxis(
-      theia::ColumnMajorAdapter3x3(transformed_rotation.data()),
+  ceres::RotationMatrixToAngleAxis(
+      ceres::ColumnMajorAdapter3x3(transformed_rotation.data()),
       rotation->data());
 }
 

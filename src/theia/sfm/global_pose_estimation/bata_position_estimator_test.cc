@@ -29,15 +29,17 @@
 // ARISING IN ANY WAY OUT OF THE USE OF THIS SOFTWARE, EVEN IF ADVISED OF THE
 // POSSIBILITY OF SUCH DAMAGE.
 
+
 #include <Eigen/Dense>
 #include <Eigen/Geometry>
 #include <algorithm>
+#include <ceres/ceres.h>
+#include <ceres/rotation.h>
 #include <string>
 #include <unordered_map>
 #include <utility>
 #include <vector>
 
-#include "theia/math/rotation_utils.h"
 #include "theia/math/util.h"
 #include "theia/sfm/camera/camera.h"
 #include "theia/sfm/global_pose_estimation/bata_position_estimator.h"
@@ -67,8 +69,8 @@ Vector3d RelativeRotationFromTwoRotations(const Vector3d& rotation1,
           .toRotationMatrix();
 
   Eigen::Matrix3d rotation_matrix1, rotation_matrix2;
-  theia::AngleAxisToRotationMatrix(rotation1.data(), rotation_matrix1.data());
-  theia::AngleAxisToRotationMatrix(rotation2.data(), rotation_matrix2.data());
+  ceres::AngleAxisToRotationMatrix(rotation1.data(), rotation_matrix1.data());
+  ceres::AngleAxisToRotationMatrix(rotation2.data(), rotation_matrix2.data());
 
   const Eigen::AngleAxisd relative_rotation(noisy_rotation * rotation_matrix2 *
                                             rotation_matrix1.transpose());
@@ -82,7 +84,7 @@ Vector3d RelativeTranslationFromTwoPositions(const Vector3d& position1,
   const Eigen::AngleAxisd noisy_translation(DegToRad(noise),
                                             rng.RandVector3d().normalized());
   Eigen::Matrix3d rotation_matrix1;
-  theia::AngleAxisToRotationMatrix(rotation1.data(), rotation_matrix1.data());
+  ceres::AngleAxisToRotationMatrix(rotation1.data(), rotation_matrix1.data());
   const Vector3d relative_translation =
       rotation_matrix1 * (position2 - position1).normalized();
   return noisy_translation * relative_translation;

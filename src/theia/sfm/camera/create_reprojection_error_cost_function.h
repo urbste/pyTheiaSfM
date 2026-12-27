@@ -35,7 +35,6 @@
 #ifndef THEIA_SFM_CAMERA_CREATE_REPROJECTION_ERROR_COST_FUNCTION_H_
 #define THEIA_SFM_CAMERA_CREATE_REPROJECTION_ERROR_COST_FUNCTION_H_
 
-#include "theia/opt/cost_function.h"
 #include "theia/sfm/camera/camera_intrinsics_model.h"
 #include "theia/sfm/camera/division_undistortion_camera_model.h"
 #include "theia/sfm/camera/double_sphere_camera_model.h"
@@ -56,7 +55,7 @@ namespace theia {
 // intrinsics model that is passed in. The ReprojectionError struct is templated
 // on the camera intrinsics model class and so it will automatically model the
 // reprojection error appropriately.
-inline theia::opt::CostFunction* CreateReprojectionErrorCostFunction(
+inline ceres::CostFunction* CreateReprojectionErrorCostFunction(
     const CameraIntrinsicsModelType& camera_model_type,
     const Feature& feature) {
   static const int kResidualSize = 2;
@@ -65,7 +64,7 @@ inline theia::opt::CostFunction* CreateReprojectionErrorCostFunction(
   // model type.
   switch (camera_model_type) {
     case CameraIntrinsicsModelType::PINHOLE:
-      return new theia::opt::AutoDiffCostFunction<
+      return new ceres::AutoDiffCostFunction<
           ReprojectionError<PinholeCameraModel>,
           kResidualSize,
           Camera::kExtrinsicsSize,
@@ -73,7 +72,7 @@ inline theia::opt::CostFunction* CreateReprojectionErrorCostFunction(
           kPointSize>(new ReprojectionError<PinholeCameraModel>(feature));
       break;
     case CameraIntrinsicsModelType::PINHOLE_RADIAL_TANGENTIAL:
-      return new theia::opt::AutoDiffCostFunction<
+      return new ceres::AutoDiffCostFunction<
           ReprojectionError<PinholeRadialTangentialCameraModel>,
           kResidualSize,
           Camera::kExtrinsicsSize,
@@ -82,7 +81,7 @@ inline theia::opt::CostFunction* CreateReprojectionErrorCostFunction(
           new ReprojectionError<PinholeRadialTangentialCameraModel>(feature));
       break;
     case CameraIntrinsicsModelType::FISHEYE:
-      return new theia::opt::AutoDiffCostFunction<
+      return new ceres::AutoDiffCostFunction<
           ReprojectionError<FisheyeCameraModel>,
           kResidualSize,
           Camera::kExtrinsicsSize,
@@ -90,7 +89,7 @@ inline theia::opt::CostFunction* CreateReprojectionErrorCostFunction(
           kPointSize>(new ReprojectionError<FisheyeCameraModel>(feature));
       break;
     case CameraIntrinsicsModelType::FOV:
-      return new theia::opt::AutoDiffCostFunction<ReprojectionError<FOVCameraModel>,
+      return new ceres::AutoDiffCostFunction<ReprojectionError<FOVCameraModel>,
                                              kResidualSize,
                                              Camera::kExtrinsicsSize,
                                              FOVCameraModel::kIntrinsicsSize,
@@ -98,7 +97,7 @@ inline theia::opt::CostFunction* CreateReprojectionErrorCostFunction(
           new ReprojectionError<FOVCameraModel>(feature));
       break;
     case CameraIntrinsicsModelType::DIVISION_UNDISTORTION:
-      return new theia::opt::AutoDiffCostFunction<
+      return new ceres::AutoDiffCostFunction<
           ReprojectionError<DivisionUndistortionCameraModel>,
           kResidualSize,
           Camera::kExtrinsicsSize,
@@ -107,7 +106,7 @@ inline theia::opt::CostFunction* CreateReprojectionErrorCostFunction(
           new ReprojectionError<DivisionUndistortionCameraModel>(feature));
       break;
     case CameraIntrinsicsModelType::DOUBLE_SPHERE:
-      return new theia::opt::AutoDiffCostFunction<
+      return new ceres::AutoDiffCostFunction<
           ReprojectionError<DoubleSphereCameraModel>,
           kResidualSize,
           Camera::kExtrinsicsSize,
@@ -115,7 +114,7 @@ inline theia::opt::CostFunction* CreateReprojectionErrorCostFunction(
           kPointSize>(new ReprojectionError<DoubleSphereCameraModel>(feature));
       break;
     case CameraIntrinsicsModelType::EXTENDED_UNIFIED:
-      return new theia::opt::AutoDiffCostFunction<
+      return new ceres::AutoDiffCostFunction<
           ReprojectionError<ExtendedUnifiedCameraModel>,
           kResidualSize,
           Camera::kExtrinsicsSize,
@@ -124,7 +123,7 @@ inline theia::opt::CostFunction* CreateReprojectionErrorCostFunction(
           new ReprojectionError<ExtendedUnifiedCameraModel>(feature));
       break;
     case CameraIntrinsicsModelType::FULL_OPENCV:
-      return new theia::opt::AutoDiffCostFunction<
+      return new ceres::AutoDiffCostFunction<
           ReprojectionError<FullOpenCVCameraModel>,
           kResidualSize,
           Camera::kExtrinsicsSize,
@@ -133,7 +132,7 @@ inline theia::opt::CostFunction* CreateReprojectionErrorCostFunction(
           new ReprojectionError<FullOpenCVCameraModel>(feature));
       break;
     case CameraIntrinsicsModelType::RADIAL_FISHEYE:
-      return new theia::opt::AutoDiffCostFunction<
+      return new ceres::AutoDiffCostFunction<
           ReprojectionError<RadialFisheyeCameraModel>,
           kResidualSize,
           Camera::kExtrinsicsSize,
@@ -142,7 +141,7 @@ inline theia::opt::CostFunction* CreateReprojectionErrorCostFunction(
           new ReprojectionError<RadialFisheyeCameraModel>(feature));
       break;
     case CameraIntrinsicsModelType::THIN_PRISM_FISHEYE:
-      return new theia::opt::AutoDiffCostFunction<
+      return new ceres::AutoDiffCostFunction<
           ReprojectionError<ThinPrismFisheyeCameraModel>,
           kResidualSize,
           Camera::kExtrinsicsSize,
@@ -151,7 +150,7 @@ inline theia::opt::CostFunction* CreateReprojectionErrorCostFunction(
           new ReprojectionError<ThinPrismFisheyeCameraModel>(feature));
       break;
     case CameraIntrinsicsModelType::RAD_TAN_THIN_PRISM_FISHEYE:
-      return new theia::opt::AutoDiffCostFunction<
+      return new ceres::AutoDiffCostFunction<
           ReprojectionError<RadTanThinPrismFisheyeCameraModel>,
           kResidualSize,
           Camera::kExtrinsicsSize,
@@ -160,7 +159,7 @@ inline theia::opt::CostFunction* CreateReprojectionErrorCostFunction(
           new ReprojectionError<RadTanThinPrismFisheyeCameraModel>(feature));
       break;
     case CameraIntrinsicsModelType::ORTHOGRAPHIC:
-      return new theia::opt::AutoDiffCostFunction<
+      return new ceres::AutoDiffCostFunction<
           ReprojectionError<OrthographicCameraModel>,
           kResidualSize,
           Camera::kExtrinsicsSize,
@@ -176,7 +175,7 @@ inline theia::opt::CostFunction* CreateReprojectionErrorCostFunction(
   }
 }
 
-inline theia::opt::CostFunction* CreateInvReprojectionErrorCostFunction(
+inline ceres::CostFunction* CreateInvReprojectionErrorCostFunction(
     const CameraIntrinsicsModelType& camera_model_type,
     const Feature& feature, const Eigen::Vector3d& ref_bearing) {
   static const int kResidualSize = 2;
@@ -185,7 +184,7 @@ inline theia::opt::CostFunction* CreateInvReprojectionErrorCostFunction(
   // model type.
   switch (camera_model_type) {
     case CameraIntrinsicsModelType::PINHOLE:
-      return new theia::opt::AutoDiffCostFunction<
+      return new ceres::AutoDiffCostFunction<
           InvReprojectionError<PinholeCameraModel>,
           kResidualSize,
           Camera::kExtrinsicsSize, // anch
@@ -194,7 +193,7 @@ inline theia::opt::CostFunction* CreateInvReprojectionErrorCostFunction(
           kPointSize>(new InvReprojectionError<PinholeCameraModel>(feature, ref_bearing));
       break;
     case CameraIntrinsicsModelType::PINHOLE_RADIAL_TANGENTIAL:
-      return new theia::opt::AutoDiffCostFunction<
+      return new ceres::AutoDiffCostFunction<
           InvReprojectionError<PinholeRadialTangentialCameraModel>,
           kResidualSize,
           Camera::kExtrinsicsSize, // anch
@@ -204,7 +203,7 @@ inline theia::opt::CostFunction* CreateInvReprojectionErrorCostFunction(
           new InvReprojectionError<PinholeRadialTangentialCameraModel>(feature, ref_bearing));
       break;
     case CameraIntrinsicsModelType::FISHEYE:
-      return new theia::opt::AutoDiffCostFunction<
+      return new ceres::AutoDiffCostFunction<
           InvReprojectionError<FisheyeCameraModel>,
           kResidualSize,
           Camera::kExtrinsicsSize, // anch
@@ -213,7 +212,7 @@ inline theia::opt::CostFunction* CreateInvReprojectionErrorCostFunction(
           kPointSize>(new InvReprojectionError<FisheyeCameraModel>(feature, ref_bearing));
       break;
     case CameraIntrinsicsModelType::FOV:
-      return new theia::opt::AutoDiffCostFunction<InvReprojectionError<FOVCameraModel>,
+      return new ceres::AutoDiffCostFunction<InvReprojectionError<FOVCameraModel>,
                                              kResidualSize,
                                              Camera::kExtrinsicsSize, // anch
                                              Camera::kExtrinsicsSize, // other
@@ -222,7 +221,7 @@ inline theia::opt::CostFunction* CreateInvReprojectionErrorCostFunction(
           new InvReprojectionError<FOVCameraModel>(feature, ref_bearing));
       break;
     case CameraIntrinsicsModelType::DIVISION_UNDISTORTION:
-      return new theia::opt::AutoDiffCostFunction<
+      return new ceres::AutoDiffCostFunction<
           InvReprojectionError<DivisionUndistortionCameraModel>,
           kResidualSize,
           Camera::kExtrinsicsSize, // anch
@@ -232,7 +231,7 @@ inline theia::opt::CostFunction* CreateInvReprojectionErrorCostFunction(
           new InvReprojectionError<DivisionUndistortionCameraModel>(feature, ref_bearing));
       break;
     case CameraIntrinsicsModelType::DOUBLE_SPHERE:
-      return new theia::opt::AutoDiffCostFunction<
+      return new ceres::AutoDiffCostFunction<
           InvReprojectionError<DoubleSphereCameraModel>,
           kResidualSize,
           Camera::kExtrinsicsSize, // anch
@@ -241,7 +240,7 @@ inline theia::opt::CostFunction* CreateInvReprojectionErrorCostFunction(
           kPointSize>(new InvReprojectionError<DoubleSphereCameraModel>(feature, ref_bearing));
       break;
     case CameraIntrinsicsModelType::EXTENDED_UNIFIED:
-      return new theia::opt::AutoDiffCostFunction<
+      return new ceres::AutoDiffCostFunction<
           InvReprojectionError<ExtendedUnifiedCameraModel>,
           kResidualSize,
           Camera::kExtrinsicsSize, // anch
@@ -251,7 +250,7 @@ inline theia::opt::CostFunction* CreateInvReprojectionErrorCostFunction(
           new InvReprojectionError<ExtendedUnifiedCameraModel>(feature, ref_bearing));
       break;
     case CameraIntrinsicsModelType::FULL_OPENCV:
-      return new theia::opt::AutoDiffCostFunction<
+      return new ceres::AutoDiffCostFunction<
           InvReprojectionError<FullOpenCVCameraModel>,
           kResidualSize,
           Camera::kExtrinsicsSize, // anch
@@ -261,7 +260,7 @@ inline theia::opt::CostFunction* CreateInvReprojectionErrorCostFunction(
           new InvReprojectionError<FullOpenCVCameraModel>(feature, ref_bearing));
       break;
     case CameraIntrinsicsModelType::RADIAL_FISHEYE:
-      return new theia::opt::AutoDiffCostFunction<
+      return new ceres::AutoDiffCostFunction<
           InvReprojectionError<RadialFisheyeCameraModel>,
           kResidualSize,
           Camera::kExtrinsicsSize, // anch
@@ -271,7 +270,7 @@ inline theia::opt::CostFunction* CreateInvReprojectionErrorCostFunction(
           new InvReprojectionError<RadialFisheyeCameraModel>(feature, ref_bearing));
       break;
     case CameraIntrinsicsModelType::THIN_PRISM_FISHEYE:
-      return new theia::opt::AutoDiffCostFunction<
+      return new ceres::AutoDiffCostFunction<
           InvReprojectionError<ThinPrismFisheyeCameraModel>,
           kResidualSize,
           Camera::kExtrinsicsSize, // anch
@@ -281,7 +280,7 @@ inline theia::opt::CostFunction* CreateInvReprojectionErrorCostFunction(
           new InvReprojectionError<ThinPrismFisheyeCameraModel>(feature, ref_bearing));
       break;
     case CameraIntrinsicsModelType::RAD_TAN_THIN_PRISM_FISHEYE:
-      return new theia::opt::AutoDiffCostFunction<
+      return new ceres::AutoDiffCostFunction<
           InvReprojectionError<RadTanThinPrismFisheyeCameraModel>,
           kResidualSize,
           Camera::kExtrinsicsSize, // anch
@@ -298,7 +297,7 @@ inline theia::opt::CostFunction* CreateInvReprojectionErrorCostFunction(
   }
 }
 
-inline theia::opt::CostFunction* CreateInvReprojectionPoseErrorCostFunction(
+inline ceres::CostFunction* CreateInvReprojectionPoseErrorCostFunction(
     const CameraIntrinsicsModelType& camera_model_type,
     const Feature& feature, const Eigen::Vector3d& ref_bearing) {
   static const int kResidualSize = 2;
@@ -307,7 +306,7 @@ inline theia::opt::CostFunction* CreateInvReprojectionPoseErrorCostFunction(
   // model type.
   switch (camera_model_type) {
     case CameraIntrinsicsModelType::PINHOLE:
-      return new theia::opt::AutoDiffCostFunction<
+      return new ceres::AutoDiffCostFunction<
           InvReprojectionPoseError<PinholeCameraModel>,
           kResidualSize,
           Camera::kExtrinsicsSize, 
@@ -315,7 +314,7 @@ inline theia::opt::CostFunction* CreateInvReprojectionPoseErrorCostFunction(
           kPointSize>(new InvReprojectionPoseError<PinholeCameraModel>(feature, ref_bearing));
       break;
     case CameraIntrinsicsModelType::PINHOLE_RADIAL_TANGENTIAL:
-      return new theia::opt::AutoDiffCostFunction<
+      return new ceres::AutoDiffCostFunction<
           InvReprojectionPoseError<PinholeRadialTangentialCameraModel>,
           kResidualSize,
           Camera::kExtrinsicsSize,
@@ -324,7 +323,7 @@ inline theia::opt::CostFunction* CreateInvReprojectionPoseErrorCostFunction(
           new InvReprojectionPoseError<PinholeRadialTangentialCameraModel>(feature, ref_bearing));
       break;
     case CameraIntrinsicsModelType::FISHEYE:
-      return new theia::opt::AutoDiffCostFunction<
+      return new ceres::AutoDiffCostFunction<
           InvReprojectionPoseError<FisheyeCameraModel>,
           kResidualSize,
           Camera::kExtrinsicsSize,
@@ -332,7 +331,7 @@ inline theia::opt::CostFunction* CreateInvReprojectionPoseErrorCostFunction(
           kPointSize>(new InvReprojectionPoseError<FisheyeCameraModel>(feature, ref_bearing));
       break;
     case CameraIntrinsicsModelType::FOV:
-      return new theia::opt::AutoDiffCostFunction<InvReprojectionPoseError<FOVCameraModel>,
+      return new ceres::AutoDiffCostFunction<InvReprojectionPoseError<FOVCameraModel>,
                                              kResidualSize,
                                              Camera::kExtrinsicsSize,
                                              FOVCameraModel::kIntrinsicsSize,
@@ -340,7 +339,7 @@ inline theia::opt::CostFunction* CreateInvReprojectionPoseErrorCostFunction(
           new InvReprojectionPoseError<FOVCameraModel>(feature, ref_bearing));
       break;
     case CameraIntrinsicsModelType::DIVISION_UNDISTORTION:
-      return new theia::opt::AutoDiffCostFunction<
+      return new ceres::AutoDiffCostFunction<
           InvReprojectionPoseError<DivisionUndistortionCameraModel>,
           kResidualSize,
           Camera::kExtrinsicsSize,
@@ -349,7 +348,7 @@ inline theia::opt::CostFunction* CreateInvReprojectionPoseErrorCostFunction(
           new InvReprojectionPoseError<DivisionUndistortionCameraModel>(feature, ref_bearing));
       break;
     case CameraIntrinsicsModelType::DOUBLE_SPHERE:
-      return new theia::opt::AutoDiffCostFunction<
+      return new ceres::AutoDiffCostFunction<
           InvReprojectionPoseError<DoubleSphereCameraModel>,
           kResidualSize,
           Camera::kExtrinsicsSize,
@@ -357,7 +356,7 @@ inline theia::opt::CostFunction* CreateInvReprojectionPoseErrorCostFunction(
           kPointSize>(new InvReprojectionPoseError<DoubleSphereCameraModel>(feature, ref_bearing));
       break;
     case CameraIntrinsicsModelType::EXTENDED_UNIFIED:
-      return new theia::opt::AutoDiffCostFunction<
+      return new ceres::AutoDiffCostFunction<
           InvReprojectionPoseError<ExtendedUnifiedCameraModel>,
           kResidualSize,
           Camera::kExtrinsicsSize, 
@@ -366,7 +365,7 @@ inline theia::opt::CostFunction* CreateInvReprojectionPoseErrorCostFunction(
           new InvReprojectionPoseError<ExtendedUnifiedCameraModel>(feature, ref_bearing));
       break;
     case CameraIntrinsicsModelType::FULL_OPENCV:
-      return new theia::opt::AutoDiffCostFunction<
+      return new ceres::AutoDiffCostFunction<
           InvReprojectionPoseError<FullOpenCVCameraModel>,
           kResidualSize,
           Camera::kExtrinsicsSize, 
@@ -375,7 +374,7 @@ inline theia::opt::CostFunction* CreateInvReprojectionPoseErrorCostFunction(
           new InvReprojectionPoseError<FullOpenCVCameraModel>(feature, ref_bearing));
       break;
     case CameraIntrinsicsModelType::RADIAL_FISHEYE:
-      return new theia::opt::AutoDiffCostFunction<
+      return new ceres::AutoDiffCostFunction<
           InvReprojectionPoseError<RadialFisheyeCameraModel>,
           kResidualSize,
           Camera::kExtrinsicsSize, 
@@ -384,7 +383,7 @@ inline theia::opt::CostFunction* CreateInvReprojectionPoseErrorCostFunction(
           new InvReprojectionPoseError<RadialFisheyeCameraModel>(feature, ref_bearing));
       break;
     case CameraIntrinsicsModelType::THIN_PRISM_FISHEYE:
-      return new theia::opt::AutoDiffCostFunction<
+      return new ceres::AutoDiffCostFunction<
           InvReprojectionPoseError<ThinPrismFisheyeCameraModel>,
           kResidualSize,
           Camera::kExtrinsicsSize, 
@@ -393,7 +392,7 @@ inline theia::opt::CostFunction* CreateInvReprojectionPoseErrorCostFunction(
           new InvReprojectionPoseError<ThinPrismFisheyeCameraModel>(feature, ref_bearing));
       break;
     case CameraIntrinsicsModelType::RAD_TAN_THIN_PRISM_FISHEYE:
-      return new theia::opt::AutoDiffCostFunction<
+      return new ceres::AutoDiffCostFunction<
           InvReprojectionPoseError<RadTanThinPrismFisheyeCameraModel>,
           kResidualSize,
           Camera::kExtrinsicsSize, 
@@ -411,7 +410,7 @@ inline theia::opt::CostFunction* CreateInvReprojectionPoseErrorCostFunction(
 
 
 
-inline theia::opt::CostFunction* CreateSim3InvReprojectionErrorCostFunction(
+inline ceres::CostFunction* CreateSim3InvReprojectionErrorCostFunction(
     const CameraIntrinsicsModelType& camera_model_type,
     const Feature& feature, const Eigen::Vector3d& ref_bearing) {
   static const int kResidualSize = 2;
@@ -420,7 +419,7 @@ inline theia::opt::CostFunction* CreateSim3InvReprojectionErrorCostFunction(
   // model type.
   switch (camera_model_type) {
     case CameraIntrinsicsModelType::PINHOLE:
-      return new theia::opt::AutoDiffCostFunction<
+      return new ceres::AutoDiffCostFunction<
           Sim3InvReprojectionError<PinholeCameraModel>,
           kResidualSize,
           Camera::kExtrinsicsSize + 1, // anch
@@ -429,7 +428,7 @@ inline theia::opt::CostFunction* CreateSim3InvReprojectionErrorCostFunction(
           kPointSize>(new Sim3InvReprojectionError<PinholeCameraModel>(feature, ref_bearing));
       break;
     case CameraIntrinsicsModelType::PINHOLE_RADIAL_TANGENTIAL:
-      return new theia::opt::AutoDiffCostFunction<
+      return new ceres::AutoDiffCostFunction<
           Sim3InvReprojectionError<PinholeRadialTangentialCameraModel>,
           kResidualSize,
           Camera::kExtrinsicsSize + 1, // anch
@@ -439,7 +438,7 @@ inline theia::opt::CostFunction* CreateSim3InvReprojectionErrorCostFunction(
           new Sim3InvReprojectionError<PinholeRadialTangentialCameraModel>(feature, ref_bearing));
       break;
     case CameraIntrinsicsModelType::FISHEYE:
-      return new theia::opt::AutoDiffCostFunction<
+      return new ceres::AutoDiffCostFunction<
           Sim3InvReprojectionError<FisheyeCameraModel>,
           kResidualSize,
           Camera::kExtrinsicsSize + 1, // anch
@@ -448,7 +447,7 @@ inline theia::opt::CostFunction* CreateSim3InvReprojectionErrorCostFunction(
           kPointSize>(new Sim3InvReprojectionError<FisheyeCameraModel>(feature, ref_bearing));
       break;
     case CameraIntrinsicsModelType::FOV:
-      return new theia::opt::AutoDiffCostFunction<Sim3InvReprojectionError<FOVCameraModel>,
+      return new ceres::AutoDiffCostFunction<Sim3InvReprojectionError<FOVCameraModel>,
                                              kResidualSize,
                                              Camera::kExtrinsicsSize + 1, // anch
                                              Camera::kExtrinsicsSize + 1, // other
@@ -457,7 +456,7 @@ inline theia::opt::CostFunction* CreateSim3InvReprojectionErrorCostFunction(
           new Sim3InvReprojectionError<FOVCameraModel>(feature, ref_bearing));
       break;
     case CameraIntrinsicsModelType::DIVISION_UNDISTORTION:
-      return new theia::opt::AutoDiffCostFunction<
+      return new ceres::AutoDiffCostFunction<
           Sim3InvReprojectionError<DivisionUndistortionCameraModel>,
           kResidualSize,
           Camera::kExtrinsicsSize + 1, // anch
@@ -467,7 +466,7 @@ inline theia::opt::CostFunction* CreateSim3InvReprojectionErrorCostFunction(
           new Sim3InvReprojectionError<DivisionUndistortionCameraModel>(feature, ref_bearing));
       break;
     case CameraIntrinsicsModelType::DOUBLE_SPHERE:
-      return new theia::opt::AutoDiffCostFunction<
+      return new ceres::AutoDiffCostFunction<
           Sim3InvReprojectionError<DoubleSphereCameraModel>,
           kResidualSize,
           Camera::kExtrinsicsSize + 1, // anch
@@ -476,7 +475,7 @@ inline theia::opt::CostFunction* CreateSim3InvReprojectionErrorCostFunction(
           kPointSize>(new Sim3InvReprojectionError<DoubleSphereCameraModel>(feature, ref_bearing));
       break;
     case CameraIntrinsicsModelType::EXTENDED_UNIFIED:
-      return new theia::opt::AutoDiffCostFunction<
+      return new ceres::AutoDiffCostFunction<
           Sim3InvReprojectionError<ExtendedUnifiedCameraModel>,
           kResidualSize,
           Camera::kExtrinsicsSize + 1, // anch
@@ -486,7 +485,7 @@ inline theia::opt::CostFunction* CreateSim3InvReprojectionErrorCostFunction(
           new Sim3InvReprojectionError<ExtendedUnifiedCameraModel>(feature, ref_bearing));
       break;
     case CameraIntrinsicsModelType::FULL_OPENCV:
-      return new theia::opt::AutoDiffCostFunction<
+      return new ceres::AutoDiffCostFunction<
           Sim3InvReprojectionError<FullOpenCVCameraModel>,
           kResidualSize,
           Camera::kExtrinsicsSize + 1, // anch
@@ -496,7 +495,7 @@ inline theia::opt::CostFunction* CreateSim3InvReprojectionErrorCostFunction(
           new Sim3InvReprojectionError<FullOpenCVCameraModel>(feature, ref_bearing));
       break;
     case CameraIntrinsicsModelType::RADIAL_FISHEYE:
-      return new theia::opt::AutoDiffCostFunction<
+      return new ceres::AutoDiffCostFunction<
           Sim3InvReprojectionError<RadialFisheyeCameraModel>,
           kResidualSize,
           Camera::kExtrinsicsSize + 1, // anch
@@ -506,7 +505,7 @@ inline theia::opt::CostFunction* CreateSim3InvReprojectionErrorCostFunction(
           new Sim3InvReprojectionError<RadialFisheyeCameraModel>(feature, ref_bearing));
       break;
     case CameraIntrinsicsModelType::THIN_PRISM_FISHEYE:
-      return new theia::opt::AutoDiffCostFunction<
+      return new ceres::AutoDiffCostFunction<
           Sim3InvReprojectionError<ThinPrismFisheyeCameraModel>,
           kResidualSize,
           Camera::kExtrinsicsSize + 1, // anch
@@ -516,7 +515,7 @@ inline theia::opt::CostFunction* CreateSim3InvReprojectionErrorCostFunction(
           new Sim3InvReprojectionError<ThinPrismFisheyeCameraModel>(feature, ref_bearing));
       break;
     case CameraIntrinsicsModelType::RAD_TAN_THIN_PRISM_FISHEYE:
-      return new theia::opt::AutoDiffCostFunction<
+      return new ceres::AutoDiffCostFunction<
           Sim3InvReprojectionError<RadTanThinPrismFisheyeCameraModel>,
           kResidualSize,
           Camera::kExtrinsicsSize + 1, // anch
@@ -533,7 +532,7 @@ inline theia::opt::CostFunction* CreateSim3InvReprojectionErrorCostFunction(
   }
 }
 
-inline theia::opt::CostFunction* CreateSim3InvReprojectionPoseErrorCostFunction(
+inline ceres::CostFunction* CreateSim3InvReprojectionPoseErrorCostFunction(
     const CameraIntrinsicsModelType& camera_model_type,
     const Feature& feature, const Eigen::Vector3d& ref_bearing) {
   static const int kResidualSize = 2;
@@ -542,7 +541,7 @@ inline theia::opt::CostFunction* CreateSim3InvReprojectionPoseErrorCostFunction(
   // model type.
   switch (camera_model_type) {
     case CameraIntrinsicsModelType::PINHOLE:
-      return new theia::opt::AutoDiffCostFunction<
+      return new ceres::AutoDiffCostFunction<
           Sim3InvReprojectionPoseError<PinholeCameraModel>,
           kResidualSize,
           Camera::kExtrinsicsSize + 1, // anch
@@ -550,7 +549,7 @@ inline theia::opt::CostFunction* CreateSim3InvReprojectionPoseErrorCostFunction(
           kPointSize>(new Sim3InvReprojectionPoseError<PinholeCameraModel>(feature, ref_bearing));
       break;
     case CameraIntrinsicsModelType::PINHOLE_RADIAL_TANGENTIAL:
-      return new theia::opt::AutoDiffCostFunction<
+      return new ceres::AutoDiffCostFunction<
           Sim3InvReprojectionPoseError<PinholeRadialTangentialCameraModel>,
           kResidualSize,
           Camera::kExtrinsicsSize + 1, // anch
@@ -559,7 +558,7 @@ inline theia::opt::CostFunction* CreateSim3InvReprojectionPoseErrorCostFunction(
           new Sim3InvReprojectionPoseError<PinholeRadialTangentialCameraModel>(feature, ref_bearing));
       break;
     case CameraIntrinsicsModelType::FISHEYE:
-      return new theia::opt::AutoDiffCostFunction<
+      return new ceres::AutoDiffCostFunction<
           Sim3InvReprojectionPoseError<FisheyeCameraModel>,
           kResidualSize,
           Camera::kExtrinsicsSize + 1, // anch
@@ -567,7 +566,7 @@ inline theia::opt::CostFunction* CreateSim3InvReprojectionPoseErrorCostFunction(
           kPointSize>(new Sim3InvReprojectionPoseError<FisheyeCameraModel>(feature, ref_bearing));
       break;
     case CameraIntrinsicsModelType::FOV:
-      return new theia::opt::AutoDiffCostFunction<Sim3InvReprojectionPoseError<FOVCameraModel>,
+      return new ceres::AutoDiffCostFunction<Sim3InvReprojectionPoseError<FOVCameraModel>,
                                              kResidualSize,
                                              Camera::kExtrinsicsSize + 1, // anch
                                              FOVCameraModel::kIntrinsicsSize,
@@ -575,7 +574,7 @@ inline theia::opt::CostFunction* CreateSim3InvReprojectionPoseErrorCostFunction(
           new Sim3InvReprojectionPoseError<FOVCameraModel>(feature, ref_bearing));
       break;
     case CameraIntrinsicsModelType::DIVISION_UNDISTORTION:
-      return new theia::opt::AutoDiffCostFunction<
+      return new ceres::AutoDiffCostFunction<
           Sim3InvReprojectionPoseError<DivisionUndistortionCameraModel>,
           kResidualSize,
           Camera::kExtrinsicsSize + 1, // anch
@@ -584,7 +583,7 @@ inline theia::opt::CostFunction* CreateSim3InvReprojectionPoseErrorCostFunction(
           new Sim3InvReprojectionPoseError<DivisionUndistortionCameraModel>(feature, ref_bearing));
       break;
     case CameraIntrinsicsModelType::DOUBLE_SPHERE:
-      return new theia::opt::AutoDiffCostFunction<
+      return new ceres::AutoDiffCostFunction<
           Sim3InvReprojectionPoseError<DoubleSphereCameraModel>,
           kResidualSize,
           Camera::kExtrinsicsSize + 1, // anch
@@ -592,7 +591,7 @@ inline theia::opt::CostFunction* CreateSim3InvReprojectionPoseErrorCostFunction(
           kPointSize>(new Sim3InvReprojectionPoseError<DoubleSphereCameraModel>(feature, ref_bearing));
       break;
     case CameraIntrinsicsModelType::EXTENDED_UNIFIED:
-      return new theia::opt::AutoDiffCostFunction<
+      return new ceres::AutoDiffCostFunction<
           Sim3InvReprojectionPoseError<ExtendedUnifiedCameraModel>,
           kResidualSize,
           Camera::kExtrinsicsSize + 1, // anch
@@ -601,7 +600,7 @@ inline theia::opt::CostFunction* CreateSim3InvReprojectionPoseErrorCostFunction(
           new Sim3InvReprojectionPoseError<ExtendedUnifiedCameraModel>(feature, ref_bearing));
       break;
     case CameraIntrinsicsModelType::FULL_OPENCV:
-      return new theia::opt::AutoDiffCostFunction<
+      return new ceres::AutoDiffCostFunction<
           Sim3InvReprojectionPoseError<FullOpenCVCameraModel>,
           kResidualSize,
           Camera::kExtrinsicsSize + 1, // anch
@@ -610,7 +609,7 @@ inline theia::opt::CostFunction* CreateSim3InvReprojectionPoseErrorCostFunction(
           new Sim3InvReprojectionPoseError<FullOpenCVCameraModel>(feature, ref_bearing));
       break;
     case CameraIntrinsicsModelType::RADIAL_FISHEYE:
-      return new theia::opt::AutoDiffCostFunction<
+      return new ceres::AutoDiffCostFunction<
           Sim3InvReprojectionPoseError<RadialFisheyeCameraModel>,
           kResidualSize,
           Camera::kExtrinsicsSize + 1, // anch
@@ -619,7 +618,7 @@ inline theia::opt::CostFunction* CreateSim3InvReprojectionPoseErrorCostFunction(
           new Sim3InvReprojectionPoseError<RadialFisheyeCameraModel>(feature, ref_bearing));
       break;
     case CameraIntrinsicsModelType::THIN_PRISM_FISHEYE:
-      return new theia::opt::AutoDiffCostFunction<
+      return new ceres::AutoDiffCostFunction<
           Sim3InvReprojectionPoseError<ThinPrismFisheyeCameraModel>,
           kResidualSize,
           Camera::kExtrinsicsSize + 1, // anch
@@ -628,7 +627,7 @@ inline theia::opt::CostFunction* CreateSim3InvReprojectionPoseErrorCostFunction(
           new Sim3InvReprojectionPoseError<ThinPrismFisheyeCameraModel>(feature, ref_bearing));
       break;
     case CameraIntrinsicsModelType::RAD_TAN_THIN_PRISM_FISHEYE:
-      return new theia::opt::AutoDiffCostFunction<
+      return new ceres::AutoDiffCostFunction<
           Sim3InvReprojectionPoseError<RadTanThinPrismFisheyeCameraModel>,
           kResidualSize,
           Camera::kExtrinsicsSize + 1, // anch
@@ -644,7 +643,7 @@ inline theia::opt::CostFunction* CreateSim3InvReprojectionPoseErrorCostFunction(
   }
 }
 
-inline theia::opt::CostFunction* CreateSim3ReprojectionErrorCostFunction(
+inline ceres::CostFunction* CreateSim3ReprojectionErrorCostFunction(
     const CameraIntrinsicsModelType& camera_model_type,
     const Feature& feature) {
   static const int kResidualSize = 2;
@@ -653,7 +652,7 @@ inline theia::opt::CostFunction* CreateSim3ReprojectionErrorCostFunction(
   // model type.
   switch (camera_model_type) {
     case CameraIntrinsicsModelType::PINHOLE:
-      return new theia::opt::AutoDiffCostFunction<
+      return new ceres::AutoDiffCostFunction<
           Sim3ReprojectionError<PinholeCameraModel>,
           kResidualSize,
           Camera::kExtrinsicsSize + 1, // SIM3 pose (7 parameters)
@@ -661,7 +660,7 @@ inline theia::opt::CostFunction* CreateSim3ReprojectionErrorCostFunction(
           kPointSize>(new Sim3ReprojectionError<PinholeCameraModel>(feature));
       break;
     case CameraIntrinsicsModelType::PINHOLE_RADIAL_TANGENTIAL:
-      return new theia::opt::AutoDiffCostFunction<
+      return new ceres::AutoDiffCostFunction<
           Sim3ReprojectionError<PinholeRadialTangentialCameraModel>,
           kResidualSize,
           Camera::kExtrinsicsSize + 1, // SIM3 pose (7 parameters)
@@ -670,7 +669,7 @@ inline theia::opt::CostFunction* CreateSim3ReprojectionErrorCostFunction(
           new Sim3ReprojectionError<PinholeRadialTangentialCameraModel>(feature));
       break;
     case CameraIntrinsicsModelType::FISHEYE:
-      return new theia::opt::AutoDiffCostFunction<
+      return new ceres::AutoDiffCostFunction<
           Sim3ReprojectionError<FisheyeCameraModel>,
           kResidualSize,
           Camera::kExtrinsicsSize + 1, // SIM3 pose (7 parameters)
@@ -678,7 +677,7 @@ inline theia::opt::CostFunction* CreateSim3ReprojectionErrorCostFunction(
           kPointSize>(new Sim3ReprojectionError<FisheyeCameraModel>(feature));
       break;
     case CameraIntrinsicsModelType::FOV:
-      return new theia::opt::AutoDiffCostFunction<Sim3ReprojectionError<FOVCameraModel>,
+      return new ceres::AutoDiffCostFunction<Sim3ReprojectionError<FOVCameraModel>,
                                              kResidualSize,
                                              Camera::kExtrinsicsSize + 1, // SIM3 pose (7 parameters)
                                              FOVCameraModel::kIntrinsicsSize,
@@ -686,7 +685,7 @@ inline theia::opt::CostFunction* CreateSim3ReprojectionErrorCostFunction(
           new Sim3ReprojectionError<FOVCameraModel>(feature));
       break;
     case CameraIntrinsicsModelType::DIVISION_UNDISTORTION:
-      return new theia::opt::AutoDiffCostFunction<
+      return new ceres::AutoDiffCostFunction<
           Sim3ReprojectionError<DivisionUndistortionCameraModel>,
           kResidualSize,
           Camera::kExtrinsicsSize + 1, // SIM3 pose (7 parameters)
@@ -695,7 +694,7 @@ inline theia::opt::CostFunction* CreateSim3ReprojectionErrorCostFunction(
           new Sim3ReprojectionError<DivisionUndistortionCameraModel>(feature));
       break;
     case CameraIntrinsicsModelType::DOUBLE_SPHERE:
-      return new theia::opt::AutoDiffCostFunction<
+      return new ceres::AutoDiffCostFunction<
           Sim3ReprojectionError<DoubleSphereCameraModel>,
           kResidualSize,
           Camera::kExtrinsicsSize + 1, // SIM3 pose (7 parameters)
@@ -703,7 +702,7 @@ inline theia::opt::CostFunction* CreateSim3ReprojectionErrorCostFunction(
           kPointSize>(new Sim3ReprojectionError<DoubleSphereCameraModel>(feature));
       break;
     case CameraIntrinsicsModelType::EXTENDED_UNIFIED:
-      return new theia::opt::AutoDiffCostFunction<
+      return new ceres::AutoDiffCostFunction<
           Sim3ReprojectionError<ExtendedUnifiedCameraModel>,
           kResidualSize,
           Camera::kExtrinsicsSize + 1, // SIM3 pose (7 parameters)
@@ -712,7 +711,7 @@ inline theia::opt::CostFunction* CreateSim3ReprojectionErrorCostFunction(
           new Sim3ReprojectionError<ExtendedUnifiedCameraModel>(feature));
       break;
     case CameraIntrinsicsModelType::FULL_OPENCV:
-      return new theia::opt::AutoDiffCostFunction<
+      return new ceres::AutoDiffCostFunction<
           Sim3ReprojectionError<FullOpenCVCameraModel>,
           kResidualSize,
           Camera::kExtrinsicsSize + 1, // SIM3 pose (7 parameters)
@@ -721,7 +720,7 @@ inline theia::opt::CostFunction* CreateSim3ReprojectionErrorCostFunction(
           new Sim3ReprojectionError<FullOpenCVCameraModel>(feature));
       break;
     case CameraIntrinsicsModelType::RADIAL_FISHEYE:
-      return new theia::opt::AutoDiffCostFunction<
+      return new ceres::AutoDiffCostFunction<
           Sim3ReprojectionError<RadialFisheyeCameraModel>,
           kResidualSize,
           Camera::kExtrinsicsSize + 1, // SIM3 pose (7 parameters)
@@ -730,7 +729,7 @@ inline theia::opt::CostFunction* CreateSim3ReprojectionErrorCostFunction(
           new Sim3ReprojectionError<RadialFisheyeCameraModel>(feature));
       break;
     case CameraIntrinsicsModelType::THIN_PRISM_FISHEYE:
-      return new theia::opt::AutoDiffCostFunction<
+      return new ceres::AutoDiffCostFunction<
           Sim3ReprojectionError<ThinPrismFisheyeCameraModel>,
           kResidualSize,
           Camera::kExtrinsicsSize + 1, // SIM3 pose (7 parameters)
@@ -739,7 +738,7 @@ inline theia::opt::CostFunction* CreateSim3ReprojectionErrorCostFunction(
           new Sim3ReprojectionError<ThinPrismFisheyeCameraModel>(feature));
       break;
     case CameraIntrinsicsModelType::RAD_TAN_THIN_PRISM_FISHEYE:
-      return new theia::opt::AutoDiffCostFunction<
+      return new ceres::AutoDiffCostFunction<
           Sim3ReprojectionError<RadTanThinPrismFisheyeCameraModel>,
           kResidualSize,
           Camera::kExtrinsicsSize + 1, // SIM3 pose (7 parameters)

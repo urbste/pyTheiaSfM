@@ -9,34 +9,16 @@ function repair_wheel {
     fi
 }
 
-function ensure_build_deps {
-    if ! command -v cmake >/dev/null 2>&1; then
-        dnf install -y cmake
-    fi
-    if [ ! -f /usr/local/include/eigen3/Eigen/Version ]; then
-        curl -fsSL https://gitlab.com/libeigen/eigen/-/archive/5.0.1/eigen-5.0.1.tar.gz \
-            | tar -xz -C /tmp
-        cmake -S /tmp/eigen-5.0.1 -B /tmp/eigen-5.0.1/build \
-            -DBUILD_TESTING=OFF -DEIGEN_BUILD_BLAS=OFF -DEIGEN_BUILD_LAPACK=OFF \
-            -DEIGEN_BUILD_DEMOS=OFF -DEIGEN_BUILD_DOC=OFF
-        cmake --install /tmp/eigen-5.0.1/build
-        rm -rf /tmp/eigen-5.0.1
-    fi
-}
-
 uname -a
-echo "Current OS Version:"
-cat /etc/os-release 2>/dev/null || cat /etc/centos-release 2>/dev/null || true
+echo "Current CentOS Version:"
+cat /etc/centos-release
 
 set -e -u -x
 
-ensure_build_deps
-
 cd /home
-rm -rf /home/cmake_build /home/build /home/dist /home/src/pytheia/pytheia*.so
-mkdir -p wheelhouse dist
+mkdir -p wheelhouse
 
-# we cannot simply use `pip` or `python`, since points to old system python
+# we cannot simply use `pip` or `python`, since points to old 2.7 version
 PYBIN="/opt/python/$PYTHON_VERSION/bin"
 PYVER_NUM=$($PYBIN/python -c "import sys;print(sys.version.split(\" \")[0])")
 PYTHONVER="$(basename $(dirname $PYBIN))"
@@ -51,8 +33,7 @@ export PIP_ROOT_USER_ACTION=ignore
 ( cd / && "${PYBIN}/python" -m pip install --upgrade --no-cache-dir pip wheel setuptools auditwheel )
 cd /home
 
-mkdir -p /home/dist
-"${PYBIN}/python" -m pip wheel . --no-build-isolation --no-deps -w /home/dist/
+"${PYBIN}/python" setup.py bdist_wheel
 
 # Repair built wheels and move only manylinux wheels to wheelhouse
 for whl in /home/dist/*.whl; do

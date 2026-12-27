@@ -34,6 +34,7 @@
 
 #include "theia/sfm/global_pose_estimation/lagrange_dual_rotation_estimator.h"
 
+#include <ceres/rotation.h>
 #include <glog/logging.h>
 #include <omp.h>
 
@@ -45,15 +46,12 @@
 #include <limits>
 
 #include "spectra/include/MatOp/SparseSymMatProd.h"
-#include "spectra/include/MatOp/SparseSymShiftSolve.h"
-#include "spectra/include/SymEigsShiftSolver.h"
 #include "spectra/include/SymEigsSolver.h"
 
 #include "theia/math/bcm_sdp_solver.h"
 #include "theia/math/rank_restricted_sdp_solver.h"
 #include "theia/math/rbr_sdp_solver.h"
 #include "theia/math/riemannian_staircase.h"
-#include "theia/math/rotation_utils.h"
 #include "theia/sfm/global_pose_estimation/rotation_estimator_util.h"
 
 namespace theia {
@@ -122,86 +120,62 @@ bool LagrangeDualRotationEstimator::EstimateRotations(
 void LagrangeDualRotationEstimator::ComputeErrorBound(
     const std::unordered_map<ViewIdPair, TwoViewInfo>& view_pairs) {
   const int N = images_num_;
-  alpha_max_ = 0.0;
-  if (N < 2 || view_pairs.empty()) {
-    return;
-  }
 
-  std::vector<double> degrees(N, 0.0);
-  std::vector<Eigen::Triplet<double>> l_triplets;
-  l_triplets.reserve(2 * view_pairs.size() + N);
+  std::vector<Eigen::Triplet<double>> a_triplets;
+  // adjacency matrix
+  Eigen::SparseMatrix<double> A(N, N);
+  // degree matrix (a diagonal matrix)
+  Eigen::SparseMatrix<double> D(N, N);
+  std::vector<Eigen::Triplet<double>> d_triplets;
+  std::vector<double> degrees(N, 0);
 
-  for (const auto& view_pair : view_pairs) {
-    const ViewIdPair& pair = view_pair.first;
+  for (auto& view_pair : view_pairs) {
+    ViewIdPair pair = view_pair.first;
     const int i = view_id_to_index_[pair.first];
     const int j = view_id_to_index_[pair.second];
-    if (i == j) {
-      continue;
-    }
-    degrees[i] += 1.0;
-    degrees[j] += 1.0;
-    l_triplets.emplace_back(i, j, -1.0);
-    l_triplets.emplace_back(j, i, -1.0);
+    degrees[i]++;
+    degrees[j]++;
   }
 
-  double max_degree = 0.0;
-  for (int i = 0; i < N; ++i) {
-    l_triplets.emplace_back(i, i, degrees[i]);
-    max_degree = std::max(max_degree, degrees[i]);
-  }
-  if (max_degree <= 0.0) {
-    return;
-  }
+  double max_degree = 0;
+  for (auto& view_pair : view_pairs) {
+    ViewIdPair pair = view_pair.first;
+    const int i = view_id_to_index_[pair.first];
+    const int j = view_id_to_index_[pair.second];
 
-  // Graph Laplacian L = D - A (each diagonal entry is degrees[i], not degrees[i]^2).
-  Eigen::SparseMatrix<double> L(N, N);
-  L.setFromTriplets(l_triplets.begin(), l_triplets.end());
-  L.makeCompressed();
+    a_triplets.push_back(Eigen::Triplet<double>(i, j, 1.0));
+    a_triplets.push_back(Eigen::Triplet<double>(j, i, 1.0));
 
-  // Compute the algebraic connectivity lambda_2(L) (2nd smallest eigenvalue).
-  // Use dense eigensolver for small graphs; Spectra requires nev < ncv <= N.
-  static constexpr int kDenseThreshold = 20;
+    d_triplets.push_back(Eigen::Triplet<double>(i, i, degrees[i]));
+    d_triplets.push_back(Eigen::Triplet<double>(j, j, degrees[j]));
+    max_degree = std::max(std::max(max_degree, degrees[i]), degrees[j]);
+  }
+  A.setFromTriplets(a_triplets.begin(), a_triplets.end());
+  A.makeCompressed();
+  D.setFromTriplets(d_triplets.begin(), d_triplets.end());
+  D.makeCompressed();
+
+  // laplacian matrix
+  Eigen::SparseMatrix<double> L = D - A;
+
+  // compute the bound of residual error
+  // compute the bound of residual error
+  Spectra::SparseSymMatProd<double> op(L);
+  Spectra::SymEigsSolver<Spectra::SparseSymMatProd<double>>
+      eigs(op, 2, 5);
+  eigs.init();
+  eigs.compute(Spectra::SortRule::SmallestAlge);
+
   double lambda2 = 0.0;
-  if (N < kDenseThreshold) {
-    const Eigen::SelfAdjointEigenSolver<Eigen::MatrixXd> eigs(
-        Eigen::MatrixXd(L), Eigen::EigenvaluesOnly);
-    if (eigs.info() == Eigen::Success) {
-      // Eigenvalues are in increasing order: lambda_1 == 0 <= lambda_2.
-      lambda2 = eigs.eigenvalues()[1];
-    } else {
-      LOG(WARNING) << "Computing graph Laplacian eigenvalues failed.";
-    }
+  if (eigs.info() == Spectra::CompInfo::Successful) {
+    lambda2 = eigs.eigenvalues()[0];
   } else {
-    const int ncv = std::min(N, 40);
-    Spectra::SparseSymMatProd<double> op(L);
-    Spectra::SymEigsSolver<Spectra::SparseSymMatProd<double>> eigs(op, 2, ncv);
-    eigs.init();
-    eigs.compute(Spectra::SortRule::SmallestAlge, 2000, 1e-8);
-    if (eigs.info() == Spectra::CompInfo::Successful) {
-      const Eigen::VectorXd evals = eigs.eigenvalues();
-      lambda2 = std::max(evals[0], evals[1]);
-    } else {
-      // Fallback to shift-invert around a small negative shift for slow-mixing graphs.
-      Spectra::SparseSymShiftSolve<double> shift_op(L);
-      Spectra::SymEigsShiftSolver<Spectra::SparseSymShiftSolve<double>>
-          shift_eigs(shift_op, 2, std::min(N, 20), -1e-4);
-      shift_eigs.init();
-      shift_eigs.compute(Spectra::SortRule::LargestMagn, 1000, 1e-8);
-      if (shift_eigs.info() == Spectra::CompInfo::Successful) {
-        const Eigen::VectorXd evals = shift_eigs.eigenvalues();
-        lambda2 = std::max(evals[0], evals[1]);
-      } else {
-        LOG(WARNING) << "Computing graph Laplacian eigenvalues failed.";
-      }
-    }
+    LOG(INFO) << "Computing Eigenvalue fails";
   }
 
-  lambda2 = std::max(0.0, lambda2);
-  // Eriksson et al. (CVPR 2018), Theorem 4.1:
-  // alpha_max = 2 * asin(sqrt(0.25 + lambda_2 / (2 * d_max)) - 0.5).
-  const double sin_half_alpha =
-      std::clamp(std::sqrt(0.25 + lambda2 / (2.0 * max_degree)) - 0.5, 0.0, 1.0);
-  alpha_max_ = 2.0 * std::asin(sin_half_alpha);
+  // get the second smallest eigen value
+  alpha_max_ =
+      2 * std::asin(std::sqrt(0.25 + lambda2 / (2.0 * max_degree)) - 0.5);
 }
 
 void LagrangeDualRotationEstimator::RetrieveRotations(
@@ -218,7 +192,7 @@ void LagrangeDualRotationEstimator::RetrieveRotations(
     // CHECK_NEAR(R.determinant(), 1, 1e-8);
 
     Eigen::Vector3d angle_axis;
-    theia::RotationMatrixToAngleAxis(R.data(), angle_axis.data());
+    ceres::RotationMatrixToAngleAxis(R.data(), angle_axis.data());
     // LOG(INFO) << angle_axis.norm();
     (*global_rotations)[view_id] = angle_axis;
   }
@@ -235,7 +209,7 @@ void LagrangeDualRotationEstimator::FillinRelativeGraph(
     const int j = view_id_to_index_[it->first.second];
     // CHECK_LT(i, j);
     Eigen::Matrix3d R_ij;
-    theia::AngleAxisToRotationMatrix(it->second.rotation_2.data(), R_ij.data());
+    ceres::AngleAxisToRotationMatrix(it->second.rotation_2.data(), R_ij.data());
 
     // After fixing Eq.(9)
     // R.block(3 * i, 3 * j, 3, 3) = R_ij.transpose();

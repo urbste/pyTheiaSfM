@@ -33,10 +33,9 @@
 
 #include "theia/sfm/bundle_adjustment/loss_functions.h"
 
-#include <algorithm>
+#include <ceres/loss_function.h>
 
 namespace theia {
-namespace opt {
 
 void TruncatedLoss::Evaluate(double s, double rho[3]) const {
   rho[0] = std::min(s, squared_error_);
@@ -44,5 +43,4 @@ void TruncatedLoss::Evaluate(double s, double rho[3]) const {
   rho[2] = 0.0;
 }
 
-}  // namespace opt
 }  // namespace theia

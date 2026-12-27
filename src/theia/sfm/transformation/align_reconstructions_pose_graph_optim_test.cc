@@ -43,6 +43,9 @@
 #include <Sophus/sophus/sim3.hpp>
 #include "gtest/gtest.h"
 
+#include <ceres/ceres.h>
+#include <ceres/solver.h>
+
 #include "theia/sfm/reconstruction.h"
 #include "theia/sfm/transformation/align_reconstructions.h"
 #include "theia/sfm/transformation/transform_reconstruction.h"

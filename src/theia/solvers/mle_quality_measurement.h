@@ -78,9 +78,6 @@ class MLEQualityMeasurement : public QualityMeasurement {
     }
     return mle_score;
   }
-
-  bool SupportsDirectScoring() const override { return true; }
-  bool IsMle() const override { return true; }
 };
 
 }  // namespace theia

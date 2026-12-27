@@ -3,25 +3,25 @@
 
 #include "theia/sfm/rig/camera_rig.h"
 
+#include <ceres/rotation.h>
 #include <glog/logging.h>
 
-#include "theia/math/rotation_utils.h"
 #include "theia/util/map_util.h"
 
 namespace theia {
 
 Eigen::Matrix3d RigSensor::GetOrientationAsRotationMatrix() const {
   Eigen::Matrix3d rotation;
-  theia::AngleAxisToRotationMatrix(
+  ceres::AngleAxisToRotationMatrix(
       orientation.data(),
-      theia::ColumnMajorAdapter3x3(rotation.data()));
+      ceres::ColumnMajorAdapter3x3(rotation.data()));
   return rotation;
 }
 
 void RigSensor::SetOrientationFromRotationMatrix(
     const Eigen::Matrix3d& rotation) {
-  theia::RotationMatrixToAngleAxis(
-      theia::ColumnMajorAdapter3x3(rotation.data()), orientation.data());
+  ceres::RotationMatrixToAngleAxis(
+      ceres::ColumnMajorAdapter3x3(rotation.data()), orientation.data());
 }
 
 void RigSensor::SetOrientationFromAngleAxis(

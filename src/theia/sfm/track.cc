@@ -34,10 +34,13 @@
 
 #include "theia/sfm/track.h"
 
+#include <algorithm>
+
 #include <Eigen/Cholesky>
 #include <Eigen/Core>
-#include <memory>
-#include <utility>
+#include <unordered_set>
+
+#include "theia/util/map_util.h"
 
 namespace theia {
 
@@ -45,39 +48,18 @@ using Eigen::Vector3d;
 using Eigen::Vector4d;
 
 Track::Track()
-    : point_(Vector4d::Zero()),
+    : is_estimated_(false),
       inverse_depth_(0.0),
       reference_view_id_(theia::kInvalidViewId),
-      color_(Eigen::Matrix<uint8_t, 3, 1>::Zero()),
-      is_estimated_(false) {}
-
-Track::Track(const Track& other)
-    : point_(other.point_),
-      inverse_depth_(other.inverse_depth_),
-      view_ids_(other.view_ids_),
-      extras_(other.extras_ ? new TrackExtras(*other.extras_) : nullptr),
-      reference_view_id_(other.reference_view_id_),
-      color_(other.color_),
-      is_estimated_(other.is_estimated_) {}
-
-Track& Track::operator=(const Track& other) {
-  if (this == &other) {
-    return *this;
-  }
-  std::unique_ptr<TrackExtras> new_extras(
-      other.extras_ ? new TrackExtras(*other.extras_) : nullptr);
-  SmallViewIdSet new_view_ids(other.view_ids_);
-  point_ = other.point_;
-  inverse_depth_ = other.inverse_depth_;
-  view_ids_ = std::move(new_view_ids);
-  extras_ = std::move(new_extras);
-  reference_view_id_ = other.reference_view_id_;
-  color_ = other.color_;
-  is_estimated_ = other.is_estimated_;
-  return *this;
+      has_position_prior_(false) {
+  point_.setZero();
+  color_.setZero();
+  reference_bearing_.setZero();
+  position_prior_.setZero();
+  position_prior_sqrt_information_.setIdentity();
 }
 
-int Track::NumViews() const { return static_cast<int>(view_ids_.size()); }
+int Track::NumViews() const { return view_ids_.size(); }
 
 void Track::SetEstimated(const bool is_estimated) {
   is_estimated_ = is_estimated;
@@ -118,13 +100,13 @@ bool Track::RemoveView(const ViewId view_id) {
   } else if (reference_view_id_ == view_id ||
              view_ids_.count(reference_view_id_) == 0) {
     // Only re-select the reference view if the removed view was the reference.
-    // view_ids_ is strictly sorted, so *begin() is the smallest ViewId in O(1).
-    reference_view_id_ = *view_ids_.begin();
+    // Use the smallest id so the choice is deterministic.
+    reference_view_id_ = *std::min_element(view_ids_.begin(), view_ids_.end());
   }
   return true;
 }
 
-const SmallViewIdSet& Track::ViewIds() const { return view_ids_; }
+const std::unordered_set<ViewId>& Track::ViewIds() const { return view_ids_; }
 
 ViewId Track::ReferenceViewId() const { return reference_view_id_; }
 
@@ -141,58 +123,39 @@ void Track::SetInverseDepth(const double& inverse_depth) {
 }
 
 void Track::SetReferenceBearingVector(const Vector3d& ref_bearing) {
-  if (extras_ == nullptr && ref_bearing == Vector3d::Zero()) {
-    return;
-  }
-  EnsureExtras()->reference_bearing = ref_bearing;
-  MaybeReleaseExtras();
+  reference_bearing_ = ref_bearing;
 }
 
 const Vector3d& Track::ReferenceBearingVector() const {
-  if (extras_ != nullptr) {
-    return extras_->reference_bearing;
-  }
-  static const Vector3d kZero = Vector3d::Zero();
-  return kZero;
+  return reference_bearing_;
 }
 
 void Track::SetReferenceDescriptor(const Eigen::VectorXf& descriptor) {
-  if (extras_ == nullptr && descriptor.size() == 0) {
-    return;
-  }
-  EnsureExtras()->reference_descriptor = descriptor;
-  MaybeReleaseExtras();
+  reference_descriptor_ = descriptor;
 }
 
 const Eigen::VectorXf& Track::ReferenceDescriptor() const {
-  if (extras_ != nullptr) {
-    return extras_->reference_descriptor;
-  }
-  static const Eigen::VectorXf kEmpty;
-  return kEmpty;
+  return reference_descriptor_;
 }
 
 void Track::SetPositionPrior(const Vector3d& position,
                              const Eigen::Matrix3d& sqrt_information) {
-  TrackExtras* extras = EnsureExtras();
-  extras->position_prior = position;
-  extras->position_prior_sqrt_information = sqrt_information;
-  extras->has_position_prior = true;
+  position_prior_ = position;
+  position_prior_sqrt_information_ = sqrt_information;
+  has_position_prior_ = true;
 }
 
 bool Track::SetPositionPriorCovariance(const Vector3d& position,
                                        const Eigen::Matrix3d& covariance) {
   // Check that the covariance is symmetric positive definite before inverting.
-  const Eigen::Matrix3d symmetric_covariance =
-      0.5 * (covariance + covariance.transpose());
+  const Eigen::Matrix3d symmetric_covariance = 0.5 * (covariance + covariance.transpose());
   Eigen::LLT<Eigen::Matrix3d> cov_llt(symmetric_covariance);
   if (cov_llt.info() != Eigen::Success) {
     return false;
   }
   const Eigen::Matrix3d information = symmetric_covariance.inverse();
   // Information = L * L^T, so S = L^T satisfies S^T * S = Information.
-  Eigen::LLT<Eigen::Matrix3d> info_llt(
-      0.5 * (information + information.transpose()));
+  Eigen::LLT<Eigen::Matrix3d> info_llt(0.5 * (information + information.transpose()));
   if (info_llt.info() != Eigen::Success) {
     return false;
   }
@@ -200,34 +163,18 @@ bool Track::SetPositionPriorCovariance(const Vector3d& position,
   return true;
 }
 
-bool Track::HasPositionPrior() const {
-  return extras_ != nullptr && extras_->has_position_prior;
-}
+bool Track::HasPositionPrior() const { return has_position_prior_; }
 
-const Vector3d& Track::PositionPrior() const {
-  if (extras_ != nullptr) {
-    return extras_->position_prior;
-  }
-  static const Vector3d kZero = Vector3d::Zero();
-  return kZero;
-}
+const Vector3d& Track::PositionPrior() const { return position_prior_; }
 
 const Eigen::Matrix3d& Track::PositionPriorSqrtInformation() const {
-  if (extras_ != nullptr) {
-    return extras_->position_prior_sqrt_information;
-  }
-  static const Eigen::Matrix3d kIdentity = Eigen::Matrix3d::Identity();
-  return kIdentity;
+  return position_prior_sqrt_information_;
 }
 
 void Track::RemovePositionPrior() {
-  if (extras_ == nullptr) {
-    return;
-  }
-  extras_->has_position_prior = false;
-  extras_->position_prior.setZero();
-  extras_->position_prior_sqrt_information.setIdentity();
-  MaybeReleaseExtras();
+  has_position_prior_ = false;
+  position_prior_.setZero();
+  position_prior_sqrt_information_.setIdentity();
 }
 
 }  // namespace theia

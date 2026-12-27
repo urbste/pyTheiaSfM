@@ -251,7 +251,7 @@ void FourPointRelativePosePartialRotation(
     // constraint, after substituting identity for the rotation matrix.
     eigenvectors.clear();
 
-    const auto svd = M.jacobiSvd<Eigen::ComputeFullV>();
+    JacobiSVD<Matrix4d> svd = M.jacobiSvd(Eigen::ComputeFullV);
     const Vector4d eigenvector(svd.matrixV().col(3));
 
     if (fabs(eigenvector[3]) > kWTolerance) {

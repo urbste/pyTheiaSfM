@@ -8,6 +8,8 @@
 #include <Eigen/Core>
 #include <Eigen/Dense>
 #include <Eigen/Geometry>
+#include <ceres/ceres.h>
+#include <ceres/rotation.h>
 #include <glog/logging.h>
 
 #include <algorithm>
@@ -24,11 +26,6 @@
 #include <utility>
 #include <vector>
 
-#include "theia/math/jet.h"
-#include "theia/math/rotation_utils.h"
-#include "theia/opt/cost_function.h"
-#include "theia/opt/problem.h"
-#include "theia/opt/solver.h"
 #include "theia/sfm/global_pose_estimation/art_position_estimator.h"
 #include "theia/sfm/global_pose_estimation/ligt_constraints.h"
 #include "theia/sfm/feature.h"
@@ -71,11 +68,11 @@ constexpr double kMinTwoViewEigenRatio = 1e-10;
 constexpr double kMinRotationChange = 1e-6;
 constexpr double kTwoPiOver3 = 2.0 * M_PI / 3.0;
 
-// Scalar (value) part of a double or of a theia::Jet. Used for the branches of
+// Scalar (value) part of a double or of a ceres::Jet. Used for the branches of
 // the templated code, which must follow the values, not the derivatives.
 double Value(const double x) { return x; }
 template <int N>
-double Value(const theia::Jet<double, N>& x) {
+double Value(const ceres::Jet<double, N>& x) {
   return x.a;
 }
 
@@ -99,12 +96,12 @@ Mat<T> Skew(const Vec<T>& f) {
   return s;
 }
 
-// World-to-camera rotation matrix of an angle-axis rotation. Eigen and theia
+// World-to-camera rotation matrix of an angle-axis rotation. Eigen and ceres
 // both store the matrix column-major.
 template <typename T>
 Mat<T> RotationFromAngleAxis(const T* angle_axis) {
   Mat<T> rotation;
-  theia::AngleAxisToRotationMatrix(angle_axis, rotation.data());
+  ceres::AngleAxisToRotationMatrix(angle_axis, rotation.data());
   return rotation;
 }
 
@@ -494,7 +491,7 @@ void SetCauchyWeights(const std::vector<double>& focal_j,
 
 Matrix3d AngleAxisToMatrix(const Vector3d& angle_axis) {
   Matrix3d rotation;
-  theia::AngleAxisToRotationMatrix(angle_axis.data(), rotation.data());
+  ceres::AngleAxisToRotationMatrix(angle_axis.data(), rotation.data());
   return rotation;
 }
 
@@ -1269,14 +1266,14 @@ bool ComputeTheorem1Baselines(const std::vector<Vector3d>& x_i,
   return b_il->allFinite() && b_ij->allFinite();
 }
 
-theia::opt::CostFunction* CreateTripletCostFunctionForTest(
+ceres::CostFunction* CreateTripletCostFunctionForTest(
     const std::vector<Vector3d>& x_i,
     const std::vector<Vector3d>& x_l,
     const std::vector<Vector3d>& x_j,
     const Vector3d& reference) {
   auto* functor = new TripletFunctor(x_i, x_l, x_j, x_i, x_l, x_j, reference);
   auto* cost =
-      new theia::opt::DynamicAutoDiffCostFunction<TripletFunctor, 9>(functor);
+      new ceres::DynamicAutoDiffCostFunction<TripletFunctor, 9>(functor);
   cost->AddParameterBlock(3);
   cost->AddParameterBlock(3);
   cost->AddParameterBlock(3);
@@ -1381,7 +1378,7 @@ bool RefineRotationsWithRotationOnlyError(
     // Step 2: Ceres problem over the angle-axis rotations. The translations are
     // evaluated inside the residuals of each triplet and view pair.
     std::unordered_map<ViewId, Vector3d> params = current;
-    theia::opt::Problem problem;
+    ceres::Problem problem;
     std::map<ViewId, int> residual_count;
     for (const auto& group : triplet_groups) {
       const std::array<ViewId, 3>& key = group.first;
@@ -1407,7 +1404,7 @@ bool RefineRotationsWithRotationOnlyError(
 
       const int n = static_cast<int>(tuples.size());
       auto* cost =
-          new theia::opt::DynamicAutoDiffCostFunction<TripletFunctor, 9>(functor);
+          new ceres::DynamicAutoDiffCostFunction<TripletFunctor, 9>(functor);
       cost->AddParameterBlock(3);
       cost->AddParameterBlock(3);
       cost->AddParameterBlock(3);
@@ -1442,7 +1439,7 @@ bool RefineRotationsWithRotationOnlyError(
 
       const int n = static_cast<int>(tuples.size());
       auto* cost =
-          new theia::opt::DynamicAutoDiffCostFunction<TwoViewFunctor, 9>(functor);
+          new ceres::DynamicAutoDiffCostFunction<TwoViewFunctor, 9>(functor);
       cost->AddParameterBlock(3);
       cost->AddParameterBlock(3);
       cost->SetNumResiduals(2 * n);
@@ -1466,17 +1463,17 @@ bool RefineRotationsWithRotationOnlyError(
     }
     problem.SetParameterBlockConstant(params.at(gauge).data());
 
-    theia::opt::Solver::Options solver_options;
-    solver_options.linear_solver_type = theia::opt::SPARSE_NORMAL_CHOLESKY;
+    ceres::Solver::Options solver_options;
+    solver_options.linear_solver_type = ceres::SPARSE_NORMAL_CHOLESKY;
     solver_options.max_num_iterations = options.max_num_iterations;
     solver_options.num_threads = options.num_threads;
     solver_options.minimizer_progress_to_stdout = false;
-    theia::opt::Solver::Summary summary;
-    theia::opt::Solve(solver_options, &problem, &summary);
+    ceres::Solver::Summary summary;
+    ceres::Solve(solver_options, &problem, &summary);
     VLOG(1) << "Rotation-only outer iteration " << outer << ": "
             << summary.BriefReport();
-    if (summary.termination_type == theia::opt::FAILURE) {
-      LOG(WARNING) << "Rotation-only refinement: solver failed.";
+    if (summary.termination_type == ceres::FAILURE) {
+      LOG(WARNING) << "Rotation-only refinement: Ceres failed.";
       return false;
     }
 

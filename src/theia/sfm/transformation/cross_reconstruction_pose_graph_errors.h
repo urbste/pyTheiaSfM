@@ -4,12 +4,11 @@
 #ifndef THEIA_SFM_TRANSFORMATION_CROSS_RECONSTRUCTION_POSE_GRAPH_ERRORS_H_
 #define THEIA_SFM_TRANSFORMATION_CROSS_RECONSTRUCTION_POSE_GRAPH_ERRORS_H_
 
+#include <ceres/autodiff_cost_function.h>
+#include <ceres/ceres.h>
 #include <Eigen/Core>
 #include <Eigen/Geometry>
 #include <Sophus/sophus/sim3.hpp>
-
-#include "theia/math/jet.h"
-#include "theia/opt/cost_function.h"
 
 namespace theia {
 namespace sim3_pose_graph_errors {
@@ -71,19 +70,19 @@ struct ScaleFreeSequentialSim3ErrorTerm {
       residuals.template segment<3>(3) = dir_pred.cross(dir_meas);
       const T sigma_i = lie_i[6];
       residuals(6) = T(translation_magnitude_sqrt_weight_) *
-                     theia::log(pred_norm / (theia::exp(sigma_i) * meas_norm));
+                     ceres::log(pred_norm / (ceres::exp(sigma_i) * meas_norm));
     }
 
     residuals = sqrt_information_.cast<T>() * residuals;
     return true;
   }
 
-  static theia::opt::CostFunction* Create(
+  static ceres::CostFunction* Create(
       const Sophus::Sim3d& S_meas_ji,
       const Eigen::Matrix<double, 7, 7>& sqrt_information,
       double translation_magnitude_sqrt_weight) {
-    return new theia::opt::AutoDiffCostFunction<
-        ScaleFreeSequentialSim3ErrorTerm, 7, 7, 7>(
+    return new ceres::AutoDiffCostFunction<ScaleFreeSequentialSim3ErrorTerm,
+                                           7, 7, 7>(
         new ScaleFreeSequentialSim3ErrorTerm(S_meas_ji,
                                              sqrt_information,
                                              translation_magnitude_sqrt_weight));
@@ -116,17 +115,15 @@ struct Sim3AbsoluteAnchorPoseErrorTerm {
     const T scale_error = error.scale();
     const T eps = T(1e-8);
     if (scale_error > eps) {
-      r(6) = T(weight_) * theia::log(scale_error);
+      r(6) = T(weight_) * ceres::log(scale_error);
     } else {
       r(6) = T(0);
     }
     return true;
   }
 
-  static theia::opt::CostFunction* Create(const Sophus::Sim3d& S_meas,
-                                          double weight) {
-    return new theia::opt::AutoDiffCostFunction<
-        Sim3AbsoluteAnchorPoseErrorTerm, 7, 7>(
+  static ceres::CostFunction* Create(const Sophus::Sim3d& S_meas, double weight) {
+    return new ceres::AutoDiffCostFunction<Sim3AbsoluteAnchorPoseErrorTerm, 7, 7>(
         new Sim3AbsoluteAnchorPoseErrorTerm(S_meas, weight));
   }
 
@@ -144,8 +141,8 @@ struct Sim3ScaleSmoothnessErrorTerm {
     return true;
   }
 
-  static theia::opt::CostFunction* Create(double weight) {
-    return new theia::opt::AutoDiffCostFunction<Sim3ScaleSmoothnessErrorTerm, 1, 7, 7>(
+  static ceres::CostFunction* Create(double weight) {
+    return new ceres::AutoDiffCostFunction<Sim3ScaleSmoothnessErrorTerm, 1, 7, 7>(
         new Sim3ScaleSmoothnessErrorTerm(weight));
   }
 

@@ -3,6 +3,7 @@
 
 #include "theia/sfm/init_free/metric_upgrade.h"
 
+#include <ceres/ceres.h>
 #include <Eigen/Eigenvalues>
 #include <Eigen/LU>
 #include <Eigen/SVD>
@@ -15,10 +16,6 @@
 #include <memory>
 #include <sstream>
 #include <vector>
-
-#include "theia/opt/cost_function.h"
-#include "theia/opt/problem.h"
-#include "theia/opt/solver.h"
 
 namespace theia {
 
@@ -225,8 +222,8 @@ struct DualQuadricResidual {
     return true;
   }
 
-  static theia::opt::CostFunction* Create(const OseCamera& P) {
-    return new theia::opt::AutoDiffCostFunction<DualQuadricResidual, 6, 12, 1>(
+  static ceres::CostFunction* Create(const OseCamera& P) {
+    return new ceres::AutoDiffCostFunction<DualQuadricResidual, 6, 12, 1>(
         new DualQuadricResidual(P));
   }
 
@@ -242,7 +239,7 @@ bool RefineQuadric(const OseCameraVector& cameras,
   const int n = static_cast<int>(cameras.size());
   Eigen::Matrix<double, 4, 3> B = H->leftCols<3>();
   B /= B.norm();
-  theia::opt::Problem problem;
+  ceres::Problem problem;
   const bool shared = estimate_focal_lengths && options.shared_focal_length;
   for (int i = 0; i < n; ++i) {
     double* f = shared ? &(*focal_lengths)[0] : &(*focal_lengths)[i];
@@ -257,16 +254,15 @@ bool RefineQuadric(const OseCameraVector& cameras,
       problem.SetParameterLowerBound(f, 0, 1e-6);
     }
   }
-  theia::opt::Solver::Options solver_options;
-  solver_options.linear_solver_type = estimate_focal_lengths && !shared
-                                          ? theia::opt::DENSE_SCHUR
-                                          : theia::opt::DENSE_QR;
+  ceres::Solver::Options solver_options;
+  solver_options.linear_solver_type =
+      estimate_focal_lengths && !shared ? ceres::DENSE_SCHUR : ceres::DENSE_QR;
   solver_options.max_num_iterations = options.max_num_iterations;
   solver_options.function_tolerance = 1e-14;
   solver_options.parameter_tolerance = 1e-12;
-  solver_options.logging_type = theia::opt::SILENT;
-  theia::opt::Solver::Summary summary;
-  theia::opt::Solve(solver_options, &problem, &summary);
+  solver_options.logging_type = ceres::SILENT;
+  ceres::Solver::Summary summary;
+  ceres::Solve(solver_options, &problem, &summary);
   if (!summary.IsSolutionUsable() || !B.allFinite()) {
     *error = "Nonlinear metric refinement failed: " + summary.message;
     return false;
@@ -449,8 +445,8 @@ struct RadialQuadricResidual {
     return true;
   }
 
-  static theia::opt::CostFunction* Create(const OseCamera& P) {
-    return new theia::opt::AutoDiffCostFunction<RadialQuadricResidual, 3, 12>(
+  static ceres::CostFunction* Create(const OseCamera& P) {
+    return new ceres::AutoDiffCostFunction<RadialQuadricResidual, 3, 12>(
         new RadialQuadricResidual(P));
   }
 
@@ -464,20 +460,20 @@ bool RefineRadialQuadric(const OseCameraVector& cameras,
                          std::string* error) {
   Eigen::Matrix<double, 4, 3> B = H->leftCols<3>();
   B /= B.norm();
-  theia::opt::Problem problem;
+  ceres::Problem problem;
   for (const OseCamera& P : cameras) {
     problem.AddResidualBlock(RadialQuadricResidual::Create(RadialCamera(P)),
                              nullptr,
                              B.data());
   }
-  theia::opt::Solver::Options solver_options;
-  solver_options.linear_solver_type = theia::opt::DENSE_QR;
+  ceres::Solver::Options solver_options;
+  solver_options.linear_solver_type = ceres::DENSE_QR;
   solver_options.max_num_iterations = options.max_num_iterations;
   solver_options.function_tolerance = 1e-14;
   solver_options.parameter_tolerance = 1e-12;
-  solver_options.logging_type = theia::opt::SILENT;
-  theia::opt::Solver::Summary summary;
-  theia::opt::Solve(solver_options, &problem, &summary);
+  solver_options.logging_type = ceres::SILENT;
+  ceres::Solver::Summary summary;
+  ceres::Solve(solver_options, &problem, &summary);
   if (!summary.IsSolutionUsable() || !B.allFinite()) {
     *error = "Nonlinear radial metric refinement failed: " + summary.message;
     return false;
@@ -684,7 +680,7 @@ double SelfCalibrationConditioning(const OseCameraVector& cameras,
   }
   Eigen::MatrixXd J = Eigen::MatrixXd::Zero(rows_per_camera * n, num_cols);
   for (int i = 0; i < n; ++i) {
-    std::unique_ptr<theia::opt::CostFunction> cost(
+    std::unique_ptr<ceres::CostFunction> cost(
         radial ? RadialQuadricResidual::Create(RadialCamera(cameras[i]))
                : DualQuadricResidual::Create(cameras[i] / cameras[i].norm()));
     // Ceres: jacobians are row-major, one matrix per parameter block.

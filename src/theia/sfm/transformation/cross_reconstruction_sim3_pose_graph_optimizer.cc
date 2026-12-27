@@ -5,12 +5,8 @@
 
 #include <algorithm>
 #include <cmath>
+#include <ceres/ceres.h>
 #include <glog/logging.h>
-
-#include "theia/opt/cost_function.h"
-#include "theia/opt/loss_function.h"
-#include "theia/opt/problem.h"
-#include "theia/opt/solver.h"
 
 #include "theia/sfm/track.h"
 #include "theia/sfm/transformation/cross_reconstruction_pose_graph_errors.h"
@@ -26,7 +22,7 @@ bool HasVariablePose(const Sim3LieMap& poses, const ViewId view_id) {
 constexpr double kSim3SigmaLowerBound = -20.0;
 constexpr double kSim3SigmaUpperBound = 20.0;
 
-void AddSim3LieParameterBlock(theia::opt::Problem* problem,
+void AddSim3LieParameterBlock(ceres::Problem* problem,
                               double* data,
                               bool constant) {
   problem->AddParameterBlock(data, 7);
@@ -37,7 +33,7 @@ void AddSim3LieParameterBlock(theia::opt::Problem* problem,
   }
 }
 
-double MaxAbsInJacobianRows(const theia::opt::CRSMatrix& jacobian,
+double MaxAbsInJacobianRows(const ceres::CRSMatrix& jacobian,
                             int row_begin,
                             int row_end) {
   double max_abs = 0.0;
@@ -146,7 +142,7 @@ void CrossReconstructionSim3PoseGraphOptimizer::LogCostBreakdown(
   if (!problem_) {
     return;
   }
-  theia::opt::Problem::EvaluateOptions eval_options;
+  ceres::Problem::EvaluateOptions eval_options;
   eval_options.apply_loss_function = true;
   double total_cost = 0.0;
   std::vector<double> residuals;
@@ -173,11 +169,11 @@ void CrossReconstructionSim3PoseGraphOptimizer::LogJacobianBreakdown(
   if (!problem_) {
     return;
   }
-  theia::opt::Problem::EvaluateOptions eval_options;
+  ceres::Problem::EvaluateOptions eval_options;
   eval_options.apply_loss_function = false;
   std::vector<double> residuals;
   std::vector<double> gradient;
-  theia::opt::CRSMatrix jacobian;
+  ceres::CRSMatrix jacobian;
   if (!problem_->Evaluate(eval_options, nullptr, &residuals, &gradient,
                           &jacobian)) {
     LOG(WARNING) << label << ": Jacobian evaluate failed.";
@@ -213,7 +209,7 @@ void CrossReconstructionSim3PoseGraphOptimizer::FillResidualCostSummary(
   if (!problem_ || summary == nullptr) {
     return;
   }
-  theia::opt::Problem::EvaluateOptions eval_options;
+  ceres::Problem::EvaluateOptions eval_options;
   eval_options.apply_loss_function = true;
   double total_cost = 0.0;
   std::vector<double> residuals;
@@ -247,7 +243,7 @@ bool CrossReconstructionSim3PoseGraphOptimizer::BuildProblem() {
   }
 
   ClearProblem();
-  problem_.reset(new theia::opt::Problem());
+  problem_.reset(new ceres::Problem());
   scale_smooth_edges_.clear();
   AddAutoScaleSmoothnessEdges();
 
@@ -266,7 +262,7 @@ bool CrossReconstructionSim3PoseGraphOptimizer::BuildProblem() {
     }
     Eigen::Matrix<double, 7, 7> sqrt_info =
         options_.sequential_weight * edge.sqrt_information;
-    theia::opt::CostFunction* cost = ScaleFreeSequentialSim3ErrorTerm::Create(
+    ceres::CostFunction* cost = ScaleFreeSequentialSim3ErrorTerm::Create(
         edge.measured_S_ji,
         sqrt_info,
         options_.sequential_translation_magnitude_weight);
@@ -284,11 +280,11 @@ bool CrossReconstructionSim3PoseGraphOptimizer::BuildProblem() {
       continue;
     }
     const double w = options_.anchor_weight * edge.weight;
-    theia::opt::CostFunction* cost = Sim3AbsoluteAnchorPoseErrorTerm::Create(
+    ceres::CostFunction* cost = Sim3AbsoluteAnchorPoseErrorTerm::Create(
         edge.measured_S_run_in_seg, w);
-    theia::opt::LossFunction* loss = nullptr;
+    ceres::LossFunction* loss = nullptr;
     if (options_.huber_delta_anchor > 0.0) {
-      loss = new theia::opt::HuberLoss(options_.huber_delta_anchor);
+      loss = new ceres::HuberLoss(options_.huber_delta_anchor);
       anchor_losses_.emplace_back(loss);
     }
     problem_->AddResidualBlock(
@@ -306,7 +302,7 @@ bool CrossReconstructionSim3PoseGraphOptimizer::BuildProblem() {
         !HasVariablePose(variable_lies_, view_j)) {
       continue;
     }
-    theia::opt::CostFunction* cost =
+    ceres::CostFunction* cost =
         Sim3ScaleSmoothnessErrorTerm::Create(weight);
     problem_->AddResidualBlock(cost,
                                nullptr,
@@ -350,7 +346,7 @@ bool CrossReconstructionSim3PoseGraphOptimizer::Optimize(
               << " scale_smooth=" << summary->scale_smooth_residual_cost;
   }
 
-  theia::opt::Solver::Options solver_options;
+  ceres::Solver::Options solver_options;
   solver_options.max_num_iterations = options_.max_num_iterations;
   solver_options.minimizer_progress_to_stdout = options_.verbose;
   solver_options.num_threads = 1;
@@ -359,13 +355,13 @@ bool CrossReconstructionSim3PoseGraphOptimizer::Optimize(
   solver_options.function_tolerance = 1e-6;
   solver_options.gradient_tolerance = 1e-4;
   if (variable_lies_.size() > 80) {
-    solver_options.linear_solver_type = theia::opt::SPARSE_NORMAL_CHOLESKY;
+    solver_options.linear_solver_type = ceres::SPARSE_NORMAL_CHOLESKY;
   } else {
-    solver_options.linear_solver_type = theia::opt::DENSE_NORMAL_CHOLESKY;
+    solver_options.linear_solver_type = ceres::DENSE_NORMAL_CHOLESKY;
   }
 
-  theia::opt::Solver::Summary ceres_summary;
-  theia::opt::Solve(solver_options, problem_.get(), &ceres_summary);
+  ceres::Solver::Summary ceres_summary;
+  ceres::Solve(solver_options, problem_.get(), &ceres_summary);
 
   summary->success = ceres_summary.IsSolutionUsable();
   summary->initial_cost = ceres_summary.initial_cost;
