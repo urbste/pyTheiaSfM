@@ -831,24 +831,38 @@ inline void SubMat6x6T_Fp32_Neon(float* __restrict__ C,
   }
 }
 
+// E^T of one observation, held in registers for the blocks of a column.
+struct Et6x3Fp32 {
+  float32x4_t e00, e01, e10, e11, e20, e21;
+};
+
+inline Et6x3Fp32 LoadEt6x3_Neon(const float* __restrict__ Et) {
+  return {vld1q_f32(Et + 0),  vld1q_f32(Et + 4),  vld1q_f32(Et + 8),
+          vld1q_f32(Et + 12), vld1q_f32(Et + 16), vld1q_f32(Et + 20)};
+}
+
 inline void SubMat6x3_Fp32_Neon(float* __restrict__ C,
                                 const float* __restrict__ W,
-                                const float* __restrict__ Et) {
-  const float32x4_t e00 = vld1q_f32(Et + 0), e01 = vld1q_f32(Et + 4);
-  const float32x4_t e10 = vld1q_f32(Et + 8), e11 = vld1q_f32(Et + 12);
-  const float32x4_t e20 = vld1q_f32(Et + 16), e21 = vld1q_f32(Et + 20);
+                                const Et6x3Fp32& e) {
   for (int r = 0; r < 6; ++r) {
+    const float32x4_t w = vld1q_f32(W + 4 * r);
     float32x4_t c0 = vld1q_f32(C + 8 * r + 0);
     float32x4_t c1 = vld1q_f32(C + 8 * r + 4);
-    c0 = vfmsq_n_f32(c0, e00, W[4 * r + 0]);
-    c1 = vfmsq_n_f32(c1, e01, W[4 * r + 0]);
-    c0 = vfmsq_n_f32(c0, e10, W[4 * r + 1]);
-    c1 = vfmsq_n_f32(c1, e11, W[4 * r + 1]);
-    c0 = vfmsq_n_f32(c0, e20, W[4 * r + 2]);
-    c1 = vfmsq_n_f32(c1, e21, W[4 * r + 2]);
+    c0 = vfmsq_laneq_f32(c0, e.e00, w, 0);
+    c1 = vfmsq_laneq_f32(c1, e.e01, w, 0);
+    c0 = vfmsq_laneq_f32(c0, e.e10, w, 1);
+    c1 = vfmsq_laneq_f32(c1, e.e11, w, 1);
+    c0 = vfmsq_laneq_f32(c0, e.e20, w, 2);
+    c1 = vfmsq_laneq_f32(c1, e.e21, w, 2);
     vst1q_f32(C + 8 * r + 0, c0);
     vst1q_f32(C + 8 * r + 4, c1);
   }
+}
+
+inline void SubMat6x3_Fp32_Neon(float* __restrict__ C,
+                                const float* __restrict__ W,
+                                const float* __restrict__ Et) {
+  SubMat6x3_Fp32_Neon(C, W, LoadEt6x3_Neon(Et));
 }
 
 inline void AddOuter2x6_Fp32_Neon(float* __restrict__ Bcc,
@@ -903,32 +917,44 @@ inline void SubMat6x6T_Fp64_Neon(double* __restrict__ C,
   }
 }
 
+struct Et6x3Fp64 {
+  float64x2_t e00, e01, e02, e10, e11, e12, e20, e21, e22;
+};
+
+inline Et6x3Fp64 LoadEt6x3_Neon(const double* __restrict__ Et) {
+  return {vld1q_f64(Et + 0),  vld1q_f64(Et + 2),  vld1q_f64(Et + 4),
+          vld1q_f64(Et + 8),  vld1q_f64(Et + 10), vld1q_f64(Et + 12),
+          vld1q_f64(Et + 16), vld1q_f64(Et + 18), vld1q_f64(Et + 20)};
+}
+
 inline void SubMat6x3_Fp64_Neon(double* __restrict__ C,
                                 const double* __restrict__ W,
-                                const double* __restrict__ Et) {
-  const float64x2_t e00 = vld1q_f64(Et + 0), e01 = vld1q_f64(Et + 2),
-                    e02 = vld1q_f64(Et + 4);
-  const float64x2_t e10 = vld1q_f64(Et + 8), e11 = vld1q_f64(Et + 10),
-                    e12 = vld1q_f64(Et + 12);
-  const float64x2_t e20 = vld1q_f64(Et + 16), e21 = vld1q_f64(Et + 18),
-                    e22 = vld1q_f64(Et + 20);
+                                const Et6x3Fp64& e) {
   for (int r = 0; r < 6; ++r) {
+    const float64x2_t w01 = vld1q_f64(W + 4 * r);
+    const float64x2_t w23 = vld1q_f64(W + 4 * r + 2);
     float64x2_t c0 = vld1q_f64(C + 8 * r + 0);
     float64x2_t c1 = vld1q_f64(C + 8 * r + 2);
     float64x2_t c2 = vld1q_f64(C + 8 * r + 4);
-    c0 = vfmsq_n_f64(c0, e00, W[4 * r + 0]);
-    c1 = vfmsq_n_f64(c1, e01, W[4 * r + 0]);
-    c2 = vfmsq_n_f64(c2, e02, W[4 * r + 0]);
-    c0 = vfmsq_n_f64(c0, e10, W[4 * r + 1]);
-    c1 = vfmsq_n_f64(c1, e11, W[4 * r + 1]);
-    c2 = vfmsq_n_f64(c2, e12, W[4 * r + 1]);
-    c0 = vfmsq_n_f64(c0, e20, W[4 * r + 2]);
-    c1 = vfmsq_n_f64(c1, e21, W[4 * r + 2]);
-    c2 = vfmsq_n_f64(c2, e22, W[4 * r + 2]);
+    c0 = vfmsq_laneq_f64(c0, e.e00, w01, 0);
+    c1 = vfmsq_laneq_f64(c1, e.e01, w01, 0);
+    c2 = vfmsq_laneq_f64(c2, e.e02, w01, 0);
+    c0 = vfmsq_laneq_f64(c0, e.e10, w01, 1);
+    c1 = vfmsq_laneq_f64(c1, e.e11, w01, 1);
+    c2 = vfmsq_laneq_f64(c2, e.e12, w01, 1);
+    c0 = vfmsq_laneq_f64(c0, e.e20, w23, 0);
+    c1 = vfmsq_laneq_f64(c1, e.e21, w23, 0);
+    c2 = vfmsq_laneq_f64(c2, e.e22, w23, 0);
     vst1q_f64(C + 8 * r + 0, c0);
     vst1q_f64(C + 8 * r + 2, c1);
     vst1q_f64(C + 8 * r + 4, c2);
   }
+}
+
+inline void SubMat6x3_Fp64_Neon(double* __restrict__ C,
+                                const double* __restrict__ W,
+                                const double* __restrict__ Et) {
+  SubMat6x3_Fp64_Neon(C, W, LoadEt6x3_Neon(Et));
 }
 
 inline void AddOuter2x6_Fp64_Neon(double* __restrict__ Bcc,
@@ -1320,6 +1346,10 @@ THEIA_AVX2 inline void SubMat6x3_Block(float* __restrict__ C, const float* W, co
 THEIA_AVX2 inline void SubMat6x3_Block(double* __restrict__ C, const double* W, const double* Et) {
   SubMat6x3_Fp64_Avx2(C, W, Et);
 }
+template <typename T>
+inline const T* LoadEt_Block(const T* Et) {
+  return Et;
+}
 #elif defined(THEIA_SIMD_MATH_ARM64_NEON)
 inline void AddOuter2x6_Block(float* __restrict__ Bcc, const float* jc0, const float* jc1) {
   AddOuter2x6_Fp32_Neon(Bcc, jc0, jc1);
@@ -1327,10 +1357,12 @@ inline void AddOuter2x6_Block(float* __restrict__ Bcc, const float* jc0, const f
 inline void AddOuter2x6_Block(double* __restrict__ Bcc, const double* jc0, const double* jc1) {
   AddOuter2x6_Fp64_Neon(Bcc, jc0, jc1);
 }
-inline void SubMat6x3_Block(float* __restrict__ C, const float* W, const float* Et) {
+inline Et6x3Fp32 LoadEt_Block(const float* Et) { return LoadEt6x3_Neon(Et); }
+inline Et6x3Fp64 LoadEt_Block(const double* Et) { return LoadEt6x3_Neon(Et); }
+inline void SubMat6x3_Block(float* __restrict__ C, const float* W, const Et6x3Fp32& Et) {
   SubMat6x3_Fp32_Neon(C, W, Et);
 }
-inline void SubMat6x3_Block(double* __restrict__ C, const double* W, const double* Et) {
+inline void SubMat6x3_Block(double* __restrict__ C, const double* W, const Et6x3Fp64& Et) {
   SubMat6x3_Fp64_Neon(C, W, Et);
 }
 #endif
@@ -2085,14 +2117,13 @@ THEIA_AVX2 __attribute__((flatten)) void AccumulateSchurChunk_Avx2(
         ComputeW_Avx2(Et_buf.ptr + 24 * obs_t[a], Hinv, gp,
                       W_buf.ptr + 24 * a, acc.GetG(poses_t[a]));
       }
-      for (int a = 0; a < nf; ++a) {
-        const int ca = poses_t[a];
-        const SchurScalar* Wa = W_buf.ptr + 24 * a;
-        const int b_end = Accessor::kDiagOnly ? (a + 1) : nf;
-        for (int b = a; b < b_end; ++b) {
-          SchurScalar* Sab = acc.GetS(ca, poses_t[b]);
-          const SchurScalar* Etb = Et_buf.ptr + 24 * obs_t[b];
-          SubMat6x3_Block(Sab, Wa, Etb);
+      // Column by column: S is stored by column, so the blocks of one column
+      // lie close together. The poses are distinct and ascending.
+      for (int b = 0; b < nf; ++b) {
+        const auto column = acc.GetColumn(poses_t[b]);
+        const auto Etb = LoadEt_Block(Et_buf.ptr + 24 * obs_t[b]);
+        for (int a = Accessor::kDiagOnly ? b : 0; a <= b; ++a) {
+          SubMat6x3_Block(column.Block(poses_t[a]), W_buf.ptr + 24 * a, Etb);
         }
       }
     }
@@ -2480,6 +2511,12 @@ struct DiagOnlyAccessor {
     (void)j;
     return buf.s_diag.ptr + static_cast<size_t>(i) * 48;
   }
+  // Only the diagonal blocks (j, j) exist here.
+  struct Column {
+    Scalar* block;
+    Scalar* Block(int) const { return block; }
+  };
+  Column GetColumn(int j) const { return {GetS(j, j)}; }
   double* GetG(int c) const { return buf.g_cam.data() + 6 * c; }
 };
 
@@ -2505,6 +2542,17 @@ struct SkylineAccessor {
                                (i - S.col_top[j])) *
                48;
   }
+  // Column j of S or of the halo: block (i, j) is base + (i - top) * 48.
+  struct Column {
+    Scalar* base;
+    int top;
+    Scalar* Block(int i) const {
+      return base + static_cast<size_t>(i - top) * 48;
+    }
+  };
+  Column GetColumn(int j) const {
+    return {GetS(S.col_top[j], j), S.col_top[j]};
+  }
   double* GetG(int c) const {
     if (c < my_col_end) return g_cam.data() + 6 * c;
     return halo.g_cam.data() + 6 * (c - halo.col_start);
@@ -2518,6 +2566,12 @@ struct SparseAccessor {
   void Reset() { buf.Reset(); }
   Scalar* GetBccDiag(int i) const { return buf.GetBlock(i, i); }
   Scalar* GetS(int i, int j) const { return buf.GetBlock(i, j); }
+  struct Column {
+    SparseChunkAccum<Scalar>& buf;
+    int j;
+    Scalar* Block(int i) const { return buf.GetBlock(i, j); }
+  };
+  Column GetColumn(int j) const { return {buf, j}; }
   double* GetG(int c) const { return buf.g_cam.data() + 6 * c; }
 };
 
@@ -2540,9 +2594,6 @@ inline void AccumulateSchurChunkImpl(
     std::vector<double>& pt_diag,
     std::vector<CachedRigObsJ>& obs_j) {
   acc.Reset();
-  auto get_S = [&](const int i, const int j) -> SchurScalar* {
-    return acc.GetS(i, j);
-  };
   auto get_g = [&](const int c) -> double* { return acc.GetG(c); };
 
   std::vector<int> poses_t;
@@ -2813,13 +2864,12 @@ inline void AccumulateSchurChunkImpl(
       }
     }
 
-    for (int a = 0; a < nf; ++a) {
-      const int ca = poses_t[a];
-      const SchurScalar* Wa = W_buf.ptr + 24 * a;
-      const int b_end = Accessor::kDiagOnly ? (a + 1) : nf;
-      for (int b = a; b < b_end; ++b) {
-        SchurScalar* Sab = get_S(ca, poses_t[b]);
-        const SchurScalar* Etb = Et_buf.ptr + 24 * b;
+    for (int b = 0; b < nf; ++b) {
+      const auto column = acc.GetColumn(poses_t[b]);
+      const SchurScalar* Etb = Et_buf.ptr + 24 * b;
+      for (int a = Accessor::kDiagOnly ? b : 0; a <= b; ++a) {
+        SchurScalar* Sab = column.Block(poses_t[a]);
+        const SchurScalar* Wa = W_buf.ptr + 24 * a;
 #if THEIA_FAST_RIG_BA_ARM64_NEON
         if constexpr (std::is_same_v<SchurScalar, float>) {
           SubMat6x3_Fp32_Neon(Sab, Wa, Etb);
