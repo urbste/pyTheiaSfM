@@ -45,7 +45,7 @@
 
 #include "theia/sfm/bundle_adjustment/simd_math_avx2.h"
 
-#ifdef THEIA_SIMD_MATH_X86_AVX2
+#ifdef THEIA_SIMD_MATH
 
 namespace theia {
 namespace avx2 {
@@ -240,6 +240,6 @@ const VarKernels<Scalar>* VarKernelTable() {
 }  // namespace avx2
 }  // namespace theia
 
-#endif  // THEIA_SIMD_MATH_X86_AVX2
+#endif  // THEIA_SIMD_MATH
 
 #endif  // THEIA_SFM_BUNDLE_ADJUSTMENT_FAST_BUNDLE_ADJUSTER_INTRINSICS_KERNELS_H_

@@ -4,6 +4,17 @@ This page records **pyTheia** releases. It no longer mirrors the historical [The
 
 ---
 
+## 2.1.0 (2026-12-27) {#release-2-1-0}
+
+Faster bundle adjustment on ARM64.
+
+- **NEON kernels for the projection and its Jacobians on ARM64**, for all 11 non-orthographic camera models and all native bundle adjusters (constant and variable intrinsics, camera rigs, BAL files). They share their source with the AVX2 kernels of x86-64. On a phone, bundle adjustment with constant intrinsics is 1.1-1.9× faster depending on the camera model, with variable intrinsics up to 1.4×, and 2.0× for camera rigs. See the [measurements](performance.md#section-ba-simd).
+- **`THEIA_DISABLE_NEON_BA=1`** (environment variable) turns these kernels off on ARM64, as `THEIA_DISABLE_AVX2_BA=1` does on x86-64.
+- **C++ tests on a device:** all 79 C++ test programs were built with the Android NDK and run on a phone; 76 pass. The tests which fail in the other three (SQPnP, a rigid transformation and the least unsquared deviation positions) depend on the random numbers of the platform, and fail about as often on x86-64 with other random numbers.
+- Results on x86-64 are unchanged.
+
+---
+
 ## 2.0.0 (2026-12-27) {#release-2-0-0}
 
 Native optimization backend (Ceres Solver removed), SIMD fast bundle adjustment, and broad performance and memory optimizations across the global, incremental, triangulation, track-building, and RANSAC/pose pipelines.

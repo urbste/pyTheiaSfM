@@ -55,6 +55,30 @@ jobs:
           path: dist/*.tar.gz
           if-no-files-found: error
 
+  # The wheels are x86-64 only. This job compiles the NEON kernels with GCC and
+  # compares them with the scalar code. "publish" does not wait for it.
+  arm64:
+    name: ARM64 kernels
+    if: github.event_name != 'release'
+    runs-on: ubuntu-24.04-arm
+    timeout-minutes: 60
+    env:
+      TESTS: >-
+        bundle_adjustment_test camera_projection_avx2_test
+        simd_kernels_solver_test camera_test fisheye_camera_model_test
+        pinhole_camera_model_test estimate_essential_matrix_test
+        estimate_homography_test ransac_test triangulation_test
+    steps:
+      - uses: actions/checkout@v4
+      - name: Configure
+        run: >-
+          cmake -S . -B build -DCMAKE_BUILD_TYPE=Release -DBUILD_TESTING=ON
+          -DTHEIA_WITH_LTO=OFF -DCMAKE_CXX_FLAGS=-Wno-psabi
+      - name: Build
+        run: cmake --build build --parallel 4 --target $TESTS
+      - name: Test
+        run: ctest --test-dir build --output-on-failure -R "^(${TESTS// /|})$"
+
   publish:
     name: Publish to PyPI
     needs: [wheels, sdist]

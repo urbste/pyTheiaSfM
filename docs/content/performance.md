@@ -23,7 +23,7 @@ Bundle adjustment and nonlinear pose/position estimators use pyTheia's **[native
 The native bundle adjusters (standard, variable intrinsics, camera rigs and BAL files) select their kernels at run time, so the portable wheels need no `-march` flag:
 
 - **x86-64 with AVX2 and FMA:** the projection and its Jacobians are evaluated for four observations at once, for all 11 non-orthographic camera models. The observations are batched across tracks, since most tracks are short.
-- **ARM64:** NEON kernels for the Schur complement, the Cholesky factorization and RANSAC scoring only. Projection, residuals and Jacobians, and the whole BAL solver, are scalar. The ARM64 build compiles, but no test has run on a device yet.
+- **ARM64 with NEON:** the same loops with the same source, also for all 11 camera models and all four solvers, next to the NEON kernels for the Schur complement, the Cholesky factorization and RANSAC scoring. Tested on an Android phone (Clang, NDK 28); builds with GCC, for ARM Linux and for macOS are untested.
 - **Other processors:** scalar code with the same results up to rounding.
 
 Time per Levenberg-Marquardt iteration before and after the AVX2 kernels cover the whole residual loop (Ryzen 7 6800HS, portable build, Huber loss, double precision, minimum of several runs):
@@ -41,7 +41,25 @@ Time per Levenberg-Marquardt iteration before and after the AVX2 kernels cover t
 
 The rig scene is synthetic (200 captures, 199k observations). All others are the BAL problem trafalgar-257, converted to the camera model where it is not `PINHOLE`. The standard solver gains least with `PINHOLE` cameras, whose projection was already inlined before.
 
-Set the environment variable `THEIA_DISABLE_AVX2_BA=1` before the first bundle adjustment to use the scalar code of the bundle adjusters, for example to compare results. It is read once per process. The block-sparse Cholesky factorization is not affected by it.
+On ARM64, solve time with the NEON kernels of the projection off and on (Samsung phone with Exynos s5e9945, 6 threads on the large cores, synthetic scenes, median of 3 runs):
+
+| Camera model | Constant intrinsics | Variable, per camera | Variable, shared |
+|--------------|---------------------|----------------------|------------------|
+| `PINHOLE` | 1.2× | 1.2× | 1.0× |
+| `PINHOLE_RADIAL_TANGENTIAL` | 1.3× | 1.1× | 1.1× |
+| `FISHEYE` | 1.7× | 1.2× | 1.2× |
+| `FOV` | 1.9× | 1.2× | 1.2× |
+| `DIVISION_UNDISTORTION` | 1.1× | 1.1× | 1.1× |
+| `DOUBLE_SPHERE` | 1.6× | 1.0× | 1.2× |
+| `EXTENDED_UNIFIED` | 1.6× | 1.3× | 1.1× |
+| `FULL_OPENCV` | 1.5× | 1.4× | 1.1× |
+| `RADIAL_FISHEYE` | 1.6× | 1.4× | 1.2× |
+| `THIN_PRISM_FISHEYE` | 1.6× | 1.3× | 1.1× |
+| `RAD_TAN_THIN_PRISM_FISHEYE` | 1.8× | 1.4× | 1.2× |
+
+A BAL file gains 1.2× and a camera rig 2.0×. In the global reconstruction of a video with 6,208 views on the same phone, bundle adjustment takes 9 to 13 % less time and the whole reconstruction 2 to 7 % less.
+
+Set the environment variable `THEIA_DISABLE_AVX2_BA=1` (x86-64) or `THEIA_DISABLE_NEON_BA=1` (ARM64) before the first bundle adjustment to use the scalar code of the bundle adjusters, for example to compare results. It is read once per process. The block-sparse Cholesky factorization is not affected by it.
 
 ## Memory footprint
 

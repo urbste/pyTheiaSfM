@@ -395,12 +395,15 @@ if (BUILD_TESTING)
   gtest(math/rotation)
   gtest(sfm/bundle_adjustment/bundle_adjustment)
   gtest(sfm/bundle_adjustment/camera_projection_avx2)
-  if (BUILD_WITH_MARCH_NATIVE AND NOT MSVC)
-    # The scalar reference has to round as in the wheels, which have no FMA.
+  if ((BUILD_WITH_MARCH_NATIVE OR
+       CMAKE_SYSTEM_PROCESSOR MATCHES "aarch64|arm64") AND NOT MSVC)
+    # The scalar reference has to round as the kernels do at the branch
+    # thresholds, that is as in the x86 wheels, which have no FMA.
     set_source_files_properties(
       sfm/bundle_adjustment/camera_projection_avx2_test.cc
       PROPERTIES COMPILE_FLAGS -ffp-contract=off)
-  endif (BUILD_WITH_MARCH_NATIVE AND NOT MSVC)
+  endif ()
+  gtest(sfm/bundle_adjustment/simd_kernels_solver)
   gtest(sfm/bundle_adjustment/optimize_relative_position_with_known_rotation)
   gtest(sfm/camera/camera)
   gtest(sfm/camera/division_undistortion_camera_model)

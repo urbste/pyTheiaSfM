@@ -10,7 +10,7 @@ Answers to common questions about SfM and Theia, as well as some guidelines for 
 
 2.  Does Theia work on Android?
 
-    > Android builds are not tested. The former blockers, the glog and SuiteSparse dependencies, have been removed: the only external library is header-only Eigen, and NEON kernels for ARM64 are included.
+    > The C++ library builds with the Android NDK (28) for `arm64-v8a`, and its C++ tests have run on a phone. This is not part of the automatic tests, and there are no Python packages for Android. The former blockers, the glog and SuiteSparse dependencies, have been removed: the only external library is header-only Eigen, and NEON kernels for ARM64 are included.
 
 ## Creating 3D Reconstructions
 
