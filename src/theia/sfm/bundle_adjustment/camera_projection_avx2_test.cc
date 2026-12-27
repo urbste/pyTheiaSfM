@@ -425,7 +425,16 @@ double JqTolerance(const CameraIntrinsicsModelType type, const Case& c) {
 #else
   constexpr bool kFusedReference = false;
 #endif
-  if (!kFusedReference &&
+  bool fused = kFusedReference;
+  // On aarch64 Clang fuses the products of the FOV and DIVISION kernels whose
+  // difference is the depth column, where GCC for x86 does not.
+#ifdef __aarch64__
+  if (type == CameraIntrinsicsModelType::FOV ||
+      type == CameraIntrinsicsModelType::DIVISION_UNDISTORTION) {
+    fused = true;
+  }
+#endif
+  if (!fused &&
       type != CameraIntrinsicsModelType::RADIAL_FISHEYE &&
       type != CameraIntrinsicsModelType::THIN_PRISM_FISHEYE &&
       type != CameraIntrinsicsModelType::RAD_TAN_THIN_PRISM_FISHEYE) {
@@ -543,7 +552,7 @@ void CheckOutputs(const std::vector<Case>& cases, const std::string& guard) {
 
 template <class Model>
 void CheckModel() {
-  if (!avx2::CpuSupportsAvx2Fma()) {
+  if (!avx2::KernelsEnabled()) {
     std::printf("    skipped, the CPU has no AVX2 and FMA\n");
     return;
   }
@@ -609,7 +618,7 @@ double AtanArgument(std::mt19937_64& rng, const int i) {
 }
 
 TEST(CameraProjectionAvx2, Atan) {
-  if (!avx2::CpuSupportsAvx2Fma()) return;
+  if (!avx2::KernelsEnabled()) return;
   std::mt19937_64 rng(5);
   double worst = 0.0;
   for (int i = 0; i < 1000000; ++i) {
@@ -626,7 +635,7 @@ TEST(CameraProjectionAvx2, Atan) {
 }
 
 TEST(CameraProjectionAvx2, Atan2) {
-  if (!avx2::CpuSupportsAvx2Fma()) return;
+  if (!avx2::KernelsEnabled()) return;
   std::mt19937_64 rng(6);
   double worst = 0.0;
   for (int i = 0; i < 1000000; ++i) {
@@ -649,7 +658,7 @@ TEST(CameraProjectionAvx2, Atan2) {
 }
 
 TEST(CameraProjectionAvx2, AtanSpecialValues) {
-  if (!avx2::CpuSupportsAvx2Fma()) return;
+  if (!avx2::KernelsEnabled()) return;
   const double inf = std::numeric_limits<double>::infinity();
   const double nan = std::numeric_limits<double>::quiet_NaN();
   const double values[] = {0.0,   -0.0,    1.0,  -1.0, inf,    -inf,
