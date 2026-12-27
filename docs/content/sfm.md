@@ -492,7 +492,7 @@ If a robust cost function is used, this is the value of the reprojection error a
 
 DEFAULT: `1000`
 
-Use SPARSE_SCHUR for problems smaller than this size and ITERATIVE_SCHUR for problems larger than this size.
+Accepted but ignored: the reconstruction estimators do not choose the linear solver from it.
 
 - OptimizeIntrinsicsType ReconstructorEstimatorOptions::intrinsics_to_optimize
 
