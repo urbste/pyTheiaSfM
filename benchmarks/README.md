@@ -112,8 +112,9 @@ One implementation (`evaluate.py`) for all tools, from COLMAP text models.
   Nothing here says how the tools scale to thousands of images, or behave on
   video or unordered internet photos.
 - Exhaustive matching only.
-- pyTheia is the 2.0.0 wheel built with the release settings, COLMAP is the PyPI
-  wheel, and OpenMVG-rs is built from source (details in the results). Different compiler flags and linear algebra
+- pyTheia is a wheel of 2.0.0 built on 2026-12-24 with the release settings. Later
+  fixes to 2.0.0, among them the choice of the first image pair and of the position
+  estimator, are not in the published numbers. COLMAP is the PyPI wheel, and OpenMVG-rs is built from source (details in the results). Different compiler flags and linear algebra
   libraries affect the times.
 - COLMAP's mapping time is the duration of the mapping call minus a separately
   measured database read (which also builds its correspondence graph). The
