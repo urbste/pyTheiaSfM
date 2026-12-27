@@ -495,8 +495,11 @@ def test_fast_native_avx2_matches_scalar(simd_results, name):
     np.testing.assert_allclose(cost_a[0], cost_s[0], rtol=1e-11)
     np.testing.assert_allclose(cost_a[1], cost_s[1], rtol=1e-3 if mixed else 1e-6)
     # TUKEY gives rejected observations no weight, so that some points are less
-    # well determined.
-    atol = 2e-2 if mixed else 1e-4 if name == "loss-TUKEY" else 1e-6
+    # well determined. In long-tracks-mixed rounding decides between two results
+    # for one point, 1.5e-5 apart and with costs equal to 1e-9; the scalar code
+    # alone does the same if its input changes by 1e-14.
+    loose = name in ("loss-TUKEY", "long-tracks-mixed")
+    atol = 2e-2 if mixed else 1e-4 if loose else 1e-6
     np.testing.assert_allclose(
         avx2[f"{name}/params"],
         scalar[f"{name}/params"],
