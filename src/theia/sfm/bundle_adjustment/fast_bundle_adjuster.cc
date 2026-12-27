@@ -4394,7 +4394,13 @@ bool TryFastBundleAdjust(
       raw_pts.push_back(chunk.points[i]);
       if (options.use_point_priors &&
           reconstruction->Track(tid)->HasPositionPrior()) {
-        has_any_point_prior = true;
+        if (options.use_homogeneous_point_parametrization) {
+          has_any_point_prior = true;
+        } else {
+          LOG_FIRST_N(WARNING, 1)
+              << "Point priors (use_point_priors) require "
+                 "use_homogeneous_point_parametrization and are ignored.";
+        }
       }
     }
   }

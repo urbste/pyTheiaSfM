@@ -4982,7 +4982,13 @@ bool TryFastBundleAdjustVarIntrinsics(
     active_var_tids.push_back(tid);
     raw_pts.push_back(pt3);
     if (options.use_point_priors && tr->HasPositionPrior()) {
-      has_any_point_prior = true;
+      if (options.use_homogeneous_point_parametrization) {
+        has_any_point_prior = true;
+      } else {
+        LOG_FIRST_N(WARNING, 1)
+            << "Point priors (use_point_priors) require "
+               "use_homogeneous_point_parametrization and are ignored.";
+      }
     }
   }
 
