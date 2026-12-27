@@ -389,11 +389,6 @@ def test_depth_priors_of_constant_views():
     assert general.initial_cost == pytest.approx(native.initial_cost, rel=1e-9)
 
 
-@pytest.mark.xfail(
-    strict=True,
-    reason="The GENERAL depth prior residual is w * z - d, not z - d, for a "
-    "homogeneous point (X, w).",
-)
 def test_depth_priors_with_homogeneous_points_converge_as_native():
     general = _constant_view_depth("GENERAL", True)
     native = _constant_view_depth("FAST_NATIVE", True)

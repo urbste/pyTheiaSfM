@@ -83,8 +83,14 @@ class AnalyticDepthPriorError : public theia::opt::SizedCostFunction<1, 6, 4> {
     const double* pt = parameters[1];
 
     const Eigen::Map<const Eigen::Vector3d> center(ext + Camera::POSITION);
+    // The depth is that of the Euclidean point X / w; a point at infinity has
+    // none.
     const double w = pt[3];
-    const Eigen::Vector3d p = Eigen::Map<const Eigen::Vector3d>(pt) - w * center;
+    if (std::abs(w) < 1e-12) {
+      return false;
+    }
+    const Eigen::Vector3d point = Eigen::Map<const Eigen::Vector3d>(pt) / w;
+    const Eigen::Vector3d p = point - center;
     if (p.squaredNorm() < 1e-8) {
       return false;
     }
@@ -101,7 +107,7 @@ class AnalyticDepthPriorError : public theia::opt::SizedCostFunction<1, 6, 4> {
     }
     if (jacobians[0] != nullptr) {
       Eigen::Map<Eigen::Matrix<double, 1, 6, Eigen::RowMajor>> J(jacobians[0]);
-      J.block<1, 3>(0, Camera::POSITION) = (-sqrt_information_ * w) * r2;
+      J.block<1, 3>(0, Camera::POSITION) = -sqrt_information_ * r2;
       const Eigen::Vector3d p_cross_r2 = p.cross(r2.transpose());
       J.block<1, 3>(0, Camera::ORIENTATION) =
           sqrt_information_ *
@@ -109,8 +115,8 @@ class AnalyticDepthPriorError : public theia::opt::SizedCostFunction<1, 6, 4> {
     }
     if (jacobians[1] != nullptr) {
       Eigen::Map<Eigen::Matrix<double, 1, 4, Eigen::RowMajor>> J(jacobians[1]);
-      J.block<1, 3>(0, 0) = sqrt_information_ * r2;
-      J(0, 3) = -sqrt_information_ * r2.dot(center);
+      J.block<1, 3>(0, 0) = (sqrt_information_ / w) * r2;
+      J(0, 3) = -(sqrt_information_ / w) * r2.dot(point);
     }
     return true;
   }
@@ -131,10 +137,13 @@ public:
 
     static const T kVerySmallNumber(1e-8);
 
-    // Remove the translation.
+    if (point[3] < T(1e-12) && point[3] > T(-1e-12)) {
+      return false;
+    }
+    // The depth is that of the Euclidean point X / w. Remove the translation.
     Eigen::Matrix<T, 3, 1> adjusted_point =
-        ConstMap3T(point) -
-        point[3] * ConstMap3T(extrinsic_parameters + Camera::POSITION);
+        ConstMap3T(point) / point[3] -
+        ConstMap3T(extrinsic_parameters + Camera::POSITION);
 
     // If the point is too close to the camera center then the point cannot be
     // constrained by triangulation. This is likely to only occur when a 3d

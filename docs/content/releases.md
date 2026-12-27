@@ -4,7 +4,7 @@ This page records **pyTheia** releases. It no longer mirrors the historical [The
 
 ---
 
-## 2.0.0 (2026-12-22) {#release-2-0-0}
+## 2.0.0 (2026-12-27) {#release-2-0-0}
 
 Native optimization backend (Ceres Solver removed), SIMD fast bundle adjustment, and broad performance and memory optimizations across the global, incremental, triangulation, track-building, and RANSAC/pose pipelines.
 
@@ -169,6 +169,7 @@ Position estimators and `TrackEstimator` now keep the `Reconstruction` they were
 - **Depth priors with a variance of 0** made the `GENERAL` bundle adjuster fail; they are now ignored, as by the native ones.
 - **Track covariances are those of the Euclidean point** (`BundleAdjustTrackWithCov`, `BundleAdjustTracksWithCov`, `GetCovarianceForTrack(s)`). Before, the values were those of the tangent space of the homogeneous 4-vector, which depend on its norm, so **they differ from earlier releases**. In C++, `GetCovarianceForTrack(s)` with `use_homogeneous_point_parametrization = false` wrote a 4x4 into a 3x3 matrix (memory corruption); they now return the same covariance. Tracks at infinity and inverse depth tracks have none.
 - **Variance factor of the covariance functions**: the redundancy is now that of the solved problem. `BundleAdjustView(s)WithCov` assumed 6 free parameters per view also with constant position or orientation or optimized intrinsics, and all variants counted observations of tracks which are not estimated and ignored priors.
+- **Depth priors in the `GENERAL` bundle adjuster** compared the prior with `w * z` instead of the depth `z` of a homogeneous point `(X, w)`, which was wrong as soon as `w` differed from 1.
 - **Depth priors of constant views** were ignored by the `GENERAL` bundle adjuster in partial bundle adjustment and in `BundleAdjustTrack(s)`; the native ones used them.
 
 ---
