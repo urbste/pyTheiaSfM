@@ -576,6 +576,35 @@ void Sim3ConvergenceTest() {
 
 }  // namespace
 
+TEST(AlignPointCloudsUmeyama, CoplanarAndCollinearPoints) {
+  const Eigen::Matrix3d expected_rotation =
+      Eigen::AngleAxisd(1.0, Vector3d(1.0, 2.0, 3.0).normalized())
+          .toRotationMatrix();
+  std::vector<Vector3d> left = {
+      {0, 0, 0}, {1, 0, 0}, {0, 1, 0}, {2, 3, 0}, {-1, 1, 0}};
+  std::vector<Vector3d> right;
+  for (const Vector3d& point : left) {
+    right.push_back(2.0 * expected_rotation * point + Vector3d(1, 2, 3));
+  }
+  Eigen::Matrix3d rotation;
+  Vector3d translation;
+  double scale;
+  ASSERT_TRUE(AlignPointCloudsUmeyama(
+      left, right, &rotation, &translation, &scale));
+  EXPECT_LT((rotation - expected_rotation).norm(), 1e-10);
+  EXPECT_NEAR(scale, 2.0, 1e-10);
+  EXPECT_LT((translation - Vector3d(1, 2, 3)).norm(), 1e-10);
+
+  for (int i = 0; i < left.size(); i++) {
+    left[i] = Vector3d(i, 2 * i, 0);
+    right[i] = 2.0 * left[i];
+  }
+  EXPECT_FALSE(AlignPointCloudsUmeyama(
+      left, right, &rotation, &translation, &scale));
+  EXPECT_TRUE(rotation.isIdentity());
+  EXPECT_EQ(scale, 1.0);
+}
+
 TEST(AlignPointCloudsUmeyama, SimpleTest) { UmeyamaSimpleTest(); }
 
 TEST(AlignPointCloudsUmeyamaWithWeights, WeightsAndNoise) {

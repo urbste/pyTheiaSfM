@@ -192,6 +192,56 @@ def test_varpro_reaches_global_minimum_from_random_start(formulation):
     assert np.median(errs) < 1.0 / FOCAL
 
 
+def _replace_cameras(recon, prior_focal, hand_set_focal=None):
+    """Gives every view a new camera, with a prior and optionally set values."""
+    for view_id in recon.ViewIds():
+        view = recon.MutableView(view_id)
+        pose = view.Camera()
+        position = np.array(pose.GetPosition())
+        rotation = np.array(pose.GetOrientationAsRotationMatrix())
+        camera = (pt.sfm.Camera() if hand_set_focal is None
+                  else make_camera(hand_set_focal))
+        camera.SetPosition(position)
+        camera.SetOrientationFromRotationMatrix(rotation)
+        view.MutableCamera().DeepCopy(camera)
+
+        prior = pt.sfm.CameraIntrinsicsPrior()
+        prior.image_width, prior.image_height = WIDTH, HEIGHT
+        value = prior.focal_length
+        value.value, value.is_set = [prior_focal], True
+        prior.focal_length = value
+        value = prior.principal_point
+        value.value, value.is_set = [WIDTH / 2.0, HEIGHT / 2.0], True
+        prior.principal_point = value
+        view.SetCameraIntrinsicsPrior(prior)
+
+
+@pytest.mark.parametrize("hand_set", [False, True])
+def test_estimator_initializes_new_cameras_from_priors(hand_set):
+    recon, view_graph, gt = make_scene(seed=3)
+    if hand_set:
+        # The priors are wrong: they must not replace what the caller has set.
+        _replace_cameras(recon, prior_focal=3 * FOCAL, hand_set_focal=FOCAL)
+    else:
+        _replace_cameras(recon, prior_focal=FOCAL)
+
+    opts = pt.sfm.ReconstructionEstimatorOptions()
+    opts.reconstruction_estimator_type = pt.sfm.ReconstructionEstimatorType.INIT_FREE
+    opts.init_free_options = init_free_options()
+    opts.intrinsics_to_optimize = pt.sfm.OptimizeIntrinsicsType.NONE
+    opts.min_num_two_view_inliers = 10
+    estimator = pt.sfm.InitFreeReconstructionEstimator(opts)
+    summary = estimator.Estimate(view_graph, recon)
+
+    assert summary.success, summary.message
+    assert len(summary.estimated_views) == len(gt)
+    for view_id in gt:
+        camera = recon.View(view_id).Camera()
+        assert camera.FocalLength() == FOCAL
+        assert camera.PrincipalPointX() == WIDTH / 2.0
+        assert camera.ImageWidth() == WIDTH
+
+
 def test_estimator_recovers_noise_free_scene():
     recon, view_graph, gt = make_scene(seed=3)
     opts = pt.sfm.ReconstructionEstimatorOptions()

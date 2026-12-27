@@ -1,8 +1,12 @@
 // Copyright (C) 2026, Steffen Urban
 // All rights reserved.
 
+#include "theia/sfm/view.h"
+#include "theia/sfm/camera_intrinsics_prior.h"
+#include "theia/sfm/camera/camera.h"
 #include "theia/sfm/init_free/init_free_reconstruction_estimator.h"
 
+#include <vector>
 #include <glog/logging.h>
 
 #include <algorithm>
@@ -29,6 +33,57 @@
 namespace theia {
 
 namespace {
+
+// Sets the intrinsics of the cameras from their priors, as
+// SetCameraIntrinsicsFromPriors() does for the other estimators, but only for
+// intrinsics groups which were not initialized yet: cameras which the caller has
+// set, with or without priors, are not changed.
+void InitializeIntrinsicsFromPriors(Reconstruction* reconstruction) {
+  for (const CameraIntrinsicsGroupId group_id :
+       reconstruction->CameraIntrinsicsGroupIds()) {
+    const std::unordered_set<ViewId> group =
+        reconstruction->GetViewsInCameraIntrinsicGroup(group_id);
+    std::vector<ViewId> view_ids(group.begin(), group.end());
+    std::sort(view_ids.begin(), view_ids.end());
+
+    ViewId prior_view_id = kInvalidViewId;
+    bool untouched = true;
+    for (const ViewId view_id : view_ids) {
+      const View* view = reconstruction->View(view_id);
+      const Camera& camera = view->Camera();
+      // The intrinsics of a new camera.
+      untouched = untouched && camera.FocalLength() == 1.0 &&
+                  camera.PrincipalPointX() == 0.0 &&
+                  camera.PrincipalPointY() == 0.0;
+      const CameraIntrinsicsPrior& prior = view->CameraIntrinsicsPrior();
+      if (prior_view_id == kInvalidViewId &&
+          (prior.focal_length.is_set || prior.principal_point.is_set ||
+           (prior.image_width > 0 && prior.image_height > 0))) {
+        prior_view_id = view_id;
+      }
+    }
+    if (!untouched || prior_view_id == kInvalidViewId) {
+      continue;
+    }
+
+    View* prior_view = reconstruction->MutableView(prior_view_id);
+    Camera* prior_camera = prior_view->MutableCamera();
+    const CameraIntrinsicsPrior& prior = prior_view->CameraIntrinsicsPrior();
+    const int width = prior_camera->ImageWidth();
+    const int height = prior_camera->ImageHeight();
+    prior_camera->SetFromCameraIntrinsicsPriors(prior);
+    if (prior.image_width <= 0 || prior.image_height <= 0) {
+      prior_camera->SetImageSize(width, height);
+    }
+    // The group shares the intrinsics. The model type may have changed them.
+    for (const ViewId view_id : view_ids) {
+      Camera* camera = reconstruction->MutableView(view_id)->MutableCamera();
+      camera->MutableCameraIntrinsics() = prior_camera->CameraIntrinsics();
+      camera->SetImageSize(prior_camera->ImageWidth(),
+                           prior_camera->ImageHeight());
+    }
+  }
+}
 
 // Drops cameras with a large own orthogonality error (see
 // InitFreeOptions::max_camera_orthogonality_error) and recomputes the mean
@@ -565,6 +620,8 @@ ReconstructionEstimatorSummary InitFreeReconstructionEstimator::Estimate(
   ReconstructionEstimatorSummary summary;
   Timer total_timer;
   Timer timer;
+
+  InitializeIntrinsicsFromPriors(reconstruction);
 
   // 1. View graph filtering, as in the global estimator.
   FilterViewGraphForEstimation(options_.view_graph_min_relative_inliers,

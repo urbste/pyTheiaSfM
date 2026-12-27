@@ -31,6 +31,8 @@ For **Python** layout, see [Python API overview](python_wrapper.md).
 
 Correspondences must be **aligned by index**; `left[i]` matches `right[i]`.
 
+The points must not lie on a line: **coplanar points are sufficient** (e.g. the camera positions of a nadir survey at constant altitude). If the transformation is not determined (collinear or coincident points, which includes any two points, or empty input), both functions log a warning and return the **identity** `(I, 0, 1)`. In C++ they return `false` in this case.
+
 ## gDLS: generalized pose and scale from rays {#transformations-gdls}
 
 **`GdlsSimilarityTransform`** implements *gDLS* (Sweeney et al., ECCV 2014): given **camera centers** `ray_origin`, **unit** view directions `ray_direction`, and **world** points `world_point` (same count, ≥ 4), it returns **multiple** candidate similarities that align rays to points.
@@ -45,6 +47,8 @@ Use this for **loop closure**, **localization**, or other **PnP-with-scale** set
 |-------------------|---------|
 | `AlignReconstructions(fixed_recon, variable_recon)` | Estimates a similarity that best aligns **`variable_recon`** to **`fixed_recon`** using **shared** (same view name) **estimated** cameras; **updates** `variable_recon` in place. Returns **`(R, t, scale)`**. |
 | `AlignReconstructionsRobust(threshold, fixed_recon, variable_recon)` | **RANSAC** over camera centers, then refit on inliers; `threshold` is allowed **position** error for inliers. |
+
+Both need common cameras which are not on a line: at least 3 for `AlignReconstructions`, at least 4 for `AlignReconstructionsRobust`. Otherwise they raise `RuntimeError` and leave `variable_recon` unchanged. In C++ they return the identity and set the optional `success` argument to `false`.
 
 These wrap [`align_reconstructions.h`](https://github.com/urbste/pyTheiaSfM/blob/master/src/theia/sfm/transformation/align_reconstructions.h).
 
@@ -167,7 +171,7 @@ C++ reference: [`cross_reconstruction_sim3_pose_graph_optimizer.h`](https://gith
 **`OptimizeAlignmentSim3(source_points, target_points, options)`** aligns two point clouds with **Sim(3)**: unless you pass an initial guess via **`Sim3AlignmentOptions.set_initial_sim3_params`**, it **initializes with weighted Umeyama** and then runs a nonlinear least-squares refinement (point-to-point, robust, or point-to-plane per **`alignment_type`**).
 
 - **`Sim3AlignmentType`:** `POINT_TO_POINT`, `ROBUST_POINT_TO_POINT`, `POINT_TO_PLANE`
-- **`Sim3AlignmentOptions`:** alignment type, Huber / outlier thresholds, `max_iterations`, per-point weights (`set_point_weights`), optional target normals for point-to-plane (`set_target_normals`), optional initial Sim3 (`set_initial_sim3_params`), solver fields on the C++ struct
+- **`Sim3AlignmentOptions`:** alignment type, Huber threshold (`outlier_threshold` is **ignored**), `max_iterations`, per-point weights (`set_point_weights`), optional target normals for point-to-plane (`set_target_normals`), optional initial Sim3 (`set_initial_sim3_params`), solver fields on the C++ struct
 - **`Sim3AlignmentSummary`:** `success`, `sim3_params` (7-vector), `alignment_error`, `num_iterations`, `final_cost`
 
 **Parameterization helpers** ([`Sophus::Sim3`](https://github.com/strasdat/Sophus)):
