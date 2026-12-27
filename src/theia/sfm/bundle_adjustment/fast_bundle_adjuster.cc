@@ -4404,11 +4404,14 @@ bool TryFastBundleAdjust(
     const Track* tr = reconstruction->Track(tid);
     if (tr == nullptr || !tr->IsEstimated()) continue;
     const Eigen::Vector4d& hpt = tr->Point();
-    if (!hpt.allFinite() || std::abs(hpt[3]) < 1e-12) continue;
+    if (!hpt.allFinite()) continue;
+    const bool at_infinity = std::abs(hpt[3]) < 1e-12;
     const Eigen::Vector3d pt3 = hpt.head<3>() / hpt[3];
     for (const ViewId vid : tr->ViewIds()) {
       auto it = vid_to_idx.find(vid);
       if (it == vid_to_idx.end() || it->second >= num_free) continue;
+      // As for variable tracks at infinity, which fall back.
+      if (at_infinity) return false;
       const Feature* feat = reconstruction->View(vid)->GetFeature(tid);
       if (feat == nullptr) continue;
       const Eigen::Matrix2d si = feat->SqrtInformation();
@@ -4430,6 +4433,7 @@ bool TryFastBundleAdjust(
   if (var_track_ids.size() + const_track_ids.size() <
       static_cast<size_t>(reconstruction->NumTracks())) {
     std::vector<std::vector<FastProblem::ConstObs>> view_obs(num_free);
+    std::vector<uint8_t> view_sees_infinity(num_free, 0);
     ParallelFor(
         gather_threads, num_free, 1,
         [&](const int begin, const int end, const int) {
@@ -4444,7 +4448,11 @@ bool TryFastBundleAdjust(
                 continue;
               }
               const Eigen::Vector4d& hpt = tr->Point();
-              if (!hpt.allFinite() || std::abs(hpt[3]) < 1e-12) continue;
+              if (!hpt.allFinite()) continue;
+              if (std::abs(hpt[3]) < 1e-12) {
+                view_sees_infinity[i] = 1;
+                continue;
+              }
               const Eigen::Vector3d pt3 = hpt.head<3>() / hpt[3];
               const Feature* feat = &track_and_feature.second;
               double si00 = 1.0, si01 = 0.0, si10 = 0.0, si11 = 1.0;
@@ -4464,6 +4472,9 @@ bool TryFastBundleAdjust(
             }
           }
         });
+    for (const uint8_t sees_infinity : view_sees_infinity) {
+      if (sees_infinity) return false;
+    }
     for (const auto& obs : view_obs) {
       const_obs.insert(const_obs.end(), obs.begin(), obs.end());
     }

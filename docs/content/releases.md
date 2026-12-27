@@ -136,6 +136,7 @@ Position estimators and `TrackEstimator` now keep the `Reconstruction` they were
 - **Native bundle adjustment with constant intrinsics** takes no step which adds observations the camera model cannot project. Before, the cost could fall by moving points out of view.
 - **A point without information**, e.g. with `TUKEY` all of its observations beyond the loss width, made the Schur step of the `GENERAL` solver fail for the whole problem once the damping was small. The point is now left unchanged for that step. All bundle adjusters now test point blocks for invertibility independently of their scale.
 - **Optimizer termination**: a failed Jacobian evaluation was reported as `NO_CONVERGENCE`, i.e. as success, and `max_num_iterations = 0` as a failure.
+- **Native bundle adjustment and constant tracks at infinity**: they were silently left out. The general solver is now used, as for optimized tracks at infinity.
 
 ---
 

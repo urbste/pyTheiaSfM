@@ -4990,11 +4990,14 @@ bool TryFastBundleAdjustVarIntrinsics(
     const Track* tr = reconstruction->Track(tid);
     if (tr == nullptr || !tr->IsEstimated()) continue;
     const Eigen::Vector4d& hpt = tr->Point();
-    if (!hpt.allFinite() || std::abs(hpt[3]) < 1e-12) continue;
+    if (!hpt.allFinite()) continue;
+    const bool at_infinity = std::abs(hpt[3]) < 1e-12;
     const Eigen::Vector3d pt3 = hpt.head<3>() / hpt[3];
     for (const ViewId vid : tr->ViewIds()) {
       auto it = vid_to_idx.find(vid);
       if (it == vid_to_idx.end()) continue;
+      // As for variable tracks at infinity, which fall back.
+      if (at_infinity) return false;
       const Feature* feat = reconstruction->View(vid)->GetFeature(tid);
       if (feat == nullptr) continue;
       const Eigen::Matrix2d si = feat->SqrtInformation();
@@ -5019,7 +5022,8 @@ bool TryFastBundleAdjustVarIntrinsics(
         const Track* tr = reconstruction->Track(tid);
         if (tr == nullptr || !tr->IsEstimated()) continue;
         const Eigen::Vector4d& hpt = tr->Point();
-        if (!hpt.allFinite() || std::abs(hpt[3]) < 1e-12) continue;
+        if (!hpt.allFinite()) continue;
+        if (std::abs(hpt[3]) < 1e-12) return false;
         const Eigen::Vector3d pt3 = hpt.head<3>() / hpt[3];
         const Feature* feat = v->GetFeature(tid);
         if (feat == nullptr) continue;
