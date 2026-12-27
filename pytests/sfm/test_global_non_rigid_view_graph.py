@@ -31,7 +31,7 @@ def _prior():
     return prior
 
 
-def _scene(pairs, wrong_pairs=(), num_views=7, num_points=200):
+def _scene(pairs, wrong_pairs=(), num_views=7, num_points=200, spacing=1.5, points_of_pair=None, centers=None):
     """Cameras which all see the same points, with view pairs for `pairs` only.
 
     The pairs in `wrong_pairs` have a relative pose which is off by about 25
@@ -41,7 +41,9 @@ def _scene(pairs, wrong_pairs=(), num_views=7, num_points=200):
     points = rng.uniform(-2.0, 2.0, (num_points, 3))
     poses, features = [], []
     for i in range(num_views):
-        center = np.array([1.5 * (i - 3) + 0.4 * rng.uniform(), rng.uniform(-1, 1), -8.0 - (i % 3)])
+        center = np.array([spacing * (i - 3) + 0.4 * rng.uniform(), rng.uniform(-1, 1), -8.0 - (i % 3)])
+        if centers is not None:
+            center = np.array([centers[i], 0.0, -8.0])
         R = _rotation(np.arctan2(center[0], 8.0))
         x = (points - center) @ R.T
         poses.append((R, center))
@@ -72,7 +74,7 @@ def _scene(pairs, wrong_pairs=(), num_views=7, num_points=200):
         graph.AddEdge(ids[i], ids[j], info)
         # A different subset of the points per pair, so that the tracks which
         # link the two groups of views come from the shared views.
-        for k in range(num_points):
+        for k in range(points_of_pair(i, j) if points_of_pair else num_points):
             builder.AddFeatureCorrespondence(ids[i], features[i][k], ids[j], features[j][k])
     builder.BuildTracks(recon)
     return graph, recon, ids, poses
@@ -111,6 +113,63 @@ def test_views_sharing_one_view_are_placed_from_the_tracks(wrong_pairs):
     summary = pt.sfm.GlobalReconstructionEstimator(options).Estimate(graph, recon)
     assert summary.success
     assert _max_pair_error_degrees(recon, ids, poses) < 0.5
+
+
+# A large complete group and two more views which share only view 0 with it.
+FEW_LOOSE = [(i, j) for i in range(20) for j in range(i + 1, 20)] + [(0, 20), (0, 21), (20, 21)]
+
+
+def _global_positions(**values):
+    # The view pairs of the two loose views share only a few of the tracks.
+    graph, recon, ids, _ = _scene(FEW_LOOSE, num_views=22, num_points=100, spacing=0.3,
+                                  points_of_pair=lambda i, j: 10 if j >= 20 else 100)
+    options = pt.sfm.ReconstructionEstimatorOptions()
+    options.intrinsics_to_optimize = pt.sfm.OptimizeIntrinsicsType.NONE
+    options.num_threads = 1
+    for name, value in values.items():
+        setattr(options, name, value)
+    assert pt.sfm.GlobalReconstructionEstimator(options).Estimate(graph, recon).success
+    return np.array([recon.View(v).Camera().GetPosition() for v in ids])
+
+
+def test_the_tracks_are_not_used_for_a_few_loose_views():
+    without_tracks = _global_positions(use_tracks_for_non_rigid_view_graph=False)
+    np.testing.assert_array_equal(_global_positions(), without_tracks)
+    # With a limit of 0 ART places the views, which gives other positions.
+    with_tracks = _global_positions(min_loose_view_fraction_for_tracks=0.0)
+    assert not np.array_equal(with_tracks, without_tracks)
+
+
+def test_a_model_without_views_is_no_success():
+    graph, recon, _, _ = _scene(GROUPS)
+    options = pt.sfm.ReconstructionEstimatorOptions()
+    # No point can be triangulated, so no view stays estimated.
+    options.triangulation_max_reprojection_error_in_pixels = 1e-9
+    options.bundle_adjust_tracks = False
+    summary = pt.sfm.GlobalReconstructionEstimator(options).Estimate(graph, recon)
+    assert not summary.success
+
+
+@pytest.mark.parametrize(
+    "position_estimator", ["LEAST_UNSQUARED_DEVIATION", "NONLINEAR"]
+)
+def test_cameras_on_a_line_are_spaced_from_the_tracks(position_estimator):
+    centers = [-1.5, -1.3, -0.6, -0.4, 1.1, 1.3]
+    pairs = [(i, j) for i in range(6) for j in range(i + 1, 6)]
+    graph, recon, ids, poses = _scene(pairs, num_views=6, centers=centers)
+    # Parallel rigid for cameras in general configuration.
+    assert pt.sfm.IsViewGraphParallelRigid(graph.GetAllEdges())
+    options = pt.sfm.ReconstructionEstimatorOptions()
+    options.intrinsics_to_optimize = pt.sfm.OptimizeIntrinsicsType.NONE
+    options.global_position_estimator_type = getattr(
+        pt.sfm.GlobalPositionEstimatorType, position_estimator
+    )
+    summary = pt.sfm.GlobalReconstructionEstimator(options).Estimate(graph, recon)
+    assert summary.success
+    assert all(recon.View(v).IsEstimated() for v in ids)
+    found = np.array([recon.View(v).Camera().GetPosition() for v in ids])
+    gaps = np.linalg.norm(np.diff(found, axis=0), axis=1)
+    np.testing.assert_allclose(gaps / gaps.sum(), np.diff(centers) / np.sum(np.diff(centers)), atol=0.01)
 
 
 def _edges(pairs):

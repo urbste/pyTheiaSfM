@@ -230,7 +230,16 @@ struct ReconstructionEstimatorOptions {
   // instead, if ART estimates all these views. Views with a single view pair do
   // not count. Has no effect for the other position estimators or if relative
   // scale estimates are used.
+  // The tracks are also used if all translation directions are nearly parallel
+  // (cameras on a line).
   bool use_tracks_for_non_rigid_view_graph = true;
+
+  // The tracks (see above) are only used if more than this fraction of these
+  // views lies outside a large rigid part of the view graph (see
+  // NumViewsInLargeRigidSubgraph). ART is expensive on large view graphs, and a
+  // few loose views are corrected by bundle adjustment. 0 uses the tracks for
+  // any view graph which is not parallel rigid.
+  double min_loose_view_fraction_for_tracks = 0.1;
 
   // For global SfM it may be advantageous to run a partial bundle adjustment
   // optimizing only the camera positions and 3d points while holding camera
@@ -254,6 +263,13 @@ struct ReconstructionEstimatorOptions {
   // the threshold will be appropriately scaled. This allows us to use a single
   // threshold for images that have varying resolutions.
   double absolute_pose_reprojection_error_threshold = 4.0;
+
+  // The incremental estimator starts from a view pair with many matches whose
+  // median triangulation angle (from the relative rotation) is at least this
+  // many degrees, because the pairs with the most matches are often near
+  // duplicate images. If no such pair works, the limit is halved while it stays
+  // at least 4 degrees, then any pair is accepted. 0 accepts any pair directly.
+  double min_initial_pair_triangulation_angle_degrees = 16.0;
 
   // Minimum number of inliers for absolute pose estimation to be considered
   // successful.

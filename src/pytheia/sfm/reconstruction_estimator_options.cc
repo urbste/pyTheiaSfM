@@ -118,6 +118,9 @@ void BindReconstructionEstimatorOptions(nb::module_& m) {
                                   refine_relative_translations_after_rotation_estimation),
                    BoolSetter(&theia::ReconstructionEstimatorOptions::
                                   refine_relative_translations_after_rotation_estimation))
+      .def_rw("min_loose_view_fraction_for_tracks",
+              &theia::ReconstructionEstimatorOptions::
+                  min_loose_view_fraction_for_tracks)
       .def_prop_rw(
           "use_tracks_for_non_rigid_view_graph",
           BoolGetter(&theia::ReconstructionEstimatorOptions::
@@ -192,6 +195,9 @@ void BindReconstructionEstimatorOptions(nb::module_& m) {
       .def_rw("absolute_pose_reprojection_error_threshold",
                      &theia::ReconstructionEstimatorOptions::
                          absolute_pose_reprojection_error_threshold)
+      .def_rw("min_initial_pair_triangulation_angle_degrees",
+              &theia::ReconstructionEstimatorOptions::
+                  min_initial_pair_triangulation_angle_degrees)
       .def_rw(
           "min_num_absolute_pose_inliers",
           &theia::ReconstructionEstimatorOptions::min_num_absolute_pose_inliers)

@@ -38,6 +38,7 @@
 #include <glog/logging.h>
 
 #include <algorithm>
+#include <cmath>
 #include <functional>
 #include <sstream>  // NOLINT
 #include <tuple>
@@ -46,6 +47,7 @@
 #include <vector>
 
 #include "theia/matching/feature_correspondence.h"
+#include "theia/math/rotation_utils.h"
 #include "theia/math/util.h"
 #include "theia/sfm/bundle_adjustment/bundle_adjustment.h"
 #include "theia/sfm/create_and_initialize_ransac_variant.h"
@@ -72,6 +74,64 @@ namespace theia {
 namespace {
 
 constexpr int kNumPyramidLevels = 6;
+
+// The median angle in degrees between the viewing rays of the common tracks of a
+// view pair, rotated into one frame with the relative rotation of the pair. For
+// correct poses this is the median triangulation angle, but it needs neither the
+// relative translation nor any triangulation.
+double MedianRayAngleDegrees(const Reconstruction& reconstruction,
+                             const ViewIdPair& view_ids,
+                             const TwoViewInfo& info) {
+  // A sample of the common tracks is enough for the median and keeps the search
+  // fast on large view graphs.
+  static const int kMaxNumTracks = 200;
+  const View* view1 = reconstruction.View(view_ids.first);
+  const View* view2 = reconstruction.View(view_ids.second);
+  // The cameras as InitializeCamerasFromTwoViewInfo sets them up.
+  Camera camera1, camera2;
+  camera1.DeepCopy(view1->Camera());
+  camera2.DeepCopy(view2->Camera());
+  camera1.SetFocalLength(info.focal_length_1);
+  camera2.SetFocalLength(info.focal_length_2);
+  Eigen::Matrix3d rotation;
+  AngleAxisToRotationMatrix(info.rotation_2.data(), rotation.data());
+
+  std::vector<TrackId> common_tracks;
+  for (const auto& [track_id, feature] : view1->Features()) {
+    if (view2->GetFeature(track_id) != nullptr) {
+      common_tracks.push_back(track_id);
+    }
+  }
+  // Evenly spaced in the order of the track ids, so that the sample does not
+  // depend on the order of the hash map.
+  std::sort(common_tracks.begin(), common_tracks.end());
+  const size_t num_samples =
+      std::min<size_t>(kMaxNumTracks, common_tracks.size());
+
+  std::vector<double> angles;
+  angles.reserve(num_samples);
+  for (size_t i = 0; i < num_samples; ++i) {
+    const TrackId track_id =
+        common_tracks[i * common_tracks.size() / num_samples];
+    const Eigen::Vector3d ray1 =
+        camera1
+            .PixelToNormalizedCoordinates(view1->GetFeature(track_id)->point_)
+            .normalized();
+    const Eigen::Vector3d ray2 =
+        rotation.transpose() *
+        camera2
+            .PixelToNormalizedCoordinates(view2->GetFeature(track_id)->point_)
+            .normalized();
+    angles.push_back(
+        RadToDeg(std::acos(std::clamp(ray1.dot(ray2), -1.0, 1.0))));
+  }
+  if (angles.empty()) {
+    return 0.0;
+  }
+  const auto median = angles.begin() + angles.size() / 2;
+  std::nth_element(angles.begin(), median, angles.end());
+  return *median;
+}
 
 }  // namespace
 
@@ -366,7 +426,8 @@ ReconstructionEstimatorSummary IncrementalReconstructionEstimator::Estimate(
                                       &summary_.estimated_views);
   GetEstimatedTracksFromReconstruction(*reconstruction_,
                                        &summary_.estimated_tracks);
-  summary_.success = true;
+  // Fewer than two views are not a reconstruction.
+  summary_.success = summary_.estimated_views.size() >= 2;
   summary_.total_time = total_timer.ElapsedTimeInSeconds();
 
   std::ostringstream string_stream;
@@ -474,54 +535,92 @@ bool IncrementalReconstructionEstimator::ChooseInitialViewPair() {
     return false;
   }
 
-  // Try to initialize the reconstruction from the candidate view pairs. An
-  // initial seed is only considered valid if the baseline relative to the 3D
-  // point depths is sufficient. This robustness is measured by the angle of all
-  // 3D points.
-  for (const ViewIdPair view_id_pair : candidate_initial_view_pairs) {
-    // Set all values as unestimated and try to use the next candidate pair.
-    SetReconstructionAsUnestimated(reconstruction_);
-
-    // Initialize the camera poses of the initial views and set the two views to
-    // estimated.
-    InitializeCamerasFromTwoViewInfo(view_id_pair);
-
-    // Estimate 3D structure of the scene.
-    EstimateStructure(view_id_pair.first);
-
-    // If we did not triangulate enough tracks then skip this view and try
-    // another.
-    std::unordered_set<TrackId> estimated_tracks;
-    GetEstimatedTracksFromReconstruction(*reconstruction_, &estimated_tracks);
-
-    if (estimated_tracks.size() < kMinNumInitialTracks) {
-      continue;
+  // The pairs with the most matches are often near duplicate images, whose tiny
+  // baseline gives a poor model that no other view can be added to. So first try
+  // only the pairs with a large enough triangulation angle, in the order above,
+  // and relax the limit until a pair succeeds.
+  static const double kMinRelaxedAngleDegrees = 4.0;
+  std::vector<double> angles(candidate_initial_view_pairs.size(), -1.0);
+  std::vector<bool> tried(candidate_initial_view_pairs.size(), false);
+  double min_angle = options_.min_initial_pair_triangulation_angle_degrees;
+  while (true) {
+    for (size_t i = 0; i < candidate_initial_view_pairs.size(); ++i) {
+      if (tried[i]) {
+        continue;
+      }
+      const ViewIdPair& view_id_pair = candidate_initial_view_pairs[i];
+      if (min_angle > 0.0) {
+        if (angles[i] < 0.0) {
+          angles[i] = MedianRayAngleDegrees(
+              *reconstruction_,
+              view_id_pair,
+              *view_graph_->GetEdge(view_id_pair.first, view_id_pair.second));
+        }
+        if (angles[i] < min_angle) {
+          continue;
+        }
+      }
+      tried[i] = true;
+      if (TryInitialViewPair(view_id_pair)) {
+        return true;
+      }
     }
-
-    // Bundle adjustment on the 2-view reconstruction.
-    if (!FullBundleAdjustment()) {
-      continue;
+    if (min_angle <= 0.0) {
+      return false;
     }
+    min_angle = min_angle / 2.0 >= kMinRelaxedAngleDegrees ? min_angle / 2.0 : 0.0;
+  }
+}
 
-    // If we triangulated enough 3D points then return.  Otherwise, try the next
-    // view pair as the seed for the initial reconstruction.
-    estimated_tracks.clear();
-    GetEstimatedTracksFromReconstruction(*reconstruction_, &estimated_tracks);
+// Initializes the reconstruction from a view pair. An initial seed is only
+// considered valid if the baseline relative to the 3D point depths is
+// sufficient. This robustness is measured by the angle of all 3D points.
+bool IncrementalReconstructionEstimator::TryInitialViewPair(
+    const ViewIdPair& view_id_pair) {
+  static const int kMinNumInitialTracks = 100;
 
-    if (estimated_tracks.size() > kMinNumInitialTracks) {
-      reconstructed_views_.push_back(view_id_pair.first);
-      reconstructed_views_.push_back(view_id_pair.second);
-      unlocalized_views_.erase(view_id_pair.first);
-      unlocalized_views_.erase(view_id_pair.second);
+  // Set all values as unestimated and try to use the next candidate pair.
+  SetReconstructionAsUnestimated(reconstruction_);
 
-      const TwoViewInfo* info =
-          view_graph_->GetEdge(view_id_pair.first, view_id_pair.second);
-      LOG(INFO) << "Initial view pair: " << view_id_pair.first << " and "
-                << view_id_pair.second << " with "
-                << info->num_verified_matches << " verified matches and "
-                << estimated_tracks.size() << " tracks.";
-      return true;
-    }
+  // Initialize the camera poses of the initial views and set the two views to
+  // estimated.
+  InitializeCamerasFromTwoViewInfo(view_id_pair);
+
+  // Estimate 3D structure of the scene.
+  EstimateStructure(view_id_pair.first);
+
+  // If we did not triangulate enough tracks then skip this view and try
+  // another.
+  std::unordered_set<TrackId> estimated_tracks;
+  GetEstimatedTracksFromReconstruction(*reconstruction_, &estimated_tracks);
+
+  if (estimated_tracks.size() < kMinNumInitialTracks) {
+    return false;
+  }
+
+  // Bundle adjustment on the 2-view reconstruction.
+  if (!FullBundleAdjustment()) {
+    return false;
+  }
+
+  // If we triangulated enough 3D points then return.  Otherwise, try the next
+  // view pair as the seed for the initial reconstruction.
+  estimated_tracks.clear();
+  GetEstimatedTracksFromReconstruction(*reconstruction_, &estimated_tracks);
+
+  if (estimated_tracks.size() > kMinNumInitialTracks) {
+    reconstructed_views_.push_back(view_id_pair.first);
+    reconstructed_views_.push_back(view_id_pair.second);
+    unlocalized_views_.erase(view_id_pair.first);
+    unlocalized_views_.erase(view_id_pair.second);
+
+    const TwoViewInfo* info =
+        view_graph_->GetEdge(view_id_pair.first, view_id_pair.second);
+    LOG(INFO) << "Initial view pair: " << view_id_pair.first << " and "
+              << view_id_pair.second << " with "
+              << info->num_verified_matches << " verified matches and "
+              << estimated_tracks.size() << " tracks.";
+    return true;
   }
 
   return false;

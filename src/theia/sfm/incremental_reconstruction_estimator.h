@@ -98,6 +98,7 @@ class IncrementalReconstructionEstimator : public ReconstructionEstimator {
   // the conditioning of 3D points by examining the median viewing angle of the
   // correspondences between the views.
   bool ChooseInitialViewPair();
+  bool TryInitialViewPair(const ViewIdPair& view_id_pair);
 
   // The best initial view pairs for incremental SfM are the ones that have a
   // lot of matches but sufficient baseline between them. One measurement for a

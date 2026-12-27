@@ -422,6 +422,12 @@ DEFAULT: `4.0`
 
 **Used for incremental SfM only.** When adding a new view to the current reconstruction, this is the reprojection error that determines whether a 2D-3D correspondence is an inlier during localization. This threshold is adaptive to the image resolution and is relative to an image with a width of 1024 pixels. This threshold scales up and down with images of varying resolutions appropriately.
 
+- double ReconstructionEstimatorOptions::min_initial_pair_triangulation_angle_degrees
+
+DEFAULT: `16.0`
+
+**Used for incremental SfM only.** The initial view pair is the one with the most verified matches (or the fewest homography inliers, if set) whose median triangulation angle, computed from the relative rotation, is at least this large. If no such pair can initialize the model, the limit is halved while it stays at least 4 degrees, then any pair is accepted. `0` accepts any pair directly.
+
 - int ReconstructionEstimatorOptions::min_num_absolute_pose_inliers
 
 DEFAULT: `15`

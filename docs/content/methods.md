@@ -8,8 +8,8 @@ A catalogue of the methods in pyTheia 2.0 with the option or class which selects
 
 | Method | What it does | Select | Source (`sfm/`) | Reference |
 |--------|--------------|--------|-----------------|-----------|
-| Global (default) | Rotation averaging, view graph filtering, position estimation, triangulation, bundle adjustment. **Changed:** non-rigid view graphs, see below. | `REO.reconstruction_estimator_type = GLOBAL`, `GlobalReconstructionEstimator` | `global_reconstruction_estimator.cc` | [SfM](sfm.md#global-sfm-pipeline) |
-| Incremental | Starts from two views and adds views by resection. **Changed:** choice of views for partial bundle adjustment, weakly connected views, final retriangulation, choice of the initial pair. | `INCREMENTAL`, `IncrementalReconstructionEstimator` | `incremental_reconstruction_estimator.cc` | [PhotoTourism](bibliography.md#PhotoTourism), [VisualSfM](bibliography.md#VisualSfM) |
+| Global (default) | Rotation averaging, view graph filtering, position estimation, triangulation, bundle adjustment. **Changed:** view graphs which are not parallel rigid use ART from the tracks if many views are loose ([details](global_pose_estimation.md#parallel-rigidity)). | `REO.reconstruction_estimator_type = GLOBAL`, `GlobalReconstructionEstimator` | `global_reconstruction_estimator.cc` | [SfM](sfm.md#global-sfm-pipeline) |
+| Incremental | Starts from two views and adds views by resection. **Changed:** choice of views for partial bundle adjustment, weakly connected views, final retriangulation, choice of the initial pair (first the pairs with a median triangulation angle of at least 16 degrees, `min_initial_pair_triangulation_angle_degrees`). | `INCREMENTAL`, `IncrementalReconstructionEstimator` | `incremental_reconstruction_estimator.cc` | [PhotoTourism](bibliography.md#PhotoTourism), [VisualSfM](bibliography.md#VisualSfM) |
 | Hybrid | Global rotations, then incremental positions; rotations are refined at the end. | `HYBRID`, `HybridReconstructionEstimator` | `hybrid_reconstruction_estimator.cc` | [CuiHSfM](bibliography.md#CuiHSfM) |
 | Initialization-free (experimental) | Cameras and points from random starts. | `INIT_FREE`, `InitFreeReconstructionEstimator` | `init_free/` | [Initialization-free SfM](init_free.md) |
 | Camera rigs | Incremental and global reconstruction of calibrated rigs. | `IncrementalRigReconstructor`, `GlobalRigReconstructor` | `incremental_rig_reconstructor.cc`, `global_rig_reconstructor.cc` | [Rigs](rigs.md) |
@@ -58,7 +58,7 @@ The sequential probability ratio test ([Matas](bibliography.md#Matas)) is availa
 | Rotation cycle filter | `FilterViewGraphCyclesByRotation` | `view_graph_max_cycle_rotation_error_degrees`, 0 (off) | |
 | Relative inlier filter | `FilterViewGraphByRelativeInliers` | `view_graph_min_relative_inliers`, 0 (off) | |
 | Maximal parallel rigid subgraph | `ExtractMaximallyParallelRigidSubgraph` | `extract_maximal_rigid_subgraph`, off | [KennedyIROS2012](bibliography.md#KennedyIROS2012) |
-| **New:** parallel rigidity test | `IsViewGraphParallelRigid` | `use_tracks_for_non_rigid_view_graph`, on: the global pipeline falls back to the track-based ART estimator for graphs which are not rigid ([details](global_pose_estimation.md#parallel-rigidity)) | [OzyesilCVPR2015](bibliography.md#OzyesilCVPR2015) |
+| **New:** parallel rigidity test | `IsViewGraphParallelRigid` | `use_tracks_for_non_rigid_view_graph`, on: the global pipeline falls back to the track-based ART estimator for graphs which are not rigid and where more than a tenth of the views is loose (`min_loose_view_fraction_for_tracks`, 0.1) ([details](global_pose_estimation.md#parallel-rigidity)) | [OzyesilCVPR2015](bibliography.md#OzyesilCVPR2015) |
 
 ## Rotation averaging {#methods-rotation}
 
