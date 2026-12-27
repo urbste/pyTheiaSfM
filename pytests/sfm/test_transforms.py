@@ -190,6 +190,17 @@ def test_align_reconstructions_reports_failure(robust, num_views):
         np.testing.assert_array_equal(_positions(variable), positions)
 
 
+def test_align_reconstructions_robust_without_consensus():
+    # Unrelated camera positions: no model has as many inliers as a sample.
+    rng = np.random.default_rng(3)
+    positions = rng.uniform(-5, 5, (8, 3))
+    fixed = _cameras(rng.uniform(-5, 5, (8, 3)))
+    variable = _cameras(positions)
+    with pytest.raises(RuntimeError, match="unchanged"):
+        pt.sfm.AlignReconstructionsRobust(1e-6, fixed, variable)
+    np.testing.assert_array_equal(_positions(variable), positions)
+
+
 if __name__ == "__main__":
     test_TransformReconstruction()
     test_AlignReconstructions()

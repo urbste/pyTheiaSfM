@@ -67,6 +67,9 @@ class SE3d:
     def params(self) -> Annotated[NDArray[numpy.float64], dict(shape=(7), order='C')]:
         """Get internal parameters"""
 
+    def set_quaternion(self, quat: numpy.typing.ArrayLike) -> None:
+        """Set the rotation from a quaternion [w, x, y, z]"""
+
     def set_rotation_matrix(self, R: numpy.typing.ArrayLike) -> None:
         """Set rotation matrix"""
 
@@ -138,6 +141,9 @@ class Sim3d:
     def matrix3x4(self) -> Annotated[NDArray[numpy.float64], dict(shape=(3, 4), order='F')]:
         """Get 3x4 matrix"""
 
+    def quaternion(self) -> Annotated[NDArray[numpy.float64], dict(shape=(4), order='C')]:
+        """Rotation as a unit quaternion [w, x, y, z]; see scale() for the scale"""
+
     def translation(self) -> Annotated[NDArray[numpy.float64], dict(shape=(3), order='C')]:
         """Get translation vector"""
 
@@ -155,6 +161,9 @@ class Sim3d:
 
     def params(self) -> Annotated[NDArray[numpy.float64], dict(shape=(7), order='C')]:
         """Get internal parameters"""
+
+    def set_quaternion(self, quat: numpy.typing.ArrayLike) -> None:
+        """Set the rotation from a quaternion [w, x, y, z]; the scale is kept"""
 
     def set_rotation_matrix(self, R: numpy.typing.ArrayLike) -> None:
         """Set rotation matrix"""

@@ -114,7 +114,11 @@ class LmedQualityMeasurement : public QualityMeasurement {
         std::sqrt(median);
     const double squared_inlier_threshold = inlier_threshold * inlier_threshold;
     for (int i = 0; i < residuals.size(); i++) {
-      if ((residuals[i] * residuals[i]) < squared_inlier_threshold) {
+      // The threshold is zero (or NaN with a minimal number of residuals) if
+      // the median is zero; exact fits are still inliers then.
+      const double squared_residual = residuals[i] * residuals[i];
+      if (squared_residual < squared_inlier_threshold ||
+          squared_residual <= median) {
         inliers->emplace_back(i);
       }
     }

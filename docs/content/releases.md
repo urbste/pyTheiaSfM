@@ -101,6 +101,8 @@ Position estimators and `TrackEstimator` now keep the `Reconstruction` they were
 - **`min_num_absolute_pose_inliers` defaults to 15** (was 30), used by the incremental and hybrid estimators. With 30, views that observe few triangulated points were never added: on one 14-view ETH3D scene the incremental estimator registered 9 views with 30 and all 14 with 15. Set it to 30 for the old behaviour.
 - **The incremental estimator ends with a retriangulation of all tracks and a full bundle adjustment**, and then tries the remaining views again. Before, tracks that had failed or been removed were not retried while the model grew by less than `full_bundle_adjustment_growth_percent`, so views could be left out and the last views never got a full bundle adjustment.
 - **`FISHEYE` cameras project points close to the optical axis correctly.** Before, a point closer than 1e-4 to the axis (in scene units) was projected to `(X, Y)` instead of `(X/Z, Y/Z)`: at most about 0.1 px off at f = 1000 for depths above 1, but by large errors in scenes of very small scale. The projection, in the camera model and in the analytic Jacobians of bundle adjustment, no longer depends on the length of the ray.
+- **RANSAC estimators return `success = False`** if there are fewer data than the minimal sample, no model was accepted, or the final model has fewer inliers than the sample size. Before, they returned `True` with an uninitialized or unsupported model, or aborted the process on too few data. `max_iterations` below `min_iterations` now limits the iterations instead of aborting.
+- **Failed checks raise `RuntimeError` in Python** instead of aborting the interpreter (`CHECK` and `LOG(FATAL)`). C++ builds abort as before. Exceptions from the library's worker threads are passed on to the caller.
 
 ### Performance & Memory
 
@@ -147,6 +149,9 @@ Position estimators and `TrackEstimator` now keep the `Reconstruction` they were
 - **`AlignReconstructions` and `AlignReconstructionsRobust`** silently left the reconstruction unaligned (or aborted) if the common cameras did not determine the transformation. They now raise `RuntimeError` in Python; in C++ they take an optional `success` argument.
 - **`InitFreeReconstructionEstimator`** did not apply the camera intrinsics priors, so it failed unless `SetCameraIntrinsicsFromPriors` had been called before. It now initializes cameras which have not been set from their priors.
 - **`Sim3AlignmentOptions.outlier_threshold`** is documented as ignored; no part of the alignment uses it.
+- **RANSAC with bad input**: `LMed` found no inliers when the median residual was zero, `PROSAC` read past the data when it had as many data as the sample size, and the radial distortion absolute pose crashed on coinciding or NaN points.
+- **Hybrid estimator**: a view graph without edges aborted the process; it now returns `success = False`, as it does when fewer than 2 views were estimated.
+- **Bad input to file readers and position estimation**: these aborted the process. `LINEAR_TRIPLET` position estimation now fails on a view graph without view triplets, `ReadBundlerFiles` names a view by its listed path if the file name is taken (and returns `False` if the same path is listed twice), and `WriteReconstructionJson` returns `False` for a path it cannot write.
 
 ---
 

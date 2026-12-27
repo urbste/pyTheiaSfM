@@ -313,7 +313,8 @@ bool EstimateRelativePose(
   }
   ransac_summary->inliers = std::move(cheiral_inliers);
 
-  return true;
+  return ransac_summary->inliers.size() >=
+         static_cast<size_t>(relative_pose_estimator.SampleSize());
 }
 
 }  // namespace theia

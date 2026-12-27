@@ -39,6 +39,7 @@
 #include <cstdint>
 #include <ostream>
 #include <sstream>
+#include <stdexcept>
 #include <string>
 #include <type_traits>
 #include <utility>
@@ -66,6 +67,14 @@ enum class LogSeverity : int {
   WARNING = 1,
   ERROR = 2,
   FATAL = 3,
+};
+
+// Thrown by a failed CHECK or LOG(FATAL) in the Python build, so that the
+// interpreter survives; nanobind translates it to RuntimeError. Plain C++
+// builds abort instead.
+class CheckFailedError : public std::runtime_error {
+ public:
+  using std::runtime_error::runtime_error;
 };
 
 // Runtime configuration (initialized once from THEIA_VLOG / GLOG_v and
@@ -123,7 +132,7 @@ class LogMessageFatal : public LogMessage {
   LogMessageFatal(const char* file, int line, const char* prefix);
   LogMessageFatal(const char* file, int line, const std::string& prefix);
   LogMessageFatal(const char* file, int line, std::string* check_result);
-  [[noreturn]] ~LogMessageFatal();
+  [[noreturn]] ~LogMessageFatal() noexcept(false);
 };
 
 // Swallows stream expressions inside no-op DLOG/DCHECK macros in NDEBUG builds.

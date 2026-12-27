@@ -49,11 +49,11 @@ struct RansacSummary;
 // Relative pose information computed from two uncalibrated views. It is assumed
 // that the first view has identity rotation and a position at the origin.
 struct UncalibratedRelativePose {
-  Eigen::Matrix3d fundamental_matrix;
-  double focal_length1;
-  double focal_length2;
-  Eigen::Matrix3d rotation;
-  Eigen::Vector3d position;
+  Eigen::Matrix3d fundamental_matrix = Eigen::Matrix3d::Zero();
+  double focal_length1 = 0.0;
+  double focal_length2 = 0.0;
+  Eigen::Matrix3d rotation = Eigen::Matrix3d::Identity();
+  Eigen::Vector3d position = Eigen::Vector3d::Zero();
 };
 
 // Estimates the relative pose and focal lengths using the ransac variant of

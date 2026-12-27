@@ -55,6 +55,10 @@ The HTML manual can show the same workflow in both languages. Use the pattern fr
     theia::Reconstruction reconstruction;
     ```
 
+## Errors
+
+A failed internal check, e.g. on an invalid argument, raises `RuntimeError` with the source file, line and message (plain C++ builds abort). Objects which the call was modifying may be left partly updated, so discard them.
+
 ## Relationship to the C++ reference
 
 Chapters under [api](api.md) are written in the C++ domain and describe the underlying Theia types. Python names and signatures follow the bindings in `src/pytheia/` (nanobind). Where names match, the C++ chapter is the conceptual reference; use the stubs or `help()` on the Python objects for the exact wrapper surface.

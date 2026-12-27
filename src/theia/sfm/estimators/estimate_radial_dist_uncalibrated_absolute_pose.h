@@ -48,10 +48,10 @@ struct RansacParameters;
 struct RansacSummary;
 
 struct RadialDistUncalibratedAbsolutePose {
-  Eigen::Matrix3d rotation;
-  Eigen::Vector3d translation;
-  double focal_length;
-  double radial_distortion;
+  Eigen::Matrix3d rotation = Eigen::Matrix3d::Identity();
+  Eigen::Vector3d translation = Eigen::Vector3d::Zero();
+  double focal_length = 0.0;
+  double radial_distortion = 0.0;
   EIGEN_MAKE_ALIGNED_OPERATOR_NEW;
 };
 

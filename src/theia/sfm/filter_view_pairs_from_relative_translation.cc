@@ -352,6 +352,7 @@ void FilterViewPairsFromRelativeTranslation(
         });
         iter_begin = iter_end;
       }
+      pool.Wait();
       // ThreadPool destructor joins all worker threads.
     }
 

@@ -46,9 +46,9 @@ struct RansacParameters;
 struct RansacSummary;
 
 struct UncalibratedAbsolutePose {
-  Eigen::Matrix3d rotation;
-  Eigen::Vector3d position;
-  double focal_length;
+  Eigen::Matrix3d rotation = Eigen::Matrix3d::Identity();
+  Eigen::Vector3d position = Eigen::Vector3d::Zero();
+  double focal_length = 0.0;
 };
 
 // Estimates the uncalibrated absolute pose using the ransac variant of choice

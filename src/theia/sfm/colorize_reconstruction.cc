@@ -116,6 +116,7 @@ void ColorizeReconstruction(const std::string& image_directory,
         ExtractColorsFromImage, image_filepath, *view, &colors, &mutex_lock);
   }
   // Wait for all threads to finish before proceeding.
+  pool->Wait();
   pool.reset(nullptr);
 
   // The colors map now contains a sum of all colors, so to get the mean we must

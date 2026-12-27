@@ -53,9 +53,9 @@
 namespace theia {
 
 struct RadialHomographyResult {
-  Eigen::Matrix3d H;
-  double l1;
-  double l2;
+  Eigen::Matrix3d H = Eigen::Matrix3d::Identity();
+  double l1 = 0.0;
+  double l2 = 0.0;
 };
 
 // Input:

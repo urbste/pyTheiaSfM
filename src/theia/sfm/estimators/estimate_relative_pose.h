@@ -47,9 +47,9 @@ struct RansacParameters;
 struct RansacSummary;
 
 struct RelativePose {
-  Eigen::Matrix3d essential_matrix;
-  Eigen::Matrix3d rotation;
-  Eigen::Vector3d position;
+  Eigen::Matrix3d essential_matrix = Eigen::Matrix3d::Zero();
+  Eigen::Matrix3d rotation = Eigen::Matrix3d::Identity();
+  Eigen::Vector3d position = Eigen::Vector3d::Zero();
 };
 
 // Estimates the relative pose using the ransac variant of choice (e.g. Ransac,

@@ -231,6 +231,7 @@ void FeatureExtractorAndMatcher::ExtractAndMatchFeatures() {
     thread_pool->Add(&FeatureExtractorAndMatcher::ProcessImage, this, i);
   }
   // This forces all tasks to complete before proceeding.
+  thread_pool->Wait();
   thread_pool.reset(nullptr);
 
   // After all threads complete feature extraction, perform matching.
@@ -351,6 +352,7 @@ void FeatureExtractorAndMatcher::ExtractGlobalDesriptors(
         },
         i);
   }
+  pool.Wait();
 }
 
 void FeatureExtractorAndMatcher::

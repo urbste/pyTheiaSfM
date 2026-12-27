@@ -16,6 +16,7 @@
 #include <algorithm>
 #include <chrono>
 #include <cmath>
+#include <exception>
 #include <iomanip>
 #include <iostream>
 #include <limits>
@@ -45,17 +46,29 @@ void ParallelForRange(int n, int num_threads, Fn&& fn) {
     fn(0, 0, n);
     return;
   }
+  // Exceptions of all threads are rethrown here after they are joined.
+  std::vector<std::exception_ptr> errors(threads);
+  const auto run = [&fn, &errors](int t, int begin, int end) {
+    try {
+      fn(t, begin, end);
+    } catch (...) {
+      errors[t] = std::current_exception();
+    }
+  };
   std::vector<std::thread> workers;
   workers.reserve(threads - 1);
   for (int t = 1; t < threads; ++t) {
     const int begin = static_cast<int>((static_cast<int64_t>(n) * t) / threads);
     const int end =
         static_cast<int>((static_cast<int64_t>(n) * (t + 1)) / threads);
-    workers.emplace_back([t, begin, end, &fn]() { fn(t, begin, end); });
+    workers.emplace_back([t, begin, end, &run]() { run(t, begin, end); });
   }
   const int end0 = static_cast<int>(static_cast<int64_t>(n) / threads);
-  fn(0, 0, end0);
+  run(0, 0, end0);
   for (auto& w : workers) w.join();
+  for (const std::exception_ptr& error : errors) {
+    if (error) std::rethrow_exception(error);
+  }
 }
 
 // Fast 3x3 symmetric positive definite inverse (returns false if singular).

@@ -42,9 +42,9 @@ namespace theia {
 
 struct SimilarityTransformation {
   EIGEN_MAKE_ALIGNED_OPERATOR_NEW
-  Eigen::Matrix3d rotation;
-  Eigen::Vector3d translation;
-  double scale;
+  Eigen::Matrix3d rotation = Eigen::Matrix3d::Identity();
+  Eigen::Vector3d translation = Eigen::Vector3d::Zero();
+  double scale = 1.0;
 };
 
 }  // namespace theia

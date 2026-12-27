@@ -316,7 +316,7 @@ bool BundlerFileReader::ParseListsFile() {
     img_entries_.emplace_back();
     ListImgEntry& entry = img_entries_.back();
     const int read_items = sscanf(
-        line, "%s %f %f", filename, &entry.second_entry, &entry.focal_length);
+        line, "%1023s %f %f", filename, &entry.second_entry, &entry.focal_length);
     if (read_items != 1 && read_items != 3) {
       VLOG(3) << "Invalid line: " << line;
       return false;
