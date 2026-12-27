@@ -1,3 +1,4 @@
+#include <stdexcept>
 #include "theia/sfm/transformation/transformation_wrapper.h"
 #include "theia/sfm/similarity_transformation.h"
 #include "theia/sfm/transformation/align_point_clouds.h"
@@ -74,8 +75,15 @@ std::vector<Eigen::Vector3d> AlignRotationsWrapper(
 std::tuple<Eigen::Matrix3d, Eigen::Vector3d, double>
 AlignReconstructionsWrapper(const Reconstruction& fixed_reconstruction,
                             Reconstruction& variable_reconstruction) {
-  SimilarityTransformation res =
-      AlignReconstructions(fixed_reconstruction, &variable_reconstruction);
+  bool success = false;
+  SimilarityTransformation res = AlignReconstructions(
+      fixed_reconstruction, &variable_reconstruction, &success);
+  if (!success) {
+    throw std::runtime_error(
+        "AlignReconstructions: the positions of the common views do not "
+        "determine a similarity transformation (at least 3 views which are not "
+        "on a line). variable_reconstruction is unchanged.");
+  }
   return std::make_tuple(res.rotation, res.translation, res.scale);
 }
 
@@ -83,8 +91,18 @@ std::tuple<Eigen::Matrix3d, Eigen::Vector3d, double>
 AlignReconstructionsRobustWrapper(const double robust_error_threshold,
                                   const Reconstruction& fixed_reconstruction,
                                   Reconstruction& variable_reconstruction) {
-  SimilarityTransformation res = AlignReconstructionsRobust(
-      robust_error_threshold, fixed_reconstruction, &variable_reconstruction);
+  bool success = false;
+  SimilarityTransformation res =
+      AlignReconstructionsRobust(robust_error_threshold,
+                                 fixed_reconstruction,
+                                 &variable_reconstruction,
+                                 &success);
+  if (!success) {
+    throw std::runtime_error(
+        "AlignReconstructionsRobust: no similarity transformation found (at "
+        "least 4 common views which are not on a line are needed). "
+        "variable_reconstruction is unchanged.");
+  }
   return std::make_tuple(res.rotation, res.translation, res.scale);
 }
 

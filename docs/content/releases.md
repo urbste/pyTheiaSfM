@@ -143,6 +143,10 @@ Position estimators and `TrackEstimator` now keep the `Reconstruction` they were
 - **Reading reconstructions**: `ReadReconstruction` crashed on files written before August 2025, because orientation priors had been added to the format without a new version number. These files load again. Truncated or corrupt reconstruction, view graph and match files are now reported as an error (`False`) instead of crashing or raising.
 - **`Reconstruction.AddView(name, timestamp)`** could put the view into an existing camera intrinsics group, so that it silently shared the intrinsics of another camera: after views had been added with explicit group ids, and after reading a reconstruction from a file. It now always gets a new group.
 - **Native bundle adjustment with variable intrinsics**: an observation which the camera model cannot project (e.g. a point behind a `DOUBLE_SPHERE` camera) is now skipped, together with its depth prior, and the solver takes no step which adds such observations. Before, one of them in a variable track dropped the cost of 512 or more tracks, so that the solver could report a cost of 0, reject every step and still report success; one in a constant track made the cost infinite.
+- **`AlignPointCloudsUmeyama`** returned the identity (with only a warning) for coplanar points, such as the camera positions of a nadir survey, and for point sets of small extent. It now rejects collinear and coincident points only, independently of the unit of the coordinates.
+- **`AlignReconstructions` and `AlignReconstructionsRobust`** silently left the reconstruction unaligned (or aborted) if the common cameras did not determine the transformation. They now raise `RuntimeError` in Python; in C++ they take an optional `success` argument.
+- **`InitFreeReconstructionEstimator`** did not apply the camera intrinsics priors, so it failed unless `SetCameraIntrinsicsFromPriors` had been called before. It now initializes cameras which have not been set from their priors.
+- **`Sim3AlignmentOptions.outlier_threshold`** is documented as ignored; no part of the alignment uses it.
 
 ---
 

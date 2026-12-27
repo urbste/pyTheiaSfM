@@ -36,6 +36,7 @@
 
 #include <Eigen/Dense>
 #include <glog/logging.h>
+#include <limits>
 #include <Sophus/sophus/sim3.hpp>
 
 #include "theia/opt/cost_function.h"
@@ -45,18 +46,34 @@
 #include "theia/sfm/transformation/alignment_error.h"
 
 namespace theia {
+namespace {
 
-void AlignPointCloudsUmeyama(const std::vector<Eigen::Vector3d>& left,
+// Ratio of the second to the first singular value of the cross correlation below
+// which points count as collinear (a width of about 1e-5 of the length).
+constexpr double kMinSingularValueRatio = 1e-10;
+
+// False if the points coincide up to the rounding errors of their coordinates.
+// |mean_squared_spread| is the mean squared distance to the centroid.
+template <typename Points>
+bool HasExtent(const Points& points, const double mean_squared_spread) {
+  const double rounding = 1000.0 * std::numeric_limits<double>::epsilon() *
+                          points.cwiseAbs().maxCoeff();
+  return mean_squared_spread > rounding * rounding;
+}
+
+}  // namespace
+
+bool AlignPointCloudsUmeyama(const std::vector<Eigen::Vector3d>& left,
                              const std::vector<Eigen::Vector3d>& right,
                              Eigen::Matrix3d* rotation,
                              Eigen::Vector3d* translation,
                              double* scale) {
   std::vector<double> weights(left.size(), 1.0);
-  AlignPointCloudsUmeyamaWithWeights(
+  return AlignPointCloudsUmeyamaWithWeights(
       left, right, weights, rotation, translation, scale);
 }
 
-void AlignPointCloudsUmeyamaWithWeights(
+bool AlignPointCloudsUmeyamaWithWeights(
     const std::vector<Eigen::Vector3d>& left,
     const std::vector<Eigen::Vector3d>& right,
     const std::vector<double>& weights,
@@ -75,11 +92,19 @@ void AlignPointCloudsUmeyamaWithWeights(
   *rotation = Eigen::Matrix3d::Identity();
 
   const size_t num_points = left.size();
+  if (num_points == 0 || right.size() != num_points ||
+      weights.size() != num_points) {
+    LOG(WARNING) << "Point cloud alignment needs two non-empty point sets and "
+                    "one weight per point pair.";
+    return false;
+  }
   Eigen::Map<const Eigen::Matrix<double, 3, Eigen::Dynamic> > left_points(
       left[0].data(), 3, num_points);
   Eigen::Map<const Eigen::Matrix<double, 3, Eigen::Dynamic> > right_points(
       right[0].data(), 3, num_points);
 
+  // The centroids are summed relative to the first point, which keeps them
+  // accurate for points far from the origin (e.g. UTM coordinates).
   Eigen::Vector3d left_centroid, right_centroid;
   left_centroid.setZero();
   right_centroid.setZero();
@@ -88,14 +113,14 @@ void AlignPointCloudsUmeyamaWithWeights(
     CHECK_GE(weights[i], 0)
         << "The point weight must be greater or equal to zero.";
     weights_sum += weights[i];
-    left_centroid += left[i] * weights[i];
-    right_centroid += right[i] * weights[i];
+    left_centroid += (left[i] - left[0]) * weights[i];
+    right_centroid += (right[i] - right[0]) * weights[i];
   }
   // Check if the sum is valid
   CHECK_GT(weights_sum, 0) << "The sum of weights must be greater than zero.";
 
-  left_centroid /= weights_sum;
-  right_centroid /= weights_sum;
+  left_centroid = left[0] + left_centroid / weights_sum;
+  right_centroid = right[0] + right_centroid / weights_sum;
 
   double sigma = 0.0;
   for (size_t i = 0; i < num_points; i++) {
@@ -120,25 +145,19 @@ void AlignPointCloudsUmeyamaWithWeights(
   const Eigen::Matrix3d& vtmatrix = svd.matrixV().transpose();
   const Eigen::Vector3d& singular_values = svd.singularValues();
 
-  // Check for matrix singularity (degenerate point clouds)
-  const double min_singular_value = singular_values.minCoeff();
-  const double max_singular_value = singular_values.maxCoeff();
-  const double condition_number = max_singular_value / (min_singular_value + 1e-12);
-  
-  // If the condition number is too large or singular values are too small, 
-  // the point clouds are degenerate (identical, collinear, or coplanar)
-  const double singularity_threshold = 1e6;  // Condition number threshold
-  const double min_singular_threshold = 1e-8;  // Minimum singular value threshold
-  
-  if (condition_number > singularity_threshold || min_singular_value < min_singular_threshold) {
-    LOG(WARNING) << "Degenerate point clouds detected (condition number: " 
-                 << condition_number << ", min singular value: " << min_singular_value 
-                 << "). Returning identity transformation.";
-    // Return identity transformation for degenerate cases
-    *scale = 1.0;
-    *rotation = Eigen::Matrix3d::Identity();
-    *translation = Eigen::Vector3d::Zero();
-    return;
+  // The rotation is determined if the cross correlation has at least rank 2,
+  // which includes coplanar points. It is not for collinear or coincident
+  // points. Both tests are independent of the unit of the coordinates.
+  double right_sigma = 0.0;
+  for (size_t i = 0; i < num_points; i++) {
+    right_sigma += (right[i] - right_centroid).squaredNorm() * weights[i];
+  }
+  right_sigma /= weights_sum;
+  if (!HasExtent(left_points, sigma) || !HasExtent(right_points, right_sigma) ||
+      !(singular_values(1) > kMinSingularValueRatio * singular_values(0))) {
+    LOG(WARNING) << "Degenerate point clouds (collinear or coincident points). "
+                    "Returning the identity transformation.";
+    return false;
   }
 
   const double det = umatrix.determinant() * vtmatrix.determinant();
@@ -150,6 +169,7 @@ void AlignPointCloudsUmeyamaWithWeights(
       sigma;
   *rotation = umatrix * s * vtmatrix;
   *translation = right_centroid - (*scale) * (*rotation) * left_centroid;
+  return true;
 }
 
 // SIM3 Alignment with Initial Umeyama + Ceres Optimization

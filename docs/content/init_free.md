@@ -13,6 +13,10 @@ The module is a testing ground. Every stage is exposed to Python on its own, so 
 !!! warning "Experimental"
     The interface can still change. All formulations (`POSE`, `POSE_ROT`, `ROSE`, `EXPOSE`, `RPOSE`) and both observation normalizations (`CALIBRATED_RAYS`, `PIXEL_ISOTROPIC`) work end to end, with the linear or the nonlinear metric upgrade. `POSE_ROT` needs `CALIBRATED_RAYS`. `RPOSE` skips projective refinement and always uses the nonlinear upgrade. `DOSE` (depth-augmented OSE, *experimental*) needs calibrated rays and depth priors; it produces Euclidean cameras directly, without projective refinement or metric upgrade (see *Depth-augmented OSE (DOSE)*). Unsupported combinations fail with a clear message instead of falling back silently.
 
+## Camera intrinsics
+
+As the other estimators, `InitFreeReconstructionEstimator.Estimate` initializes the cameras from the `CameraIntrinsicsPrior` of their views, so `SetCameraIntrinsicsFromPriors` does not have to be called first. Unlike them, it only does so for cameras which still have the intrinsics of a new camera (focal length 1, principal point (0, 0)): intrinsics which you have set are kept. The stage-wise functions (`BuildOseProblem` and following) use the cameras as they are.
+
 ## Usage
 
 ```python
