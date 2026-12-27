@@ -34,6 +34,8 @@ Aligned with [`RansacParameters`](https://github.com/urbste/pyTheiaSfM/blob/mast
 
 `RansacSummary` exposes **`inliers`**, **`num_iterations`**, **`confidence`**, **`num_lo_iterations`**, etc., after a run.
 
+`success` is `False` if there are fewer data than the minimal sample, no model was accepted, or the final model has fewer inliers than the sample size; do not use the returned model then. If `max_iterations` is smaller than `min_iterations`, `max_iterations` applies.
+
 ### Reproducible runs
 
 Estimators and RANSAC samplers that are not handed an `rng` construct a default `RandomNumberGenerator`, which seeds from the clock. To make all of them deterministic without passing an `rng` everywhere, set a process-wide default seed (pyTheia 1.3.1+):

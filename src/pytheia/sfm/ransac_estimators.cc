@@ -111,6 +111,12 @@ void BindRansacEstimators(nb::module_& m) {
       .def_rw("rotation", &theia::RelativePose::rotation)
       .def_rw("position", &theia::RelativePose::position);
 
+  nb::class_<theia::RadialHomographyResult>(m, "RadialHomographyResult")
+      .def(nb::init<>())
+      .def_rw("H", &theia::RadialHomographyResult::H)
+      .def_rw("l1", &theia::RadialHomographyResult::l1)
+      .def_rw("l2", &theia::RadialHomographyResult::l2);
+
   nb::class_<theia::GeneralizedRayCorrespondence>(
       m, "GeneralizedRayCorrespondence")
       .def(nb::init<>())

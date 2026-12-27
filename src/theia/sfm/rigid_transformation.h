@@ -40,8 +40,8 @@
 namespace theia {
 
 struct RigidTransformation {
-  Eigen::Matrix3d rotation;
-  Eigen::Vector3d translation;
+  Eigen::Matrix3d rotation = Eigen::Matrix3d::Identity();
+  Eigen::Vector3d translation = Eigen::Vector3d::Zero();
 };
 
 }  // namespace theia

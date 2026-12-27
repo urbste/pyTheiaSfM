@@ -27,7 +27,7 @@ EstimateAbsolutePoseWithKnownOrientationWrapper(
     const RansacType& ransac_type,
     const Eigen::Vector3d& camera_orientation,
     const std::vector<FeatureCorrespondence2D3D>& normalized_correspondences) {
-  Eigen::Vector3d camera_position;
+  Eigen::Vector3d camera_position = Eigen::Vector3d::Zero();
   RansacSummary ransac_summary;
   const bool success =
       EstimateAbsolutePoseWithKnownOrientation(ransac_params,
@@ -72,7 +72,7 @@ std::tuple<bool, Eigen::Matrix3d, RansacSummary> EstimateEssentialMatrixWrapper(
     const RansacParameters& ransac_params,
     const RansacType& ransac_type,
     const std::vector<FeatureCorrespondence>& normalized_correspondences) {
-  Eigen::Matrix3d essential_matrix;
+  Eigen::Matrix3d essential_matrix = Eigen::Matrix3d::Zero();
   RansacSummary ransac_summary;
   const bool success = EstimateEssentialMatrix(ransac_params,
                                                ransac_type,
@@ -87,7 +87,7 @@ EstimateFundamentalMatrixWrapper(
     const RansacParameters& ransac_params,
     const RansacType& ransac_type,
     const std::vector<FeatureCorrespondence>& correspondences) {
-  Eigen::Matrix3d fundamental_matrix;
+  Eigen::Matrix3d fundamental_matrix = Eigen::Matrix3d::Zero();
   RansacSummary ransac_summary;
   const bool success = EstimateFundamentalMatrix(ransac_params,
                                                  ransac_type,
@@ -101,7 +101,7 @@ std::tuple<bool, Eigen::Matrix3d, RansacSummary> EstimateHomographyWrapper(
     const RansacParameters& ransac_params,
     const RansacType& ransac_type,
     const std::vector<FeatureCorrespondence>& correspondences) {
-  Eigen::Matrix3d homography;
+  Eigen::Matrix3d homography = Eigen::Matrix3d::Identity();
   RansacSummary ransac_summary;
   const bool success = EstimateHomography(ransac_params,
                                           ransac_type,
@@ -196,7 +196,7 @@ EstimateRelativePoseWithKnownOrientationWrapper(
     const RansacParameters& ransac_params,
     const RansacType& ransac_type,
     const std::vector<FeatureCorrespondence>& rotated_correspondences) {
-    Eigen::Vector3d relative_camera2_position;
+    Eigen::Vector3d relative_camera2_position = Eigen::Vector3d::Zero();
     RansacSummary ransac_summary;
     const bool success = EstimateRelativePoseWithKnownOrientation(
         ransac_params, ransac_type, 
@@ -264,13 +264,8 @@ std::tuple<bool, Eigen::Vector4d, RansacSummary> EstimateTriangulationWrapper(
     features_[i].point_ = features[i];
   }
   triangulated_point.setZero();
-  // A RANSAC run that found no model may still report success; require at
-  // least one inlier so the (otherwise uninitialized) point is never returned
-  // as valid.
-  const bool success =
-      EstimateTriangulation(
-          ransac_params, cameras, features_, &triangulated_point, &summary) &&
-      !summary.inliers.empty();
+  const bool success = EstimateTriangulation(
+      ransac_params, cameras, features_, &triangulated_point, &summary);
   return std::make_tuple(success, triangulated_point, summary);
 }
 

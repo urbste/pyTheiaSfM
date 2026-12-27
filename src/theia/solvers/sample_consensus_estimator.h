@@ -95,7 +95,8 @@ struct RansacParameters {
   // This is required to limit the number of RANSAC iteratios.
   double min_inlier_ratio;
 
-  // The minimum number of iterations required before exiting.
+  // The minimum number of iterations required before exiting. max_iterations
+  // takes precedence if it is smaller.
   int min_iterations;
 
   // Another way to specify the maximal number of RANSAC iterations. In effect,
@@ -192,8 +193,10 @@ class SampleConsensusEstimator {
 
   virtual ~SampleConsensusEstimator() {}
 
-  // Computes the best-fitting model using RANSAC. Returns false if RANSAC
-  // calculation fails and true (with the best_model output) if successful.
+  // Computes the best-fitting model using RANSAC. Returns false if there are
+  // fewer data points than the sample size, if no model was accepted or if the
+  // final model has fewer inliers than the sample size. best_model is not
+  // modified if no model was accepted, and unusable if false is returned.
   // Params:
   //   data: the set from which to sample
   //   estimator: The estimator used to estimate the model based on the Datum
@@ -269,7 +272,6 @@ SampleConsensusEstimator<ModelEstimator>::SampleConsensusEstimator(
   CHECK_GE(ransac_params.min_inlier_ratio, 0.0);
   CHECK_LT(ransac_params.failure_probability, 1.0);
   CHECK_GT(ransac_params.failure_probability, 0.0);
-  CHECK_GE(ransac_params.max_iterations, ransac_params.min_iterations);
 }
 
 template <class ModelEstimator>
@@ -351,24 +353,30 @@ int SampleConsensusEstimator<ModelEstimator>::ComputeMaxIterations(
 template <class ModelEstimator>
 bool SampleConsensusEstimator<ModelEstimator>::Estimate(
     const std::vector<Datum>& data, Model* best_model, RansacSummary* summary) {
-  CHECK_GT(data.size(), 0)
-      << "Cannot perform estimation with 0 data measurements!";
   CHECK_NOTNULL(sampler_.get());
   CHECK_NOTNULL(quality_measurement_.get());
   CHECK_NOTNULL(summary);
   summary->inliers.clear();
+  summary->num_input_data_points = data.size();
+  summary->num_iterations = 0;
+  summary->confidence = 0.0;
   CHECK_NOTNULL(best_model);
+
+  // Too few data points to draw a single sample.
+  const size_t sample_size = static_cast<size_t>(estimator_.SampleSize());
+  if (data.empty() || data.size() < sample_size) {
+    return false;
+  }
 
   // Initialize the sampler with the size of the data input.
   if (!sampler_->Initialize(data.size())) {
     return false;
   }
 
-  summary->num_input_data_points = data.size();
-
   const double log_failure_prob = log(ransac_params_.failure_probability);
   double best_cost = std::numeric_limits<double>::max();
   int max_iterations = ransac_params_.max_iterations;
+  bool found_model = false;
 
   // Set the max iterations if the inlier ratio is set.
   if (ransac_params_.min_inlier_ratio > 0) {
@@ -510,6 +518,7 @@ bool SampleConsensusEstimator<ModelEstimator>::Estimate(
 
       *best_model = temp_model;
       best_cost = sample_cost;
+      found_model = true;
       const double inlier_ratio =
           static_cast<double>(inlier_indices.size()) /
           static_cast<double>(data.size());
@@ -542,6 +551,10 @@ bool SampleConsensusEstimator<ModelEstimator>::Estimate(
     }
   }
 
+  if (!found_model) {
+    return false;
+  }
+
   // Compute the final inliers for the best model and refine it once more,
   // re-selecting the inliers as long as the cost decreases.
   const std::vector<double> best_residuals =
@@ -560,7 +573,8 @@ bool SampleConsensusEstimator<ModelEstimator>::Estimate(
       1.0 - pow(1.0 - pow(inlier_ratio, estimator_.SampleSize()),
                 summary->num_iterations);
 
-  return true;
+  // A NaN model has no inliers, so this also rejects non-finite models.
+  return summary->inliers.size() >= sample_size;
 }
 
 template <class ModelEstimator>
