@@ -73,8 +73,7 @@ jobs:
       - name: Configure
         run: >-
           cmake -S . -B build -DCMAKE_BUILD_TYPE=Release -DBUILD_TESTING=ON
-          -DCMAKE_C_FLAGS_RELEASE="-O3 -DNDEBUG -fno-lto"
-          -DCMAKE_CXX_FLAGS_RELEASE="-O3 -DNDEBUG -fno-lto"
+          -DTHEIA_WITH_LTO=OFF -DCMAKE_CXX_FLAGS=-Wno-psabi
       - name: Build
         run: cmake --build build --parallel 4 --target $TESTS
       - name: Test

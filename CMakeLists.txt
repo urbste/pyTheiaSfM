@@ -156,7 +156,8 @@ endif ()
 # "auto" starts one link job per core and ignores -j.
 set(THEIA_LTO_JOBS "auto" CACHE STRING
   "Parallel jobs of GCC's link time optimization: a number or auto")
-if (NOT PYTHON_BUILD)
+option(THEIA_WITH_LTO "Link time optimization, except for the Python bindings" ON)
+if (THEIA_WITH_LTO AND NOT PYTHON_BUILD)
   if (CMAKE_CXX_COMPILER_ID STREQUAL "GNU" OR CMAKE_CXX_COMPILER_ID STREQUAL "Clang")
     set(CMAKE_CXX_FLAGS "${CMAKE_CXX_FLAGS} -flto=${THEIA_LTO_JOBS}")
     set(CMAKE_C_FLAGS "${CMAKE_C_FLAGS} -flto=${THEIA_LTO_JOBS}")
@@ -175,7 +176,7 @@ if (NOT PYTHON_BUILD)
     message(STATUS "Link Time Optimization (LTO): NOT SUPPORTED for this compiler")
   endif()
 else()
-  message(STATUS "Link Time Optimization (LTO): DISABLED (PYTHON_BUILD)")
+  message(STATUS "Link Time Optimization (LTO): DISABLED")
 endif()
 
 # Zero external compiled dependencies: only header-only Eigen, vendored
