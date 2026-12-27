@@ -35,6 +35,7 @@
 #include "theia/sfm/bundle_adjustment/bundle_adjuster.h"
 
 #include <algorithm>
+#include <cmath>
 #include <glog/logging.h>
 #include <memory>
 #include <unordered_set>
@@ -270,6 +271,12 @@ void BundleAdjuster::AddTrack(const TrackId track_id) {
     const CameraIntrinsicsGroupId intrinsics_group_id =
         reconstruction_->CameraIntrinsicsGroupIdFromViewId(view_id);
     potentially_constant_camera_intrinsics_groups_.emplace(intrinsics_group_id);
+
+    // The depth prior of a constant view constrains the point.
+    if (options_.use_depth_priors && feature->depth_prior() != 0.0 &&
+        feature->depth_prior_variance() > 0.0) {
+      AddDepthPriorErrorResidual(*feature, camera, track);
+    }
   }
 
   SetTrackVariable(track_id);
@@ -1149,27 +1156,77 @@ void BundleAdjuster::AddScaledRelativePoseConstraint(
       camera_j->mutable_extrinsics());
 }
 
-bool BundleAdjuster::GetCovarianceForTrack(const TrackId track_id,
-                                           Matrix3d* covariance_matrix) {
+namespace {
+
+// The covariance of the Euclidean point X / w from the covariance of its
+// homogeneous parameter block (X, w) in the tangent space. The scale of an
+// unconstrained 4-vector, which no residual determines, is projected out.
+Eigen::Matrix3d EuclideanPointCovariance(
+    const theia::opt::Problem& problem,
+    const theia::opt::Covariance& covariance,
+    const double* point) {
+  using RowMajorMatrix =
+      Eigen::Matrix<double, Eigen::Dynamic, Eigen::Dynamic, Eigen::RowMajor>;
+  const theia::opt::Manifold* manifold = problem.GetManifold(point);
+  const int size = manifold == nullptr ? 4 : manifold->TangentSize();
+  RowMajorMatrix tangent_covariance(size, size);
+  covariance.GetCovarianceMatrixInTangentSpace({point},
+                                               tangent_covariance.data());
+  RowMajorMatrix plus_jacobian = RowMajorMatrix::Identity(4, size);
+  if (manifold != nullptr) {
+    manifold->PlusJacobian(point, plus_jacobian.data());
+  }
+  Eigen::Matrix<double, 3, 4> dehomogenize;
+  dehomogenize.leftCols<3>().setIdentity();
+  dehomogenize.col(3) = -Eigen::Map<const Eigen::Vector3d>(point) / point[3];
+  dehomogenize /= point[3];
+  const Eigen::MatrixXd jacobian = dehomogenize * plus_jacobian;
+  return jacobian * tangent_covariance * jacobian.transpose();
+}
+
+}  // namespace
+
+bool BundleAdjuster::HasPointCovariance(const TrackId track_id) const {
   const Track* track = reconstruction_->Track(track_id);
-  *covariance_matrix = Matrix3d::Identity();
-  theia::opt::Covariance covariance_estimator(covariance_options_);
-
-  std::vector<std::pair<const double*, const double*>> covariance_blocks = {
-      std::make_pair(track->Point().data(), track->Point().data())};
-
-  if (problem_->HasParameterBlock(track->Point().data()) &&
-      !problem_->IsParameterBlockConstant(track->Point().data())) {
-    if (!covariance_estimator.Compute(covariance_blocks, problem_.get())) {
-      return false;
+  const double* point = track->Point().data();
+  if (!problem_->HasParameterBlock(point)) {
+    if (problem_->HasParameterBlock(&track->InverseDepth())) {
+      LOG(ERROR) << "No covariance estimation for track " << track_id
+                 << ": it is parametrized with an inverse depth. Add it with "
+                    "AddTrack() instead.";
+    } else {
+      LOG(ERROR) << "No covariance estimation for track " << track_id
+                 << ": it is not part of the problem.";
     }
-    covariance_estimator.GetCovarianceMatrixInTangentSpace(
-        {track->Point().data()}, (*covariance_matrix).data());
-
-    return true;
-  } else {
     return false;
   }
+  if (problem_->IsParameterBlockConstant(point)) {
+    LOG(ERROR) << "No covariance estimation for track " << track_id
+               << ": it is constant.";
+    return false;
+  }
+  if (std::abs(point[3]) <= 1e-12 * track->Point().norm()) {
+    LOG(ERROR) << "No covariance estimation for track " << track_id
+               << ": the point is at infinity.";
+    return false;
+  }
+  return true;
+}
+
+bool BundleAdjuster::GetCovarianceForTrack(const TrackId track_id,
+                                           Matrix3d* covariance_matrix) {
+  *covariance_matrix = Matrix3d::Identity();
+  if (!HasPointCovariance(track_id)) {
+    return false;
+  }
+  const double* point = reconstruction_->Track(track_id)->Point().data();
+  theia::opt::Covariance covariance_estimator(covariance_options_);
+  if (!covariance_estimator.Compute({{point, point}}, problem_.get())) {
+    return false;
+  }
+  *covariance_matrix =
+      EuclideanPointCovariance(*problem_, covariance_estimator, point);
+  return true;
 }
 
 bool BundleAdjuster::GetCovarianceForTracks(
@@ -1177,34 +1234,42 @@ bool BundleAdjuster::GetCovarianceForTracks(
     std::map<TrackId, Eigen::Matrix3d>* covariance_matrices) {
   theia::opt::Covariance covariance_estimator(covariance_options_);
   std::vector<std::pair<const double*, const double*>> covariance_blocks;
-  std::vector<TrackId> est_track_ids;
   for (const auto& t_id : track_ids) {
-    const Track* track = reconstruction_->Track(t_id);
-    if (problem_->HasParameterBlock(track->Point().data()) &&
-        !problem_->IsParameterBlockConstant(track->Point().data())) {
-      est_track_ids.push_back(t_id);
-      covariance_blocks.push_back(
-          std::make_pair(track->Point().data(), track->Point().data()));
-    } else {
-      LOG(ERROR)
-          << "There was a track that could not be found in the reconstruction "
-             "or is set to fixed! No covariance estimation possible.\n";
+    if (!HasPointCovariance(t_id)) {
       return false;
     }
+    const double* point = reconstruction_->Track(t_id)->Point().data();
+    covariance_blocks.push_back(std::make_pair(point, point));
   }
 
   if (!covariance_estimator.Compute(covariance_blocks, problem_.get())) {
     return false;
   }
 
-  for (size_t i = 0; i < est_track_ids.size(); ++i) {
-    Eigen::Matrix3d cov_mat;
-    covariance_estimator.GetCovarianceMatrixInTangentSpace(
-        {covariance_blocks[i].first}, cov_mat.data());
-    covariance_matrices->insert(std::make_pair(est_track_ids[i], cov_mat));
+  for (size_t i = 0; i < track_ids.size(); ++i) {
+    covariance_matrices->insert(std::make_pair(
+        track_ids[i],
+        EuclideanPointCovariance(*problem_,
+                                 covariance_estimator,
+                                 covariance_blocks[i].first)));
   }
 
   return true;
+}
+
+int BundleAdjuster::Redundancy() const {
+  int redundancy = 0;
+  for (const auto& block : problem_->residual_blocks()) {
+    if (block->active) {
+      redundancy += block->cost_function->num_residuals();
+    }
+  }
+  for (const auto& block : problem_->parameter_blocks()) {
+    if (!block->is_constant) {
+      redundancy -= block->TangentSize();
+    }
+  }
+  return redundancy;
 }
 
 namespace {

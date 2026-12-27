@@ -284,5 +284,134 @@ def test_covariance_of_view_with_constant_part(constant, several):
         assert np.all(np.linalg.eigvalsh(cov[free, free]) > 0.0)
 
 
+def _reference_track(recon, vids, tid):
+    """(J^T J)^-1 of the reprojection errors by the Euclidean point, their
+    squared sum and their redundancy."""
+    point = recon.Track(tid).Point()
+    point = point[:3] / point[3]
+
+    def residuals(x):
+        return np.concatenate(
+            [
+                recon.View(v).Camera().ProjectPoint(np.append(x, 1.0))[1]
+                - recon.View(v).GetFeature(tid).point
+                for v in vids
+            ]
+        )
+
+    jacobian = np.stack(
+        [
+            (residuals(point + d) - residuals(point - d)) / 2e-6
+            for d in 1e-6 * np.eye(3)
+        ],
+        axis=1,
+    )
+    r = residuals(point)
+    return np.linalg.inv(jacobian.T @ jacobian), r @ r, 2 * len(vids) - 3
+
+
+@pytest.mark.parametrize("scale", [1.0, 5.0])
+@pytest.mark.parametrize("several", [False, True], ids=["track", "tracks"])
+def test_covariance_of_track_is_euclidean(several, scale):
+    recon, vids, tids = _scene()
+    tids = tids[:3] if several else tids[:1]
+    for tid in tids:
+        recon.MutableTrack(tid).SetPoint(scale * recon.Track(tid).Point())
+    opts = _options("GENERAL")
+    if several:
+        summary, covs, _ = pt.sfm.BundleAdjustTracksWithCov(recon, opts, tids)
+    else:
+        summary, cov, _ = pt.sfm.BundleAdjustTrackWithCov(recon, opts, tids[0])
+        covs = {tids[0]: cov}
+    assert summary.success
+    refs = [_reference_track(recon, vids, t) for t in tids]
+    # One variance factor for all of them.
+    factor = sum(r[1] for r in refs) / sum(r[2] for r in refs)
+    for tid, (inverse, _, _) in zip(tids, refs):
+        np.testing.assert_allclose(covs[tid], factor * inverse, rtol=1e-3)
+
+
+@pytest.mark.parametrize(
+    "intrinsics, constant, num_parameters",
+    [
+        ("NONE", None, 6),
+        ("NONE", "position", 3),
+        ("NONE", "orientation", 3),
+        ("FOCAL_LENGTH", "position", 4),
+    ],
+)
+@pytest.mark.parametrize("num_views", [1, 2])
+def test_variance_factor_of_views(
+    num_views, intrinsics, constant, num_parameters
+):
+    recon, vids, _ = _scene("camera")
+    opts = _options("GENERAL")
+    opts.intrinsics_to_optimize = getattr(
+        pt.sfm.OptimizeIntrinsicsType, intrinsics
+    )
+    if constant:
+        setattr(opts, f"constant_camera_{constant}", True)
+    if num_views == 1:
+        summary, _, factor = pt.sfm.BundleAdjustViewWithCov(
+            recon, opts, vids[2]
+        )
+    else:
+        summary, _, factor = pt.sfm.BundleAdjustViewsWithCov(
+            recon, opts, vids[2:4]
+        )
+    assert summary.success
+    redundancy = num_views * (2 * 150 - num_parameters)
+    assert factor == pytest.approx(2.0 * summary.final_cost / redundancy)
+
+
+def _constant_view_depth(backend, use_depth_priors):
+    """Only the constant views have depth priors."""
+    recon, vids, tids = _scene(depth=range(150))
+    for vid in vids[2:]:
+        for tid in tids:
+            feature = recon.View(vid).GetFeature(tid)
+            feature.depth_prior = 0.0
+            recon.MutableView(vid).UpdateFeature(tid, feature)
+    opts = _options(backend)
+    opts.use_depth_priors = use_depth_priors
+    opts.robust_loss_width_depth_prior = 1.0
+    return pt.sfm.BundleAdjustPartialViewsConstant(
+        opts, vids[2:], vids[:2], recon
+    )
+
+
+def test_depth_priors_of_constant_views():
+    without = _constant_view_depth("GENERAL", False)
+    general = _constant_view_depth("GENERAL", True)
+    native = _constant_view_depth("FAST_NATIVE", True)
+    assert general.success
+    assert general.initial_cost > 2.0 * without.initial_cost
+    assert general.initial_cost == pytest.approx(native.initial_cost, rel=1e-9)
+
+
+@pytest.mark.xfail(
+    strict=True,
+    reason="The GENERAL depth prior residual is w * z - d, not z - d, for a "
+    "homogeneous point (X, w).",
+)
+def test_depth_priors_with_homogeneous_points_converge_as_native():
+    general = _constant_view_depth("GENERAL", True)
+    native = _constant_view_depth("FAST_NATIVE", True)
+    assert general.final_cost == pytest.approx(native.final_cost, rel=1e-3)
+
+
+def test_depth_priors_refine_a_track():
+    def solve(use_depth_priors):
+        recon, _, tids = _scene(depth=range(150))
+        opts = _options("GENERAL")
+        opts.use_depth_priors = use_depth_priors
+        opts.robust_loss_width_depth_prior = 1.0
+        summary = pt.sfm.BundleAdjustTrack(recon, opts, tids[0])
+        assert summary.success
+        return summary.initial_cost
+
+    assert solve(True) > 2.0 * solve(False)
+
+
 if __name__ == "__main__":
     _worker(sys.argv[1])

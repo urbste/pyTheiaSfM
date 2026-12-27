@@ -27,7 +27,7 @@ Optional **priors** in **`BundleAdjustmentOptions`**: position, orientation, gra
 | `BundleAdjustTrack` / `BundleAdjustTracks` | Refine selected tracks; the cameras are held constant. |
 | `BundleAdjustTwoViewsAngular` | Specialized **two-view** angular / relative adjustment. |
 
-Variants suffixed with **`WithCov`** return **empirical covariance** blocks for tracks or views (C++ overloads wrapped in Python).
+Variants suffixed with **`WithCov`** return **empirical covariance** blocks for tracks or views (C++ overloads wrapped in Python). A track covariance is the 3x3 covariance of the Euclidean point `X / w`, a view covariance the 6x6 covariance of position and angle axis (zero for constant parts). Both are scaled by the variance factor `2 * final_cost / redundancy`, where the redundancy is the number of residuals minus the number of free parameters.
 
 ## `BundleAdjustmentOptions` {#bundle-adjustment-options}
 

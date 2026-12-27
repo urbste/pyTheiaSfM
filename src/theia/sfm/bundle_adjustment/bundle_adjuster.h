@@ -111,11 +111,16 @@ class BundleAdjuster {
   // and tracks with bundle adjustment.
   BundleAdjustmentSummary Optimize();
 
-  // Get covariance for a single track
+  // Residuals minus free parameters of the problem, i.e. the degrees of freedom
+  // behind the empirical variance factor. Call after Optimize().
+  int Redundancy() const;
+
+  // Get the 3x3 covariance of the Euclidean point (X / w) of a single track.
+  // Fails for constant tracks, points at infinity and inverse depth tracks.
   bool GetCovarianceForTrack(const TrackId track_id,
                              Eigen::Matrix3d* covariance_matrix);
 
-  // Get covariance for all tracks
+  // The same for several tracks.
   bool GetCovarianceForTracks(
       const std::vector<TrackId>& track_ids,
       std::map<TrackId, Eigen::Matrix3d>* covariance_matrices);
@@ -184,6 +189,9 @@ class BundleAdjuster {
 
   // Add all camera extrinsics and intrinsics to the optimization problem.
   void SetCameraExtrinsicsParameterization();
+
+  // Whether the point of the track has a covariance. Logs why if not.
+  bool HasPointCovariance(const TrackId track_id) const;
   void SetCameraIntrinsicsParameterization();
 
   // Get the camera intrinsics model for the intrinsics group.
