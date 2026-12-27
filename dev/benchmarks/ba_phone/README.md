@@ -10,6 +10,7 @@ Tools for measuring the native bundle adjusters on ARM64 (and x86-64).
 | `build.sh` | Compiles one of the programs against the libraries of a CMake build folder. |
 | `phone_run.sh` | One run on a phone over adb, under a lock, waiting while the phone is throttled. |
 | `phone_series.sh` | Series with the SIMD kernels on and off, alternating. |
+| `summarize.py` | Medians of a log of `phone_series.sh`. |
 
 The kernels of the bundle adjusters are switched off by the environment variable
 `THEIA_DISABLE_NEON_BA=1` on ARM64 and `THEIA_DISABLE_AVX2_BA=1` on x86-64,
