@@ -35,8 +35,6 @@
 #include "theia/sfm/view_graph/view_graph_from_reconstruction.h"
 #include <Eigen/Core>
 
-#include "theia/math/rotation_utils.h"
-
 
 namespace theia {
 
@@ -51,7 +49,7 @@ TwoViewInfo CreateTwoViewInfo(
 
   const Eigen::Matrix3d relative_rotation_mat =
       orientation_j * orientation_i.transpose();
-  theia::RotationMatrixToAngleAxis(relative_rotation_mat.data(),
+  ceres::RotationMatrixToAngleAxis(relative_rotation_mat.data(),
                                    info.rotation_2.data());
 
   const Eigen::Vector3d position = (view_j->Camera().GetPosition() -

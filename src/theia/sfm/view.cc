@@ -116,25 +116,22 @@ void View::SetCameraIntrinsicsPrior(struct CameraIntrinsicsPrior prior) {
   camera_intrinsics_prior_ = prior;
 }
 
-int View::NumFeatures() const { return static_cast<int>(features_.size()); }
+int View::NumFeatures() const { return features_.size(); }
 
-std::vector<TrackId> View::TrackIds() const { return features_.Keys(); }
+std::vector<TrackId> View::TrackIds() const {
+  std::vector<TrackId> track_ids;
+  track_ids.reserve(features_.size());
+  for (const auto& track : features_) {
+    track_ids.emplace_back(track.first);
+  }
+  return track_ids;
+}
 
 const Feature* View::GetFeature(const TrackId track_id) const {
-  return features_.Find(track_id);
+  return FindOrNull(features_, track_id);
 }
 
 const TrackId View::GetTrack(const Feature& feature) const {
-  if (features_to_tracks_dirty_) {
-    features_to_tracks_.clear();
-    if (!features_.empty()) {
-      features_to_tracks_.reserve(features_.size());
-      for (const auto& [track_id, feat] : features_) {
-        features_to_tracks_[feat] = track_id;
-      }
-    }
-    features_to_tracks_dirty_ = false;
-  }
   const TrackId* t_id = FindOrNull(features_to_tracks_, feature);
   if (t_id) {
     return *t_id;
@@ -143,34 +140,37 @@ const TrackId View::GetTrack(const Feature& feature) const {
 }
 
 void View::AddFeature(const TrackId track_id, const Feature& feature) {
-  features_.InsertOrAssign(track_id, feature);
-  if (!features_to_tracks_dirty_) {
-    features_to_tracks_.clear();
-    features_to_tracks_dirty_ = true;
-  }
+  features_[track_id] = feature;
+  features_to_tracks_[feature] = track_id;
 }
 
 void View::UpdateFeature(const TrackId track_id, const Feature& feature) {
-  Feature* existing = features_.FindMutable(track_id);
-  if (existing == nullptr) {
-    return;
-  }
-  // operator== compares the point only, which is what keys features_to_tracks_.
-  const bool point_changed = *existing != feature;
-  *existing = feature;
-  if (point_changed && !features_to_tracks_dirty_) {
-    features_to_tracks_.clear();
-    features_to_tracks_dirty_ = true;
-  }
+    // Check if the track_id exists in features_
+    const auto old_feature = FindOrNull(features_, track_id);
+    
+    // Only proceed if the old feature exists
+    if (old_feature) {
+        // If the old feature is different from the new feature, update the mappings
+        if (*old_feature != feature) {
+            // Remove the old feature from features_to_tracks_
+            features_to_tracks_.erase(*old_feature);
+            // Update the feature for the track_id
+            features_[track_id] = feature;
+            // Insert the new feature into features_to_tracks_
+            features_to_tracks_[feature] = track_id;
+        }
+    }
 }
 
 bool View::RemoveFeature(const TrackId track_id) {
-  const bool removed = features_.Erase(track_id);
-  if (removed && !features_to_tracks_dirty_) {
-    features_to_tracks_.clear();
-    features_to_tracks_dirty_ = true;
+  const Feature* ptr = FindOrNull(features_, track_id);
+  if (ptr == nullptr) {
+    return false;
   }
-  return removed;
+  const Feature feature_copy = *ptr;
+  const bool removed_feature = features_.erase(track_id) > 0;
+  const bool removed_reverse = features_to_tracks_.erase(feature_copy) > 0;
+  return removed_feature && removed_reverse;
 }
 
 double View::GetTimestamp() const { return timestamp_; }

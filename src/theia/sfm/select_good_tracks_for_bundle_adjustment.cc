@@ -35,8 +35,6 @@
 #include "theia/sfm/select_good_tracks_for_bundle_adjustment.h"
 
 #include <algorithm>
-#include <cstddef>
-#include <cstdint>
 #include <unordered_map>
 #include <unordered_set>
 #include <utility>
@@ -56,6 +54,16 @@ namespace {
 // Track statistics are the track length and mean reprojection error.
 typedef std::pair<int, double> TrackStatistics;
 typedef std::pair<TrackId, TrackStatistics> GridCellElement;
+typedef std::unordered_map<Eigen::Vector2i, std::vector<GridCellElement> >
+    ImageGrid;
+
+// Sorts the grid cell elements by the track statistics, which will sort first
+// by the (truncated) track length, then by the mean reprojection error.
+bool CompareGridCellElements(
+    const std::pair<TrackId, TrackStatistics>& element1,
+    const std::pair<TrackId, TrackStatistics>& element2) {
+  return element1.second < element2.second;
+}
 
 // Return the squared reprojection error of the track in the view.
 inline double ComputeSqReprojectionError(const View& view,
@@ -71,21 +79,23 @@ inline double ComputeSqReprojectionError(const View& view,
 TrackStatistics ComputeStatisticsForTrack(
     const Reconstruction& reconstruction,
     const TrackId track_id,
-    const Track& track,
     const int long_track_length_threshold) {
-  const auto& views_observing_track = track.ViewIds();
+  // Any tracks that reach this function are guaranteed to exist and be
+  // estimated, so no need to check for that here.
+  const Track* track = reconstruction.Track(track_id);
+  const auto& views_observing_track = track->ViewIds();
 
   double sq_reprojection_error_sum = 0.0;
   int num_valid_reprojections = 0;
   // Compute the sq reprojection error for each view that observes the track
-  // and add it to the accumulating sum.
+  // and it it to the accumulating sum.
   for (const ViewId view_id : views_observing_track) {
     const View* view = reconstruction.View(view_id);
     if (view == nullptr || !view->IsEstimated()) {
       continue;
     }
     sq_reprojection_error_sum +=
-        ComputeSqReprojectionError(*view, *view->GetFeature(track_id), track);
+        ComputeSqReprojectionError(*view, *view->GetFeature(track_id), *track);
     ++num_valid_reprojections;
   }
 
@@ -108,43 +118,27 @@ void ComputeTrackStatistics(
     const std::unordered_set<ViewId>& view_ids,
     const int long_track_length_threshold,
     std::unordered_map<TrackId, TrackStatistics>* track_statistics) {
-  size_t max_possible_tracks = 0;
-  for (const ViewId view_id : view_ids) {
-    const View* view = reconstruction.View(view_id);
-    if (view != nullptr) {
-      max_possible_tracks += static_cast<size_t>(view->NumFeatures());
-    }
-  }
-  track_statistics->reserve(
-      std::min(max_possible_tracks,
-               static_cast<size_t>(reconstruction.NumTracks())));
-
   // Iterate over all views and compute the track statistics for each track we
   // encounter.
   for (const ViewId view_id : view_ids) {
     const View* view = reconstruction.View(view_id);
-    if (view == nullptr) {
-      continue;
-    }
+    const auto& tracks_in_view = view->TrackIds();
     // Compute statistics for each track in this view that we have not already
     // computed statistics for.
-    for (const auto& track_and_feature : view->Features()) {
-      const TrackId track_id = track_and_feature.first;
+    for (const TrackId track_id : tracks_in_view) {
+      const Track* track = reconstruction.Track(track_id);
       // Skip this track if the statistics were already computed, or if the
       // track has not been estimated.
-      if (ContainsKey(*track_statistics, track_id)) {
-        continue;
-      }
-      const Track* track = reconstruction.Track(track_id);
-      if (track == nullptr || !track->IsEstimated()) {
+      if (ContainsKey(*track_statistics, track_id) || track == nullptr ||
+          !track->IsEstimated()) {
         continue;
       }
 
       // Compute the track statistics and add it to the output map.
-      track_statistics->emplace(
-          track_id,
+      const TrackStatistics& statistics_for_this_track =
           ComputeStatisticsForTrack(
-              reconstruction, track_id, *track, long_track_length_threshold));
+              reconstruction, track_id, long_track_length_threshold);
+      track_statistics->emplace(track_id, statistics_for_this_track);
     }
   }
 }
@@ -154,104 +148,62 @@ void ComputeTrackStatistics(
 // within each cell we find the best ranked track and add it to the list of
 // tracks to optimize.
 void SelectBestTracksFromEachImageGridCell(
+    const Reconstruction& reconstruction,
     const View& view,
     const int grid_cell_size,
     const std::unordered_map<TrackId, TrackStatistics>& track_statistics,
-    std::unordered_set<TrackId>* tracks_to_optimize,
-    std::vector<GridCellElement>* flat_grid,
-    std::vector<int>* occupied_cells) {
-  const double inv_grid_cell_size = 1.0 / grid_cell_size;
-  const int image_width = view.Camera().ImageWidth();
-  const int image_height = view.Camera().ImageHeight();
+    std::unordered_set<TrackId>* tracks_to_optimize) {
+  static const double inv_grid_cell_size = 1.0 / grid_cell_size;
 
-  constexpr int64_t kMaxFlatGridCells = 65536;
-  int grid_cols = 0;
-  int grid_rows = 0;
-  bool use_flat_grid = false;
-  if (grid_cell_size > 0 && image_width > 0 && image_height > 0) {
-    grid_cols = static_cast<int>(image_width * inv_grid_cell_size) + 1;
-    grid_rows = static_cast<int>(image_height * inv_grid_cell_size) + 1;
-    const int64_t num_cells =
-        static_cast<int64_t>(grid_cols) * static_cast<int64_t>(grid_rows);
-    if (num_cells > 0 && num_cells <= kMaxFlatGridCells) {
-      use_flat_grid = true;
-      if (static_cast<int64_t>(flat_grid->size()) < num_cells) {
-        flat_grid->resize(
-            static_cast<size_t>(num_cells),
-            GridCellElement(kInvalidTrackId, TrackStatistics()));
-      }
-    }
-  }
-  occupied_cells->clear();
-
-  // Fallback map for out-of-bounds features or views without valid image size.
-  std::unordered_map<Eigen::Vector2i, GridCellElement> overflow_grid;
-
-  // Bin each feature into a grid cell, keeping only the single best track per
-  // cell (ordered by truncated track length first, then mean reprojection
-  // error).
-  for (const auto& [track_id, feature] : view.Features()) {
-    const TrackStatistics* current_track_statistics =
-        FindOrNull(track_statistics, track_id);
-    if (current_track_statistics == nullptr) {
+  // Hash each feature into a grid cell.
+  ImageGrid image_grid;
+  const auto& track_ids = view.TrackIds();
+  for (const TrackId track_id : track_ids) {
+    const Track* track = reconstruction.Track(track_id);
+    if (track == nullptr || !track->IsEstimated()) {
       continue;
     }
 
-    const int cx = static_cast<int>(feature.point_.x() * inv_grid_cell_size);
-    const int cy = static_cast<int>(feature.point_.y() * inv_grid_cell_size);
+    const Feature& feature = *view.GetFeature(track_id);
+    const TrackStatistics& current_track_statistics =
+        FindOrDieNoPrint(track_statistics, track_id);
+    const Eigen::Vector2i grid_cell =
+        (feature.point_ * inv_grid_cell_size).cast<int>();
 
-    if (use_flat_grid && cx >= 0 && cx < grid_cols && cy >= 0 &&
-        cy < grid_rows) {
-      const int cell_idx = cy * grid_cols + cx;
-      GridCellElement& cell = (*flat_grid)[cell_idx];
-      if (cell.first == kInvalidTrackId) {
-        cell.first = track_id;
-        cell.second = *current_track_statistics;
-        occupied_cells->push_back(cell_idx);
-      } else if (*current_track_statistics < cell.second) {
-        cell.first = track_id;
-        cell.second = *current_track_statistics;
-      }
-    } else {
-      auto [it, inserted] = overflow_grid.emplace(
-          Eigen::Vector2i(cx, cy),
-          GridCellElement(track_id, *current_track_statistics));
-      if (!inserted && *current_track_statistics < it->second.second) {
-        it->second.first = track_id;
-        it->second.second = *current_track_statistics;
-      }
-    }
+    image_grid[grid_cell].emplace_back(track_id, current_track_statistics);
   }
 
-  // Add the best track from each occupied cell and reset the flat grid entries
-  // for reuse by subsequent views.
-  for (const int cell_idx : *occupied_cells) {
-    tracks_to_optimize->emplace((*flat_grid)[cell_idx].first);
-    (*flat_grid)[cell_idx].first = kInvalidTrackId;
-  }
-  for (const auto& cell_entry : overflow_grid) {
-    tracks_to_optimize->emplace(cell_entry.second.first);
+  // Select the best feature from each grid cell and add it to the tracks to
+  // optimize.
+  for (auto& grid_cell : image_grid) {
+    // Order the features in each cell by track length first, then mean
+    // reprojection error.
+    const GridCellElement& grid_cell_element =
+        *std::min_element(grid_cell.second.begin(),
+                          grid_cell.second.end(),
+                          CompareGridCellElements);
+
+    // Insert the track id in to the tracks to optimize.
+    tracks_to_optimize->emplace(grid_cell_element.first);
   }
 }
 
 // Selects the top ranked tracks that have not already been chosen until the
 // view observes the minimum number of optimized tracks.
 void SelectTopRankedTracksInView(
+    const Reconstruction& reconstruction,
     const std::unordered_map<TrackId, TrackStatistics>& track_statistics,
     const View& view,
     const int min_num_optimized_tracks_per_view,
-    std::unordered_set<TrackId>* tracks_to_optimize,
-    std::vector<GridCellElement>* ranked_candidate_tracks) {
+    std::unordered_set<TrackId>* tracks_to_optimize) {
   int num_optimized_tracks = 0;
   int num_estimated_tracks = 0;
 
-  ranked_candidate_tracks->clear();
-  ranked_candidate_tracks->reserve(view.NumFeatures());
-  for (const auto& track_and_feature : view.Features()) {
-    const TrackId track_id = track_and_feature.first;
-    const TrackStatistics* current_track_statistics =
-        FindOrNull(track_statistics, track_id);
-    if (current_track_statistics == nullptr) {
+  const auto& tracks_in_view = view.TrackIds();
+  std::vector<GridCellElement> ranked_candidate_tracks;
+  for (const TrackId track_id : tracks_in_view) {
+    const Track* track = reconstruction.Track(track_id);
+    if (track == nullptr || !track->IsEstimated()) {
       continue;
     }
     // We only reach this point if the track is estimated.
@@ -270,8 +222,8 @@ void SelectTopRankedTracksInView(
     } else {
       // If the track is not already set to be optimized then add it to the list
       // of candidate tracks.
-      ranked_candidate_tracks->emplace_back(track_id,
-                                            *current_track_statistics);
+      ranked_candidate_tracks.emplace_back(
+          track_id, FindOrDieNoPrint(track_statistics, track_id));
     }
   }
 
@@ -285,12 +237,12 @@ void SelectTopRankedTracksInView(
         std::min(min_num_optimized_tracks_per_view - num_optimized_tracks,
                  num_estimated_tracks - num_optimized_tracks);
     std::partial_sort(
-        ranked_candidate_tracks->begin(),
-        ranked_candidate_tracks->begin() + num_optimized_tracks_needed,
-        ranked_candidate_tracks->end());
+        ranked_candidate_tracks.begin(),
+        ranked_candidate_tracks.begin() + num_optimized_tracks_needed,
+        ranked_candidate_tracks.end());
     // Add the candidate tracks to the list of tracks to be optimized.
     for (int i = 0; i < num_optimized_tracks_needed; i++) {
-      tracks_to_optimize->emplace((*ranked_candidate_tracks)[i].first);
+      tracks_to_optimize->emplace(ranked_candidate_tracks[i].first);
     }
   }
 }
@@ -339,42 +291,32 @@ bool SelectGoodTracksForBundleAdjustment(
   // For each image, divide the image into a grid and choose the highest quality
   // tracks from each grid cell. This encourages good spatial coverage of tracks
   // within each image.
-  std::vector<GridCellElement> flat_grid;
-  std::vector<int> occupied_cells;
   for (const ViewId view_id : view_ids) {
     const View* view = reconstruction.View(view_id);
-    if (view == nullptr) {
-      continue;
-    }
 
     // Select the best tracks from each grid cell in the image and add them to
     // the container of tracks to be optimized.
-    SelectBestTracksFromEachImageGridCell(*view,
+    SelectBestTracksFromEachImageGridCell(reconstruction,
+                                          *view,
                                           image_grid_cell_size_pixels,
                                           track_statistics,
-                                          tracks_to_optimize,
-                                          &flat_grid,
-                                          &occupied_cells);
+                                          tracks_to_optimize);
   }
 
   // To this point, we have only added features that have as full spatial
   // coverage as possible within each image but we have not ensured that each
   // image is constrainted by at least K features. So, we cycle through all
   // views again and add the top M tracks that have not already been added.
-  std::vector<GridCellElement> ranked_candidate_tracks;
   for (const ViewId view_id : view_ids) {
     const View* view = reconstruction.View(view_id);
-    if (view == nullptr) {
-      continue;
-    }
 
     // If this view is not constrained by enough optimized tracks, add the top
     // ranked features until there are enough tracks constraining the view.
-    SelectTopRankedTracksInView(track_statistics,
+    SelectTopRankedTracksInView(reconstruction,
+                                track_statistics,
                                 *view,
                                 min_num_optimized_tracks_per_view,
-                                tracks_to_optimize,
-                                &ranked_candidate_tracks);
+                                tracks_to_optimize);
   }
 
   return true;

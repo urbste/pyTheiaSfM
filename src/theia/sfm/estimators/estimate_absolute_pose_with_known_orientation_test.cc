@@ -34,6 +34,7 @@
 
 #include <Eigen/Core>
 #include <Eigen/Geometry>
+#include <ceres/rotation.h>
 #include <glog/logging.h>
 
 #include <algorithm>
@@ -41,7 +42,6 @@
 
 #include "gtest/gtest.h"
 
-#include "theia/math/rotation_utils.h"
 #include "theia/math/util.h"
 #include "theia/sfm/estimators/estimate_absolute_pose_with_known_orientation.h"
 #include "theia/sfm/estimators/feature_correspondence_2d_3d.h"
@@ -101,8 +101,8 @@ void ExecuteRandomTest(const RansacParameters& options,
 
   // Convert the camera rotation to angle axis.
   Eigen::Vector3d camera_orientation;
-  theia::RotationMatrixToAngleAxis(
-      theia::ColumnMajorAdapter3x3(rotation.data()), camera_orientation.data());
+  ceres::RotationMatrixToAngleAxis(
+      ceres::ColumnMajorAdapter3x3(rotation.data()), camera_orientation.data());
 
   // Estimate the absolute pose.
   Eigen::Vector3d estimated_position;

@@ -35,6 +35,7 @@
 #include <Eigen/Dense>
 
 #include "gtest/gtest.h"
+#include <ceres/rotation.h>
 #include <math.h>
 
 #include "theia/sfm/camera/pinhole_radial_tangential_camera_model.h"

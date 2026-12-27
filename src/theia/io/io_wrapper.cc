@@ -3,7 +3,6 @@
 #include "theia/io/import_nvm_file.h"
 #include "theia/io/populate_image_sizes.h"
 #include "theia/io/read_1dsfm.h"
-#include "theia/io/read_bal_file.h"
 #include "theia/io/read_bundler_files.h"
 #include "theia/io/read_colmap_files.h"
 #include "theia/io/read_openmvg_sfm_data.h"
@@ -33,13 +32,6 @@ std::tuple<bool, Reconstruction, ViewGraph> Read1DSFMWrapper(
   Reconstruction reconstr = Reconstruction();
   const bool success = Read1DSFM(dataset_directory, &reconstr, &view_graph);
   return std::make_tuple(success, reconstr, view_graph);
-}
-
-std::tuple<bool, Reconstruction> ReadBALFileWrapper(
-    const std::string& bal_file) {
-  Reconstruction reconstr = Reconstruction();
-  const bool success = ReadBALFile(bal_file, &reconstr);
-  return std::make_tuple(success, reconstr);
 }
 
 std::tuple<bool, Reconstruction> ReadBundlerFilesWrapper(

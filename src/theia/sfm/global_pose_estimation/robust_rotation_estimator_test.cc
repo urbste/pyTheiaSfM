@@ -34,6 +34,7 @@
 
 #include <Eigen/Core>
 #include <Eigen/Geometry>
+#include <ceres/rotation.h>
 #include <unordered_map>
 #include <unordered_set>
 #include <vector>

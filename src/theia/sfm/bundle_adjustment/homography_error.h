@@ -4,9 +4,7 @@
 #ifndef THEIA_SFM_BUNDLE_ADJUSTMENT_HOMOGRAPHY_ERROR_H_
 #define THEIA_SFM_BUNDLE_ADJUSTMENT_HOMOGRAPHY_ERROR_H_
 
-#include <Eigen/Core>
-#include <Eigen/LU>
-#include <utility>
+#include <ceres/ceres.h>
 
 namespace theia {
 

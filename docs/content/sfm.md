@@ -504,7 +504,7 @@ The reprojection error to use for determining a valid triangulation. If the repr
 
 DEFAULT: `LossFunctionType::HUBER` (was `TRIVIAL` before 1.3.2)
 
-A robust cost function may be used during bundle adjustment to increase robustness to noise and outliers during optimization.
+A [robust cost function](http://ceres-solver.org/nnls_modeling.html#instances) may be used during bundle adjustment to increase robustness to noise and outliers during optimization.
 
 - double ReconstructionEstimatorOptions::bundle_adjustment_robust_loss_width
 
@@ -619,7 +619,7 @@ Maximum number of reweighted least squares iterations to perform. These steps ar
 
 #### `NonlinearRotationEstimator`
 
-This class minimizes equation `rotation_constraint` using nonlinear optimization with the native `theia::opt` solver. The angle-axis rotation parameterization is used so that rotations always remain on the SO(3) rotation manifold during the optimization.
+This class minimizes equation `rotation_constraint` using nonlinear optimization with the Ceres Solver. The angle-axis rotation parameterization is used so that rotations always remain on the SO(3) rotation manifold during the optimization.
 
 **`NonlinearRotationEstimator::NonlinearRotationEstimator(const double robust_loss_width)`**
 
@@ -659,7 +659,7 @@ The constructor takes the options for the nonlinear position estimator, as well 
 
 DEFAULT: `1`
 
-Number of threads to use for nonlinear optimization.
+Number of threads to use with Ceres for nonlinear optimization.
 
 - int NonlinearPositionEstimator::Options::max_num_iterations
 
@@ -813,17 +813,17 @@ This system of equations is of the form $AX=0$ which can be solved by extracting
 
 ## Bundle Adjustment
 
-We perform bundle adjustment with the native solvers (see [Solver backends](bundle_adjustment.md#ba-backend)). Given a `Reconstruction`, we optimize over all cameras and 3D points to minimize the reprojection error.
+We perform bundle adjustment using [Ceres Solver](https://ceres-solver.org/) for nonlinear optimization. Given a `Reconstruction`, we optimize over all cameras and 3D points to minimize the reprojection error.
 
 !!! note "Canonical BA reference"
 
-    Up-to-date **`BundleAdjustmentOptions`** fields, **solver enums**, priors, and **defaults** are documented in [Bundle adjustment](bundle_adjustment.md). The bullet list below is legacy narrative; if it disagrees with the C++ headers or the dedicated chapter, prefer those sources.
+    Up-to-date **`BundleAdjustmentOptions`** fields, **Ceres enums**, **CUDA**, priors, and **defaults** are documented in [Bundle adjustment](bundle_adjustment.md). The bullet list below is legacy narrative; if it disagrees with the C++ headers or the dedicated chapter, prefer those sources.
 
 - LossFunctionType BundleAdjustmentOptions::loss_function_type
 
 DEFAULT: `HUBER` (was `TRIVIAL` before 1.3.2)
 
-A robust cost function may be used during bundle adjustment to increase robustness to noise and outliers during optimization.
+A [robust cost function](http://ceres-solver.org/nnls_modeling.html#instances) may be used during bundle adjustment to increase robustness to noise and outliers during optimization.
 
 - double BundleAdjustmentOptions::robust_loss_width
 
@@ -831,27 +831,42 @@ DEFAULT: `1.0`
 
 If a robust cost function is used, this is the value of the reprojection error at which robustness begins.
 
-- LinearSolverType BundleAdjustmentOptions::linear_solver_type
+- ceres::LinearSolverType BundleAdjustmentOptions::linear_solver_type
 
-DEFAULT: `SPARSE_SCHUR`
+DEFAULT: `ceres::SPARSE_SCHUR`
 
-- PreconditionerType BundleAdjustmentOptions::preconditioner_type
+ceres::DENSE_SCHUR is recommended for problems with fewer than 100 cameras, ceres::SPARSE_SCHUR for up to 1000 cameras, and ceres::ITERATIVE_SCHUR for larger problems.
 
-DEFAULT: `SCHUR_JACOBI`
+- ceres::PreconditionerType BundleAdjustmentOptions::preconditioner_type
 
-- VisibilityClusteringType BundleAdjustmentOptions::visibility_clustering_type
+DEFAULT: `ceres::SCHUR_JACOBI`
 
-DEFAULT: `CANONICAL_VIEWS`
+If ceres::ITERATIVE_SCHUR is used, then this preconditioner will be used.
 
-- DenseLinearAlgebraLibraryType BundleAdjustmentOptions::dense_linear_algebra_library_type
+- ceres::VisibilityClusteringType BundleAdjustmentOptions::visibility_clustering_type
 
-DEFAULT: `EIGEN`
+DEFAULT: `ceres::SINGLE_LINKAGE`
 
-- SparseLinearAlgebraLibraryType BundleAdjustmentOptions::sparse_linear_algebra_library_type
+- ceres::DenseLinearAlgebraLibraryType BundleAdjustmentOptions::dense_linear_algebra_library_type
 
-DEFAULT: `EIGEN_SPARSE`
+DEFAULT: `ceres::EIGEN`
 
-Which of these settings have an effect is described in [Bundle adjustment](bundle_adjustment.md#ba-linear-solver-type).
+Selects the linear algebra backend for dense solvers (e.g., `ceres::DENSE_SCHUR`, `ceres::DENSE_NORMAL_CHOLESKY`). If Ceres was compiled with CUDA support, you may set this to `ceres::CUDA` to use GPU-accelerated dense linear algebra.
+
+- ceres::SparseLinearAlgebraLibraryType BundleAdjustmentOptions::sparse_linear_algebra_library_type
+
+DEFAULT: `ceres::EIGEN_SPARSE`
+
+Selects the linear algebra backend for sparse solvers (e.g., `ceres::SPARSE_SCHUR`, `ceres::SPARSE_NORMAL_CHOLESKY`, `ceres::ITERATIVE_SCHUR`). If Ceres was compiled with CUDA support, you may set this to `ceres::CUDA_SPARSE` to use GPU-accelerated sparse linear algebra.
+
+!!! note "Note"
+
+    If you build pyTheia locally and link against a Ceres Solver that was compiled with CUDA, you can enable GPU solving by choosing compatible combinations of `linear_solver_type` together with the dense/sparse backend settings:
+
+    -   For dense solvers (e.g., `ceres::DENSE_SCHUR`), set `dense_linear_algebra_library_type = ceres::CUDA`.
+    -   For sparse solvers (e.g., `ceres::SPARSE_SCHUR` or `ceres::ITERATIVE_SCHUR`), set `sparse_linear_algebra_library_type = ceres::CUDA_SPARSE`.
+
+    These settings are only effective if your Ceres build has CUDA enabled; otherwise the CPU backends will be used.
 
 - bool BundleAdjustmentOptions::verbose
 
@@ -873,21 +888,21 @@ If true, hold the camera positions constant during bundle adjustment.
 
 - OptimizeIntrinsicsType BundleAdjustmentOptions::intrinsics_to_optimize
 
-DEFAULT: `OptimizeIntrinsicsType::NONE`
+DEFAULT: OptimizeIntrinsicsType::FOCAL_LENGTH \| OptimizeIntrinsicsType::RADIAL_DISTORTION
 
 Set to the bitwise OR of the parameters you wish to optimize during bundle adjustment.
 
 - int BundleAdjustmentOptions::num_threads
 
-DEFAULT: hardware concurrency
+DEFAULT: `1`
 
-The number of threads used for optimization. More threads means faster solving time.
+The number of threads used by Ceres for optimization. More threads means faster solving time.
 
 - int BundleAdjustmentOptions::max_num_iterations
 
-DEFAULT: `100`
+DEFAULT: `500`
 
-Maximum number of iterations to perform before exiting.
+Maximum number of iterations for Ceres to perform before exiting.
 
 - double BundleAdjustmentOptions::max_solver_time_in_seconds
 
@@ -905,25 +920,25 @@ Inner iterations can help improve the quality of the optimization.
 
 DEFAULT: `1e-6`
 
-Solver tolerance for determining convergence.
+Ceres parameter for determining convergence.
 
 - double BundleAdjustmentOptions::gradient_tolerance
 
 DEFAULT: `1e-10`
 
-Solver tolerance for determining convergence.
+Ceres parameter for determining convergence.
 
 - double BundleAdjustmentOptions::parameter_tolerance
 
 DEFAULT: `1e-8`
 
-Solver tolerance for determining convergence.
+Ceres parameter for determining convergence.
 
 - double BundleAdjustmentOptions::max_trust_region_radius
 
 DEFAULT: `1e12`
 
-Maximum size that the trust region radius can grow during optimization. The default limits the step size to improve solution quality.
+Maximum size that the trust region radius can grow during optimization. By default, we use a value lower than the Ceres default (1e16) to improve solution quality.
 
 **`BundleAdjustmentSummary BundleAdjustReconstruction(const BundleAdjustmentOptions& options, Reconstruction\* reconstruction)`**
 

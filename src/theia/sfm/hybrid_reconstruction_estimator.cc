@@ -35,6 +35,7 @@
 #include "theia/sfm/filter_view_graph_by_relative_inliers.h"
 #include "theia/sfm/hybrid_reconstruction_estimator.h"
 
+#include <ceres/rotation.h>
 #include <glog/logging.h>
 
 #include <algorithm>
