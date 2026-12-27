@@ -425,7 +425,9 @@ def _simd_solve(name, case):
 
     opts = _base_opts(pt.sfm.BundleAdjustmentBackend.FAST_NATIVE, mixed=mixed)
     opts.loss_function_type = getattr(pt.sfm.LossFunctionType, loss)
-    opts.robust_loss_width = 2.0
+    # With TUKEY and a width of 2 one point loses so many observations that
+    # rounding alone moves it by 0.2.
+    opts.robust_loss_width = 4.0 if loss == "TUKEY" else 2.0
     opts.max_num_iterations = 4
     opts.function_tolerance = 0.0
     opts.num_threads = 2
@@ -492,14 +494,14 @@ def test_fast_native_avx2_matches_scalar(simd_results, name):
         assert cost_s[0] < 1e7  # the far off observations are skipped
     np.testing.assert_allclose(cost_a[0], cost_s[0], rtol=1e-11)
     np.testing.assert_allclose(cost_a[1], cost_s[1], rtol=1e-3 if mixed else 1e-6)
-    # TUKEY gives rejected observations no weight, so that some points are
-    # hardly determined and rounding moves them.
-    loose = mixed or name == "loss-TUKEY"
+    # TUKEY gives rejected observations no weight, so that some points are less
+    # well determined.
+    atol = 2e-2 if mixed else 1e-4 if name == "loss-TUKEY" else 1e-6
     np.testing.assert_allclose(
         avx2[f"{name}/params"],
         scalar[f"{name}/params"],
         rtol=0,
-        atol=2e-2 if loose else 1e-6,
+        atol=atol,
     )
 
 
