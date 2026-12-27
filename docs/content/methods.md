@@ -85,7 +85,6 @@ Select with `REO.global_position_estimator_type`. See [Global pose estimation](g
 | LiGT (pose only, uses tracks) | `LIGT` | `LiGTPositionEstimator` | [cai2023pose](bibliography.md#cai2023pose) |
 | ART (uses tracks) | `ART` | `ARTPositionEstimator` | [li2026rotationonly](bibliography.md#li2026rotationonly) |
 | Global positioning (uses tracks) | `GLOMAP` | `GlomapPositionEstimator` | [PanGLOMAP2024](bibliography.md#PanGLOMAP2024) |
-| Revised least unsquared deviations (BATA style), C++ only | | `RevisedLeastUnsquaredDeviationPositionEstimator` | [ZhuangBATA](bibliography.md#ZhuangBATA) |
 
 The GLOMAP and nonlinear estimators use analytic Jacobians.
 

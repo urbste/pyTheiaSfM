@@ -147,9 +147,6 @@
 ## CuiHSfM {#CuiHSfM}
 :   Cui, H. and Gao, X. and Shen, S. and Hu, Z. **HSfM: Hybrid Structure-from-Motion**. *Computer Vision and Pattern Recognition (CVPR)*, 2017.
 
-## ZhuangBATA {#ZhuangBATA}
-:   Zhuang, B. and Cheong, L.-F. and Lee, G. H. **Baseline Desensitizing in Translation Averaging**. *Computer Vision and Pattern Recognition (CVPR)*, 2018.
-
 ## HongPOSE {#HongPOSE}
 :   Hong, J. H. and Zach, C. **pOSE: Pseudo Object Space Error for Initialization-Free Bundle Adjustment**. *Computer Vision and Pattern Recognition (CVPR)*, 2018.
 

@@ -142,7 +142,6 @@ set(THEIA_SRC
   sfm/find_common_tracks_in_views.cc
   sfm/find_common_views_by_name.cc
   sfm/global_pose_estimation/compute_triplet_baseline_ratios.cc
-  sfm/global_pose_estimation/bata_position_estimator.cc
   sfm/global_pose_estimation/glomap_position_estimator.cc
   sfm/global_pose_estimation/hybrid_rotation_estimator.cc
   sfm/global_pose_estimation/irls_rotation_local_refiner.cc
@@ -457,7 +456,6 @@ if (BUILD_TESTING)
   gtest(sfm/global_pose_estimation/pairwise_translation_and_scale_error)
   gtest(sfm/global_pose_estimation/pairwise_translation_error)
   gtest(sfm/global_pose_estimation/robust_rotation_estimator)
-# gtest(sfm/global_pose_estimation/bata_position_estimator)
 #  gtest(sfm/gps_converter)
 #  gtest(sfm/hybrid_reconstruction_estimator)
 #  gtest(sfm/incremental_reconstruction_estimator)

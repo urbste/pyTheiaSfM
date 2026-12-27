@@ -121,7 +121,6 @@ These files support the estimators above (cost functions, internal IRLS / L1 blo
 
 - **Pairwise residuals:** `pairwise_rotation_error.{h,cc}`, `pairwise_translation_error.{h,cc}`, `pairwise_translation_and_scale_error.{h,cc}`
 - **Rotation building blocks:** `l1_rotation_global_estimator.*`, `irls_rotation_local_refiner.*`, `rotation_estimator_util.h`
-- **C++-only position variant:** [`bata_position_estimator.h`](https://github.com/urbste/pyTheiaSfM/blob/master/src/theia/sfm/global_pose_estimation/bata_position_estimator.h) (revised least-unsquared / BATA-style formulation; not exposed in Python as of this writing)
 
 **Python/C++ bridge** for triplet baselines: [`global_pose_estimation_wrapper.cc`](https://github.com/urbste/pyTheiaSfM/blob/master/src/theia/sfm/global_pose_estimation/global_pose_estimation_wrapper.cc).
 
