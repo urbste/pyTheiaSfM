@@ -123,6 +123,7 @@ void FeatureMatcher::MatchImages() {
     pool->Add(&FeatureMatcher::MatchAndVerifyImagePairs, this, i, end_interval);
   }
   // Wait for all threads to finish.
+  pool->Wait();
   pool.reset(nullptr);
 
   VLOG(1) << "Matched " << feature_and_matches_db_->NumMatches()

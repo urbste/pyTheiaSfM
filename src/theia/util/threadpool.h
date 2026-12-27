@@ -65,6 +65,7 @@
 
 #include <chrono>
 #include <condition_variable>
+#include <exception>
 #include <deque>
 #include <functional>
 #include <future>
@@ -88,6 +89,10 @@ class ThreadPool {
   explicit ThreadPool(const int num_threads);
   ~ThreadPool();
 
+  // Runs the remaining tasks, joins the threads and rethrows the first
+  // exception thrown by a task. No tasks can be added afterwards.
+  void Wait();
+
   // Adds a task to the threadpool.
   template <class F, class... Args>
   auto Add(F&& f, Args&&... args)
@@ -104,6 +109,9 @@ class ThreadPool {
   std::condition_variable condition;
   bool stop;
 
+  // The first exception thrown by a task, guarded by queue_mutex.
+  std::exception_ptr exception_;
+
   DISALLOW_COPY_AND_ASSIGN(ThreadPool);
 };
 
@@ -114,7 +122,20 @@ auto ThreadPool::Add(F&& f, Args&&... args)
   using return_type = typename std::result_of<F(Args...)>::type;
 
   auto task = std::make_shared<std::packaged_task<return_type()> >(
-      std::bind(std::forward<F>(f), std::forward<Args>(args)...));
+      [this,
+       function = std::bind(std::forward<F>(f),
+                            std::forward<Args>(args)...)]() mutable
+      -> return_type {
+        try {
+          return function();
+        } catch (...) {
+          std::lock_guard<std::mutex> lock(queue_mutex);
+          if (!exception_) {
+            exception_ = std::current_exception();
+          }
+          throw;
+        }
+      });
 
   std::future<return_type> res = task->get_future();
   {

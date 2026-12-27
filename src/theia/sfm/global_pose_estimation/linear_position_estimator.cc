@@ -187,6 +187,7 @@ bool LinearPositionEstimator::EstimatePositions(
               &baselines_[i],
               &baseline_ok[i]);
   }
+  pool->Wait();
   pool.reset(nullptr);
 
   // Discard triplets whose baseline ratios could not be computed. Their

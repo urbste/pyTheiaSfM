@@ -93,6 +93,7 @@ Position estimators and `TrackEstimator` now keep the `Reconstruction` they were
 - **The incremental estimator ends with a retriangulation of all tracks and a full bundle adjustment**, and then tries the remaining views again. Before, tracks that had failed or been removed were not retried while the model grew by less than `full_bundle_adjustment_growth_percent`, so views could be left out and the last views never got a full bundle adjustment.
 - **`FISHEYE` cameras project points close to the optical axis correctly.** Before, a point closer than 1e-4 to the axis (in scene units) was projected to `(X, Y)` instead of `(X/Z, Y/Z)`: at most about 0.1 px off at f = 1000 for depths above 1, but by large errors in scenes of very small scale. The projection, in the camera model and in the analytic Jacobians of bundle adjustment, no longer depends on the length of the ray.
 - **RANSAC estimators return `success = False`** if there are fewer data than the minimal sample, no model was accepted, or the final model has fewer inliers than the sample size. Before, they returned `True` with an uninitialized or unsupported model, or aborted the process on too few data. `max_iterations` below `min_iterations` now limits the iterations instead of aborting.
+- **Failed checks raise `RuntimeError` in Python** instead of aborting the interpreter (`CHECK` and `LOG(FATAL)`). C++ builds abort as before. Exceptions from the library's worker threads are passed on to the caller.
 
 ### Performance & Memory
 
