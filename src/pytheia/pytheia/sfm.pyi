@@ -3199,7 +3199,7 @@ def OptimizeAbsolutePoseOnNormFeatures(correspondences_2d_3d: Iterable[FeatureCo
 class BundleAdjuster:
     def __init__(self, options: BundleAdjustmentOptions, reconstruction: Reconstruction) -> None:
         """
-        Adds nothing yet: call AddView() for all views, then AddTrack(), then Optimize() once. The ids must exist in the reconstruction (an unknown id ends the process). Do not remove views or tracks from the reconstruction while the adjuster is in use.
+        Adds nothing yet: call AddView() for all views, then AddTrack(), then Optimize() once. The ids must exist in the reconstruction (an unknown id raises RuntimeError). Do not remove views or tracks from the reconstruction while the adjuster is in use.
         """
 
     def AddView(self, view_id: int) -> None: ...
