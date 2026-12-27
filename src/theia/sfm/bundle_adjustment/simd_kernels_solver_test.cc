@@ -45,6 +45,7 @@
 
 #include "gtest/gtest.h"
 
+#include "theia/opt/block_sparse_cholesky.h"
 #include "theia/sfm/bundle_adjustment/bundle_adjustment.h"
 #include "theia/sfm/bundle_adjustment/fast_bal_solver.h"
 #include "theia/sfm/bundle_adjustment/simd_math_avx2.h"
@@ -502,3 +503,62 @@ TEST(SimdKernelsSolver, Bal) {
 }  // namespace theia
 
 #endif  // THEIA_SIMD_MATH
+
+namespace theia {
+namespace {
+
+// The threaded factorization of a dense and of a banded matrix against a dense
+// LLT. On ARM64 the factor does not depend on the number of threads.
+TEST(BlockSparseCholesky, ThreadedFactorize) {
+  constexpr int kBlocks = 64;
+  for (const int band : {kBlocks, 5}) {
+    std::mt19937 rng(band);
+    std::uniform_real_distribution<double> uniform(-1.0, 1.0);
+    std::vector<std::pair<int, int>> edges;
+    for (int i = 0; i < kBlocks; ++i) {
+      for (int j = i + 1; j < std::min(kBlocks, i + band); ++j) {
+        edges.emplace_back(i, j);
+      }
+    }
+    opt::BlockSparseCholesky<double, 6> bsc;
+    bsc.AnalyzePattern(kBlocks, edges);
+    Eigen::MatrixXd A = Eigen::MatrixXd::Zero(6 * kBlocks, 6 * kBlocks);
+    Eigen::VectorXd b(6 * kBlocks);
+    for (int i = 0; i < b.size(); ++i) b[i] = uniform(rng);
+    std::vector<opt::BlockSparseCholesky<double, 6>::BlockMat> blocks;
+    for (const auto& e : edges) {
+      opt::BlockSparseCholesky<double, 6>::BlockMat blk;
+      for (int k = 0; k < 36; ++k) blk.data()[k] = uniform(rng);
+      blocks.push_back(blk);
+      A.block<6, 6>(6 * e.first, 6 * e.second) = blk;
+      A.block<6, 6>(6 * e.second, 6 * e.first) = blk.transpose();
+    }
+    A.diagonal().array() += 6.0 * kBlocks;
+    const Eigen::VectorXd expected = A.llt().solve(b);
+
+    Eigen::VectorXd previous;
+    for (const int num_threads : {1, 2, 6}) {
+      bsc.ZeroValues();
+      for (size_t e = 0; e < edges.size(); ++e) {
+        bsc.AddBlock(edges[e].first, edges[e].second, blocks[e]);
+      }
+      for (int i = 0; i < kBlocks; ++i) {
+        bsc.AddDiagonalBlock(i, A.block<6, 6>(6 * i, 6 * i));
+      }
+      ASSERT_TRUE(bsc.Factorize(num_threads));
+      Eigen::VectorXd x(b.size());
+      bsc.Solve(b.data(), x.data());
+      EXPECT_LT((x - expected).norm(), 1e-12 * expected.norm())
+          << "band " << band << ", threads " << num_threads;
+#if defined(__aarch64__)
+      if (num_threads == 6) {
+        EXPECT_TRUE((x.array() == previous.array()).all()) << "band " << band;
+      }
+#endif
+      previous = x;
+    }
+  }
+}
+
+}  // namespace
+}  // namespace theia
