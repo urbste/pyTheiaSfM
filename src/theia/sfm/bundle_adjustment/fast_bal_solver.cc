@@ -280,15 +280,15 @@ double EvaluateBALCost(const BALProblem& P,
   const double loss_w = opts.robust_loss_width;
   const int n_chunks = NumParallelChunks(num_threads, T, 512);
   std::vector<double> chunk_cost(n_chunks, 0.0);
-#ifdef THEIA_SIMD_MATH_X86_AVX2
-  const bool use_avx2 = avx2::CpuSupportsAvx2Fma();
+#ifdef THEIA_SIMD_MATH
+  const bool use_avx2 = avx2::KernelsEnabled();
   const int max_track_length = use_avx2 ? MaxTrackLength(P) : 0;
 #endif
 
   ParallelFor(
       num_threads, T, 512,
       [&](const int begin, const int end, const int chunk) {
-#ifdef THEIA_SIMD_MATH_X86_AVX2
+#ifdef THEIA_SIMD_MATH
         if (use_avx2) {
           bal_internal::BlockScratch scratch;
           scratch.Resize(max_track_length);
@@ -611,9 +611,9 @@ void RunBALSchurLM(BALProblem& P,
   std::vector<BALCam> trial_cams(N);
   std::vector<double> trial_px(T), trial_py(T), trial_pz(T);
 
-#ifdef THEIA_SIMD_MATH_X86_AVX2
+#ifdef THEIA_SIMD_MATH
   // Buffers of the AVX2 kernels.
-  const bool use_avx2 = avx2::CpuSupportsAvx2Fma();
+  const bool use_avx2 = avx2::KernelsEnabled();
   std::vector<bal_internal::BlockScratch> scratch(use_avx2 ? n_chunks : 0);
   std::vector<std::vector<double>> Et_bufs(scratch.size());
   std::vector<std::vector<double>> W_bufs(scratch.size());
@@ -680,7 +680,7 @@ void RunBALSchurLM(BALProblem& P,
             double* chunk_g = !use_pcg ? dense_chunks[ch].g.data()
                                        : diag_chunks[ch].g.data();
 
-#ifdef THEIA_SIMD_MATH_X86_AVX2
+#ifdef THEIA_SIMD_MATH
             if (use_avx2) {
               bal_internal::AccumulateArgs<D, SchurScalar> args{
                   &P,
@@ -1107,7 +1107,7 @@ void RunBALSchurLM(BALProblem& P,
           }
         }
 
-#ifdef THEIA_SIMD_MATH_X86_AVX2
+#ifdef THEIA_SIMD_MATH
         if (use_avx2) {
           bal_internal::BuildCamOperands(P.cams.data(), v.data(), N, D,
                                          fix_pos, fix_ori,
@@ -1119,7 +1119,7 @@ void RunBALSchurLM(BALProblem& P,
             num_threads, T, 512,
             [&](const int begin, const int end, const int chunk) {
               auto& ly = pcg_ty[chunk];
-#ifdef THEIA_SIMD_MATH_X86_AVX2
+#ifdef THEIA_SIMD_MATH
               if (use_avx2) {
                 const bal_internal::OperatorArgs args{
                     &P,      cam_operands.data(), Hpp_inv_all.data(),
@@ -1410,7 +1410,7 @@ void RunBALSchurLM(BALProblem& P,
     }
 
     std::vector<double> pred_pt_chunks(n_chunks, 0.0);
-#ifdef THEIA_SIMD_MATH_X86_AVX2
+#ifdef THEIA_SIMD_MATH
     if (use_avx2) {
       bal_internal::BuildCamOperands(P.cams.data(), dx_vec.data(), N, D,
                                      fix_pos, fix_ori, cam_operands.data());
@@ -1419,7 +1419,7 @@ void RunBALSchurLM(BALProblem& P,
     ParallelFor(
         num_threads, T, 512,
         [&](const int begin, const int end, const int chunk) {
-#ifdef THEIA_SIMD_MATH_X86_AVX2
+#ifdef THEIA_SIMD_MATH
           if (use_avx2) {
             const bal_internal::BackSubstitutionArgs args{
                 {&P, cam_operands.data(), Hpp_inv_all.data(),

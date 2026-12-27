@@ -53,12 +53,12 @@
 //
 // Every function has the avx2,fma target attribute: call them only from
 // functions which have it too (THEIA_AVX2) and only if
-// avx2::CpuSupportsAvx2Fma().
+// avx2::KernelsEnabled().
 
 #include "theia/sfm/bundle_adjustment/create_loss_function.h"
 #include "theia/sfm/bundle_adjustment/simd_math_avx2.h"
 
-#ifdef THEIA_SIMD_MATH_X86_AVX2
+#ifdef THEIA_SIMD_MATH
 
 #include <cmath>
 
@@ -284,6 +284,6 @@ THEIA_AVX2_INLINE __m256d LaneMask(const int bits) {
 }  // namespace avx2
 }  // namespace theia
 
-#endif  // THEIA_SIMD_MATH_X86_AVX2
+#endif  // THEIA_SIMD_MATH
 
 #endif  // THEIA_SFM_BUNDLE_ADJUSTMENT_REPROJECTION_BATCH_AVX2_H_

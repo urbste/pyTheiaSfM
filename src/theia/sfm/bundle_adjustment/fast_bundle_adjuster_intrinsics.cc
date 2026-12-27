@@ -769,7 +769,7 @@ struct CachedVarObsJ {
 // time, across track boundaries, with the accumulation order per track of the
 // scalar loops below, which stay the reference.
 // ============================================================================
-#ifdef THEIA_SIMD_MATH_X86_AVX2
+#ifdef THEIA_SIMD_MATH
 
 // Observations per block, rounded up to whole tracks.
 constexpr int kBlockObs = 64;
@@ -1739,15 +1739,21 @@ THEIA_AVX2 void AccumulateSharedChunk_Avx2(
   }
 }
 
-#endif  // THEIA_SIMD_MATH_X86_AVX2
+#endif  // THEIA_SIMD_MATH
 
-inline bool UseAvx2() {
-#ifdef THEIA_SIMD_MATH_X86_AVX2
-  return avx2::CpuSupportsAvx2Fma();
+// Whether the batched SIMD loops are used: AVX2 on x86, NEON on aarch64.
+inline bool UseKernels() {
+#ifdef THEIA_SIMD_MATH
+  return avx2::KernelsEnabled();
 #else
   return false;
 #endif
 }
+#ifdef THEIA_SIMD_MATH_ARM64_NEON
+constexpr const char* kKernelName = "NEON";
+#else
+constexpr const char* kKernelName = "AVX2+FMA";
+#endif
 
 // ============================================================================
 // Cost evaluation (exact match to BundleAdjuster / FastBundleAdjuster).
@@ -1775,16 +1781,16 @@ double EvaluateVarCost(const VarProblem& P,
   std::vector<int> chunk_invalid(n_chunks, 0);
 
   if (T > 0) {
-#ifdef THEIA_SIMD_MATH_X86_AVX2
+#ifdef THEIA_SIMD_MATH
     std::unique_ptr<VarProjector> projector;
-    if (UseAvx2()) {
+    if (UseKernels()) {
       projector = std::make_unique<VarProjector>(P, cams, groups);
     }
 #endif
     ParallelForChunks(
         num_threads, T, 512,
         [&](const int begin, const int end, const int chunk) {
-#ifdef THEIA_SIMD_MATH_X86_AVX2
+#ifdef THEIA_SIMD_MATH
           if (projector) {
             VarCostChunk_Avx2(*projector, opts, px, py, pz, begin, end,
                               &chunk_cost[chunk], &chunk_invalid[chunk]);
@@ -2779,10 +2785,10 @@ void RunPerCameraFusedLM(VarProblem& P,
 
     // 3. Parallel Fused Projection + Analytic Jacobians + Point Schur
     if (T > 0) {
-#ifdef THEIA_SIMD_MATH_X86_AVX2
+#ifdef THEIA_SIMD_MATH
       // The intrinsics have changed since the last accepted step.
       std::unique_ptr<VarProjector> projector;
-      if (UseAvx2()) {
+      if (UseKernels()) {
         projector = std::make_unique<VarProjector>(P, P.cams, P.groups);
       }
 #endif
@@ -2817,7 +2823,7 @@ void RunPerCameraFusedLM(VarProblem& P,
                                            ? sparse_chunks[ch].g.data()
                                            : diag_chunks[ch].g.data());
 
-#ifdef THEIA_SIMD_MATH_X86_AVX2
+#ifdef THEIA_SIMD_MATH
               if (projector) {
                 using Block = VarBlockRef<SchurScalar>;
                 const auto camera_block = [&](const int cid) -> Block {
@@ -3672,7 +3678,7 @@ void RunPerCameraFusedLM(VarProblem& P,
   LOG_IF(INFO, opts.verbose)
       << "FastBundleAdjusterVarIntrinsics (" << tname << ", "
       << (std::is_same_v<SchurScalar, float> ? "fp32-mixed" : "fp64") << ", "
-      << (UseAvx2() ? "AVX2+FMA" : "scalar") << ", "
+      << (UseKernels() ? kKernelName : "scalar") << ", "
       << num_threads << " thr): cams=" << N << " P_dim=" << P_dim
       << " tracks=" << T << " obs=" << P.num_obs
       << " setup=" << setup_time_s << "s solve=" << summary->solve_time_in_seconds
@@ -3938,10 +3944,10 @@ void RunSharedBorderLM(VarProblem& P,
 
     // 3. Parallel Track Schur Elimination into S_cc, S_ck, S_kk
     if (T > 0) {
-#ifdef THEIA_SIMD_MATH_X86_AVX2
+#ifdef THEIA_SIMD_MATH
       // The intrinsics have changed since the last accepted step.
       std::unique_ptr<VarProjector> projector;
-      if (UseAvx2()) {
+      if (UseKernels()) {
         projector = std::make_unique<VarProjector>(P, P.cams, P.groups);
       }
 #endif
@@ -3965,7 +3971,7 @@ void RunSharedBorderLM(VarProblem& P,
               ck.Reset(N, M);
               std::fill(chunk_raw_cam_diag[ch].begin(), chunk_raw_cam_diag[ch].end(), 0.0);
 
-#ifdef THEIA_SIMD_MATH_X86_AVX2
+#ifdef THEIA_SIMD_MATH
               if (projector) {
                 AccumulateSharedChunk_Avx2<SchurScalar>(
                     *projector, opts, lambda, t_beg[ch], t_beg[ch + 1],
@@ -4820,7 +4826,7 @@ void RunSharedBorderLM(VarProblem& P,
   LOG_IF(INFO, opts.verbose)
       << "FastBundleAdjusterVarIntrinsics (" << tname << ", "
       << (std::is_same_v<SchurScalar, float> ? "fp32-mixed" : "fp64") << ", "
-      << (UseAvx2() ? "AVX2+FMA" : "scalar") << ", "
+      << (UseKernels() ? kKernelName : "scalar") << ", "
       << num_threads << " thr): cams=" << N << " shared_k=" << M
       << " tracks=" << T << " obs=" << P.num_obs
       << " setup=" << setup_time_s << "s solve=" << summary->solve_time_in_seconds

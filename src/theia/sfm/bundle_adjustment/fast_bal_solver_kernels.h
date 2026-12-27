@@ -11,7 +11,7 @@
 //
 // The kernels compute the same quantities as the scalar code of the solver, with
 // the same precision, up to rounding. They are used if
-// avx2::CpuSupportsAvx2Fma() holds. Inside them there is no Eigen and no
+// avx2::KernelsEnabled() holds. Inside them there is no Eigen and no
 // allocation: all buffers come from the caller.
 
 #include <algorithm>
@@ -164,7 +164,7 @@ struct LocalObsJ<9> {
 }  // namespace bal_internal
 }  // namespace theia
 
-#ifdef THEIA_SIMD_MATH_X86_AVX2
+#ifdef THEIA_SIMD_MATH
 
 namespace theia {
 namespace bal_internal {
@@ -1075,6 +1075,6 @@ THEIA_AVX2 void AccumulateRange(const AccumulateArgs<D, SchurScalar>& a,
 }  // namespace bal_internal
 }  // namespace theia
 
-#endif  // THEIA_SIMD_MATH_X86_AVX2
+#endif  // THEIA_SIMD_MATH
 
 #endif  // THEIA_SFM_BUNDLE_ADJUSTMENT_FAST_BAL_SOLVER_KERNELS_H_

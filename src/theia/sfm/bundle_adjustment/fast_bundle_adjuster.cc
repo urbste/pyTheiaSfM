@@ -152,11 +152,25 @@ struct AlignedBuffer {
 // ============================================================================
 inline bool UseAvx2() {
 #if THEIA_FAST_BA_X86_AVX2_DISPATCH
-  return avx2::CpuSupportsAvx2Fma();
+  return avx2::KernelsEnabled();
 #else
   return false;
 #endif
 }
+
+// Whether the batched SIMD loops are used: AVX2 on x86, NEON on aarch64.
+inline bool UseKernels() {
+#ifdef THEIA_SIMD_MATH
+  return avx2::KernelsEnabled();
+#else
+  return false;
+#endif
+}
+#ifdef THEIA_SIMD_MATH_ARM64_NEON
+constexpr const char* kKernelName = ", NEON";
+#else
+constexpr const char* kKernelName = ", AVX2+FMA";
+#endif
 
 inline bool UseAvx512() {
 #if THEIA_FAST_BA_X86_AVX2_DISPATCH
@@ -1457,7 +1471,37 @@ inline bool FinishPointBlock(const FastProblem& P,
   return true;
 }
 
-#if THEIA_FAST_BA_X86_AVX2_DISPATCH
+#ifdef THEIA_SIMD_MATH
+// The block kernels of the batched loops: the AVX2 ones on x86, the NEON ones
+// on ARM.
+#if defined(THEIA_SIMD_MATH_X86_AVX2)
+THEIA_AVX2 inline void AddOuter2x6_Block(float* __restrict__ Bcc, const float* jc0, const float* jc1) {
+  AddOuter2x6_Fp32_Avx2(Bcc, jc0, jc1);
+}
+THEIA_AVX2 inline void AddOuter2x6_Block(double* __restrict__ Bcc, const double* jc0, const double* jc1) {
+  AddOuter2x6_Fp64_Avx2(Bcc, jc0, jc1);
+}
+THEIA_AVX2 inline void SubMat6x3_Block(float* __restrict__ C, const float* W, const float* Et) {
+  SubMat6x3_Fp32_Avx2(C, W, Et);
+}
+THEIA_AVX2 inline void SubMat6x3_Block(double* __restrict__ C, const double* W, const double* Et) {
+  SubMat6x3_Fp64_Avx2(C, W, Et);
+}
+#elif defined(THEIA_SIMD_MATH_ARM64_NEON)
+inline void AddOuter2x6_Block(float* __restrict__ Bcc, const float* jc0, const float* jc1) {
+  AddOuter2x6_Fp32_Neon(Bcc, jc0, jc1);
+}
+inline void AddOuter2x6_Block(double* __restrict__ Bcc, const double* jc0, const double* jc1) {
+  AddOuter2x6_Fp64_Neon(Bcc, jc0, jc1);
+}
+inline void SubMat6x3_Block(float* __restrict__ C, const float* W, const float* Et) {
+  SubMat6x3_Fp32_Neon(C, W, Et);
+}
+inline void SubMat6x3_Block(double* __restrict__ C, const double* W, const double* Et) {
+  SubMat6x3_Fp64_Neon(C, W, Et);
+}
+#endif
+
 // ============================================================================
 // Residual loops with AVX2, four observations at once, for all camera models.
 //
@@ -2103,11 +2147,7 @@ THEIA_AVX2 __attribute__((flatten)) void AccumulateSchurChunk_Avx2(
           const SchurScalar* jc0 = Jc_buf.ptr + 16 * k;
           const SchurScalar* jc1 = jc0 + 8;
           Bcc = acc.GetBccDiag(cid);
-          if constexpr (std::is_same_v<SchurScalar, float>) {
-            AddOuter2x6_Fp32_Avx2(Bcc, jc0, jc1);
-          } else {
-            AddOuter2x6_Fp64_Avx2(Bcc, jc0, jc1);
-          }
+          AddOuter2x6_Block(Bcc, jc0, jc1);
           gc = acc.GetG(cid);
           const __m256d r0 = _mm256_broadcast_sd(row.v0 + 3);
           const __m256d r1 = _mm256_broadcast_sd(row.v1 + 3);
@@ -2162,11 +2202,7 @@ THEIA_AVX2 __attribute__((flatten)) void AccumulateSchurChunk_Avx2(
         for (int b = a; b < b_end; ++b) {
           SchurScalar* Sab = acc.GetS(ca, cams_t[b]);
           const SchurScalar* Etb = Et_buf.ptr + 24 * obs_t[b];
-          if constexpr (std::is_same_v<SchurScalar, float>) {
-            SubMat6x3_Fp32_Avx2(Sab, Wa, Etb);
-          } else {
-            SubMat6x3_Fp64_Avx2(Sab, Wa, Etb);
-          }
+          SubMat6x3_Block(Sab, Wa, Etb);
         }
       }
     }
@@ -2251,7 +2287,7 @@ THEIA_AVX2 __attribute__((flatten)) void BackSubstituteObs_Avx2(
     for (int l = 0; l < 4; ++l) _mm256_storeu_pd(out + 4 * (k + l), lane[l]);
   }
 }
-#endif  // THEIA_FAST_BA_X86_AVX2_DISPATCH
+#endif  // THEIA_SIMD_MATH
 
 // ============================================================================
 // Cost evaluation (exact Ceres cost = 0.5 * sum rho(||r||^2)).
@@ -2276,7 +2312,7 @@ double EvaluateCost(const FastProblem& P,
   std::vector<double> chunk_costs(num_chunks, 0.0);
   std::vector<int> chunk_invalid(num_chunks, 0);
 
-#if THEIA_FAST_BA_X86_AVX2_DISPATCH
+#ifdef THEIA_SIMD_MATH
   if (batch != nullptr) batch->Update(cams);
 #endif
 
@@ -2287,7 +2323,7 @@ double EvaluateCost(const FastProblem& P,
           for (int chunk = first_chunk; chunk < end_chunk; ++chunk) {
           const int begin = P.residual_bounds[chunk];
           const int end = P.residual_bounds[chunk + 1];
-#if THEIA_FAST_BA_X86_AVX2_DISPATCH
+#ifdef THEIA_SIMD_MATH
           if (batch != nullptr) {
             chunk_costs[chunk] = CostChunk_Avx2(P, *batch, loss_type, loss_w,
                                                 depth_loss_w, pt_loss_w, px, py,
@@ -3317,7 +3353,7 @@ void RunLevenbergMarquardt(
   const int N = P.num_free_cams;
   const int T = P.num_var_tracks;
   const int num_threads = std::max(1, opts.num_threads);
-  const bool use_avx2 = UseAvx2();
+  const bool use_kernels = UseKernels();
 
   const LossFunctionType loss_type = opts.loss_function_type;
   const double loss_w = opts.robust_loss_width;
@@ -3442,9 +3478,9 @@ void RunLevenbergMarquardt(
   std::vector<double> trial_px(T), trial_py(T), trial_pz(T);
 
   BatchCameras* batch = nullptr;
-#if THEIA_FAST_BA_X86_AVX2_DISPATCH
+#ifdef THEIA_SIMD_MATH
   BatchCameras batch_cameras;
-  if (use_avx2) {
+  if (use_kernels) {
     batch_cameras.Init(P.cams);
     batch = &batch_cameras;
   }
@@ -3841,7 +3877,7 @@ void RunLevenbergMarquardt(
       }
     }
 
-#if THEIA_FAST_BA_X86_AVX2_DISPATCH
+#ifdef THEIA_SIMD_MATH
     if (batch != nullptr) batch->Update(P.cams);
 #endif
 
@@ -3850,7 +3886,7 @@ void RunLevenbergMarquardt(
     // ------------------------------------------------------------------
     if (T > 0) {
       const auto accumulate = [&](const int ch, auto& acc) {
-#if THEIA_FAST_BA_X86_AVX2_DISPATCH
+#ifdef THEIA_SIMD_MATH
         if (batch != nullptr) {
           AccumulateSchurChunk_Avx2<SchurScalar>(
               P, *batch, N, t_beg[ch], t_beg[ch + 1], loss_type, loss_w,
@@ -4050,7 +4086,7 @@ void RunLevenbergMarquardt(
             std::vector<double> block_u;
             int block_o0 = 0, block_end = begin;
             for (int t = begin; t < end; ++t) {
-#if THEIA_FAST_BA_X86_AVX2_DISPATCH
+#ifdef THEIA_SIMD_MATH
               if (batch != nullptr && t == block_end) {
                 block_end = NextBlockEnd(P.track_obs_off, t, end);
                 block_o0 = P.track_obs_off[t];
@@ -4180,7 +4216,7 @@ void RunLevenbergMarquardt(
   LOG_IF(INFO, opts.verbose)
       << "FastBundleAdjuster (" << mode_name << ", "
       << (std::is_same_v<SchurScalar, float> ? "fp32-mixed" : "fp64")
-      << (use_avx2 ? ", AVX2+FMA" : ", scalar") << ", " << num_threads
+      << (use_kernels ? kKernelName : ", scalar") << ", " << num_threads
       << " thr): cams=" << N << " tracks=" << T << " obs=" << P.num_obs
       << " setup=" << setup_time_s << "s solve=" << summary->solve_time_in_seconds
       << "s cost=" << summary->initial_cost << " -> " << summary->final_cost;

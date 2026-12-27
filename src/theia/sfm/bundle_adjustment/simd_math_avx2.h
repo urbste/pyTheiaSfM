@@ -32,35 +32,75 @@
 #ifndef THEIA_SFM_BUNDLE_ADJUSTMENT_SIMD_MATH_AVX2_H_
 #define THEIA_SFM_BUNDLE_ADJUSTMENT_SIMD_MATH_AVX2_H_
 
-// Four wide double precision helpers for the AVX2 kernels of the bundle
-// adjusters. The library is built without -mavx2, so every function carries its
-// own target attribute and can only be used from functions which have it too
-// (THEIA_AVX2). Arithmetic uses the vector operators of GCC and Clang.
+// Four wide double precision helpers for the SIMD kernels of the bundle
+// adjusters, for x86-64 (AVX2 and FMA) and aarch64 (NEON, see
+// simd_math_neon.h; the names of x86 are used there too). The library is built
+// without -mavx2, so every function carries its own target attribute and can
+// only be used from functions which have it too (THEIA_AVX2, empty on ARM).
+// Arithmetic uses the vector operators of GCC and Clang. THEIA_SIMD_MATH is
+// defined if the kernels exist; 32 bit ARM has none.
 
 #if (defined(__x86_64__) || defined(_M_X64)) && \
     (defined(__GNUC__) || defined(__clang__))
+#define THEIA_SIMD_MATH 1
 #define THEIA_SIMD_MATH_X86_AVX2 1
 #include <immintrin.h>
-
-#include <cstdlib>
-#include <cstring>
 
 #define THEIA_AVX2 __attribute__((target("avx2,fma")))
 #define THEIA_AVX2_INLINE \
   __attribute__((target("avx2,fma"), always_inline)) inline
+#elif defined(__aarch64__) && !defined(__AARCH64EB__) && \
+    (defined(__GNUC__) || defined(__clang__))
+#define THEIA_SIMD_MATH 1
+#define THEIA_SIMD_MATH_ARM64_NEON 1
+#include "theia/sfm/bundle_adjustment/simd_math_neon.h"
+
+#define THEIA_AVX2
+#define THEIA_AVX2_INLINE __attribute__((always_inline)) inline
+#endif
+
+#ifdef THEIA_SIMD_MATH
+
+#include <cstdlib>
+#include <cstring>
 
 namespace theia {
 namespace avx2 {
 
-// Whether the AVX2 kernels of the bundle adjusters may be used. The environment
-// variable THEIA_DISABLE_AVX2_BA=1 turns them off. Both are checked only once.
-inline bool CpuSupportsAvx2Fma() {
-  static const bool supported = [] {
+// Whether the CPU can run the SIMD kernels. NEON is part of aarch64, so there
+// is nothing to detect there.
+inline bool CpuHasKernelSupport() {
+#ifdef THEIA_SIMD_MATH_X86_AVX2
+  return __builtin_cpu_supports("avx2") && __builtin_cpu_supports("fma");
+#else
+  return true;
+#endif
+}
+
+namespace internal {
+// The environment variable THEIA_DISABLE_AVX2_BA=1 (x86) or
+// THEIA_DISABLE_NEON_BA=1 (aarch64) turns the kernels off. Read only once.
+inline bool& KernelsEnabledFlag() {
+  static bool enabled = [] {
+#ifdef THEIA_SIMD_MATH_X86_AVX2
     const char* disable = std::getenv("THEIA_DISABLE_AVX2_BA");
+#else
+    const char* disable = std::getenv("THEIA_DISABLE_NEON_BA");
+#endif
     if (disable != nullptr && std::strcmp(disable, "1") == 0) return false;
-    return __builtin_cpu_supports("avx2") && __builtin_cpu_supports("fma");
+    return CpuHasKernelSupport();
   }();
-  return supported;
+  return enabled;
+}
+}  // namespace internal
+
+// Whether the SIMD kernels of the bundle adjusters are used.
+inline bool KernelsEnabled() { return internal::KernelsEnabledFlag(); }
+
+// For tests which compare the two paths in one process. Overrides the
+// environment variable; not to be called while a bundle adjustment runs.
+inline void SetKernelsEnabledForTesting(const bool enabled) {
+  internal::KernelsEnabledFlag() = enabled && CpuHasKernelSupport();
 }
 
 THEIA_AVX2_INLINE __m256d Set1(const double x) { return _mm256_set1_pd(x); }
@@ -112,7 +152,11 @@ THEIA_AVX2_INLINE __m256d Select(const __m256d mask,
 // in the scalar code, which is built without FMA: values compared with a branch
 // threshold and formulas which cancel.
 THEIA_AVX2_INLINE __m256d Rounded(__m256d x) {
+#ifdef THEIA_SIMD_MATH_X86_AVX2
   asm("" : "+x"(x));
+#else
+  asm("" : "+w"(x.lo), "+w"(x.hi));
+#endif
   return x;
 }
 
@@ -210,6 +254,6 @@ THEIA_AVX2_INLINE __m256d Atan2(const __m256d y, const __m256d x) {
 }  // namespace avx2
 }  // namespace theia
 
-#endif  // x86-64 with GCC or Clang
+#endif  // THEIA_SIMD_MATH
 
 #endif  // THEIA_SFM_BUNDLE_ADJUSTMENT_SIMD_MATH_AVX2_H_

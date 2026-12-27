@@ -65,7 +65,7 @@
 #include "theia/sfm/bundle_adjustment/simd_math_avx2.h"
 #include "theia/sfm/camera/camera_intrinsics_model_type.h"
 
-#ifdef THEIA_SIMD_MATH_X86_AVX2
+#ifdef THEIA_SIMD_MATH
 #define THEIA_CAMERA_PROJECTION_AVX2 1
 
 namespace theia {
@@ -995,6 +995,6 @@ THEIA_AVX2 int ProjectBatchAvx2(
 }  // namespace avx2
 }  // namespace theia
 
-#endif  // THEIA_SIMD_MATH_X86_AVX2
+#endif  // THEIA_SIMD_MATH
 
 #endif  // THEIA_SFM_BUNDLE_ADJUSTMENT_CAMERA_PROJECTION_AVX2_H_
