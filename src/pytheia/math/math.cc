@@ -58,6 +58,19 @@
 namespace pytheia {
 namespace math {
 
+namespace {
+
+// Quaternions are [w, x, y, z] arrays in Python. Sophus would abort on a zero
+// quaternion, so reject it here.
+Eigen::Quaterniond QuaternionFromWxyz(const Eigen::Vector4d& wxyz) {
+  if (!wxyz.allFinite() || wxyz.norm() < 1e-10) {
+    throw nb::value_error("The quaternion must be finite and non-zero.");
+  }
+  return Eigen::Quaterniond(wxyz[0], wxyz[1], wxyz[2], wxyz[3]).normalized();
+}
+
+}  // namespace
+
 void pytheia_math_classes(nb::module_& m) {
   m.def("FindQuadraticPolynomialRoots", &theia::FindQuadraticPolynomialRoots,
         nb::arg("polynomial"), nb::arg("real"), nb::arg("imaginary"));
@@ -94,12 +107,6 @@ void pytheia_math_classes(nb::module_& m) {
   // Sophus SE3d bindings
   nb::class_<Sophus::SE3d>(m, "SE3d")
       .def(nb::init<>(), "Default constructor")
-      .def(nb::init<const Sophus::SO3d&, const Eigen::Vector3d&>(),
-           nb::arg("so3"), nb::arg("translation"),
-           "Constructor from SO3 and translation")
-      .def(nb::init<const Eigen::Quaterniond&, const Eigen::Vector3d&>(),
-           nb::arg("quaternion"), nb::arg("translation"),
-           "Constructor from quaternion and translation")
       .def(nb::init<const Eigen::Matrix3d&, const Eigen::Vector3d&>(),
            nb::arg("rotation_matrix"), nb::arg("translation"),
            "Constructor from rotation matrix and translation")
@@ -120,8 +127,11 @@ void pytheia_math_classes(nb::module_& m) {
       .def("log", &Sophus::SE3d::log, "Get Lie algebra (tangent vector)")
       .def("adjoint", &Sophus::SE3d::Adj, "Get adjoint matrix")
       .def("params", &Sophus::SE3d::params, "Get internal parameters")
-      .def("set_quaternion", &Sophus::SE3d::setQuaternion, nb::arg("quat"),
-           "Set quaternion")
+      .def("set_quaternion",
+           [](Sophus::SE3d& se3, const Eigen::Vector4d& quat) {
+             se3.setQuaternion(QuaternionFromWxyz(quat));
+           },
+           nb::arg("quat"), "Set the rotation from a quaternion [w, x, y, z]")
       .def("set_rotation_matrix", &Sophus::SE3d::setRotationMatrix, nb::arg("R"),
            "Set rotation matrix")
       .def("__mul__", [](const Sophus::SE3d& a, const Sophus::SE3d& b) { return a * b; },
@@ -152,9 +162,6 @@ void pytheia_math_classes(nb::module_& m) {
   // Sophus SIM3d bindings
   nb::class_<Sophus::Sim3d>(m, "Sim3d")
       .def(nb::init<>(), "Default constructor")
-      .def(nb::init<const Eigen::Quaterniond&, const Eigen::Vector3d&>(),
-           nb::arg("quaternion"), nb::arg("translation"),
-           "Constructor from quaternion and translation")
       .def("__init__", [](Sophus::Sim3d* self, const Eigen::Matrix3d& rotation_matrix, const Eigen::Vector3d& translation, double scale) {
           Sophus::RxSO3d rxso3(scale, rotation_matrix);
           new (self) Sophus::Sim3d(rxso3, translation);
@@ -173,15 +180,27 @@ void pytheia_math_classes(nb::module_& m) {
       
       .def("matrix", &Sophus::Sim3d::matrix, "Get 4x4 transformation matrix")
       .def("matrix3x4", &Sophus::Sim3d::matrix3x4, "Get 3x4 matrix")
-      .def("quaternion", &Sophus::Sim3d::quaternion, "Get quaternion")
+      .def("quaternion",
+           [](const Sophus::Sim3d& sim3) {
+             // Sophus stores the scale in the norm of the quaternion.
+             const Eigen::Quaterniond q = sim3.quaternion().normalized();
+             return Eigen::Vector4d(q.w(), q.x(), q.y(), q.z());
+           },
+           "Rotation as a unit quaternion [w, x, y, z]; see scale() for the scale")
       .def("translation", [](const Sophus::Sim3d& sim3) { return sim3.translation(); }, "Get translation vector")
       .def("scale", &Sophus::Sim3d::scale, "Get scale factor")
       .def("inverse", &Sophus::Sim3d::inverse, "Get inverse transformation")
       .def("log", &Sophus::Sim3d::log, "Get Lie algebra (tangent vector)")
       .def("adjoint", &Sophus::Sim3d::Adj, "Get adjoint matrix")
       .def("params", &Sophus::Sim3d::params, "Get internal parameters")
-      .def("set_quaternion", &Sophus::Sim3d::setQuaternion, nb::arg("quat"),
-           "Set quaternion")
+      .def("set_quaternion",
+           [](Sophus::Sim3d& sim3, const Eigen::Vector4d& quat) {
+             // setRotationMatrix takes a non-const reference.
+             Eigen::Matrix3d rotation = QuaternionFromWxyz(quat).toRotationMatrix();
+             sim3.setRotationMatrix(rotation);
+           },
+           nb::arg("quat"),
+           "Set the rotation from a quaternion [w, x, y, z]; the scale is kept")
       .def("set_rotation_matrix", &Sophus::Sim3d::setRotationMatrix, nb::arg("R"),
            "Set rotation matrix")
       .def("set_scaled_rotation_matrix", &Sophus::Sim3d::setScaledRotationMatrix, nb::arg("sR"),

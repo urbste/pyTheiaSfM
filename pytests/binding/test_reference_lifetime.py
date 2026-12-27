@@ -228,9 +228,9 @@ def test_mutable_intrinsics_prior_outlives_reconstruction():
     assert prior.image_width == 77
 
 
-def test_variable_poses_are_views_into_the_optimizer():
-    """The dict is a copy, its values are read-only views which keep the
-    optimizer alive."""
+def test_variable_poses_are_copies():
+    """set_variable_reconstruction() clears the map in the optimizer, so the
+    arrays must not point into it."""
     recon, view_id, _ = _recon_with_view_and_track()
     recon.MutableView(view_id).SetIsEstimated(True)
     optimizer = pt.sfm.CrossReconstructionSim3PoseGraphOptimizer()
@@ -238,14 +238,13 @@ def test_variable_poses_are_views_into_the_optimizer():
     poses = optimizer.variable_poses()
     assert list(poses) == [view_id]
     pose = poses[view_id]
-    assert not pose.flags.writeable and not pose.flags.owndata
-    with pytest.raises(ValueError):
-        pose[0] = 100.0
+    assert pose.shape == (7,)
+    expected = pose.copy()
     optimizer.set_initial_variable_poses({view_id: np.arange(7.0) / 10.0})
-    assert np.allclose(pose, np.arange(7.0) / 10.0)
-    del optimizer, recon, poses
-    _collect()
-    assert np.allclose(pose, np.arange(7.0) / 10.0)
+    assert np.array_equal(pose, expected)
+    assert np.allclose(optimizer.variable_poses()[view_id], np.arange(7.0) / 10.0)
+    optimizer.set_variable_reconstruction(recon, [])
+    assert np.array_equal(pose, expected)
 
 
 @pytest.mark.parametrize("accessor", ["GetCameraRig", "MutableCameraRig"])

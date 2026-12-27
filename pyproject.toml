@@ -22,6 +22,22 @@ license-files = [
     "libraries/cereal/include/cereal/external/rapidjson/msinttypes/LICENSE",
     "libraries/cereal/include/cereal/external/rapidxml/license.txt",
 ]
+classifiers = [
+    "Intended Audience :: Science/Research",
+    "Operating System :: POSIX :: Linux",
+    "Programming Language :: C++",
+    "Programming Language :: Python :: 3",
+    "Programming Language :: Python :: 3 :: Only",
+    "Programming Language :: Python :: 3.10",
+    "Programming Language :: Python :: 3.11",
+    "Programming Language :: Python :: 3.12",
+    "Programming Language :: Python :: 3.13",
+    "Programming Language :: Python :: 3.14",
+    "Programming Language :: Python :: 3.15",
+    "Programming Language :: Python :: Implementation :: CPython",
+    "Topic :: Scientific/Engineering :: Image Processing",
+    "Topic :: Scientific/Engineering :: Image Recognition",
+]
 authors = [
     { name = "Steffen Urban", email = "urbste@googlemail.com" },
     { name = "Shengyu Yin", email = "shengyu952014@outlook.com" },
@@ -40,7 +56,7 @@ dev = [
     "pytest",
 ]
 docs = [
-    "mkdocs>=1.6",
+    "mkdocs>=1.6,<2",
     "mkdocs-material>=9.5",
     "pymdown-extensions>=10.0",
 ]

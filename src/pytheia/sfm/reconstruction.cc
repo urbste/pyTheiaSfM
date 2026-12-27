@@ -84,7 +84,11 @@ void BindReconstruction(nb::module_& m) {
            nb::arg("group_id"),
            nb::arg("timestamp"),
            nb::rv_policy::reference_internal)
-      .def("RemoveView", &theia::Reconstruction::RemoveView, nb::arg("view_id"))
+      .def("RemoveView",
+           &theia::Reconstruction::RemoveView,
+           nb::arg("view_id"),
+           "Removes the view. References returned earlier by View() or MutableView()\n"
+           "for this view are invalid afterwards: do not use them again.")
       .def("ViewIds", &theia::Reconstruction::ViewIds)
       .def("NumTracks", &theia::Reconstruction::NumTracks)
       .def("AddTrack",
@@ -101,7 +105,9 @@ void BindReconstruction(nb::module_& m) {
            nb::arg("track"))
       .def("RemoveTrack",
            &theia::Reconstruction::RemoveTrack,
-           nb::arg("track_id"))
+           nb::arg("track_id"),
+           "Removes the track. References returned earlier by Track() or MutableTrack()\n"
+           "for this track are invalid afterwards: do not use them again.")
       .def("TrackIds", &theia::Reconstruction::TrackIds)
       .def("AddObservation",
            &theia::Reconstruction::AddObservation,
@@ -119,19 +125,27 @@ void BindReconstruction(nb::module_& m) {
       .def("View",
            &theia::Reconstruction::View,
            nb::arg("view_id"),
-           nb::rv_policy::reference_internal)
+           nb::rv_policy::reference_internal,
+           "Returns a reference into the reconstruction, not a copy. It is invalid\n"
+           "after RemoveView() of this view: using it then crashes the interpreter.")
       .def("MutableView",
            &theia::Reconstruction::MutableView,
            nb::arg("view_id"),
-           nb::rv_policy::reference_internal)
+           nb::rv_policy::reference_internal,
+           "Returns a reference into the reconstruction, not a copy. It is invalid\n"
+           "after RemoveView() of this view: using it then crashes the interpreter.")
       .def("Track",
            &theia::Reconstruction::Track,
            nb::arg("track_id"),
-           nb::rv_policy::reference_internal)
+           nb::rv_policy::reference_internal,
+           "Returns a reference into the reconstruction, not a copy. It is invalid\n"
+           "after RemoveTrack() of this track: using it then crashes the interpreter.")
       .def("MutableTrack",
            &theia::Reconstruction::MutableTrack,
            nb::arg("track_id"),
-           nb::rv_policy::reference_internal)
+           nb::rv_policy::reference_internal,
+           "Returns a reference into the reconstruction, not a copy. It is invalid\n"
+           "after RemoveTrack() of this track: using it then crashes the interpreter.")
       .def("GetViewsInCameraIntrinsicGroup",
            &theia::Reconstruction::GetViewsInCameraIntrinsicGroup,
            nb::arg("group_id"))

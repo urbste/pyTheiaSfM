@@ -49,6 +49,15 @@ See [Migrating to 2.0](migrating.md) for what to change in existing code.
 - **Native logging.** `theia::SetVlogLevel`, `theia::SetMinLogLevel` and `theia::SetLogSink`, and the environment variables `THEIA_VLOG` and `THEIA_MINLOGLEVEL` (`GLOG_v` and `GLOG_minloglevel` are still honoured). Messages go to stderr. `<glog/logging.h>` and `<gflags/gflags.h>` shims keep existing includes working, and the native apps accept `--v` and `--minloglevel`. See [Logging](building.md#section-logging).
 - **C++ tests build without Ceres**, and 48 more gtest suites are enabled in CMake.
 
+- **Licence texts:** the wheels and the source distribution carry the licences of the code they contain (see [License](license.md)).
+
+### Bindings which could not be used before
+
+- `FeatureMatcherOptions.geometric_verification_options` (`sfm.TwoViewMatchGeometricVerificationOptions`), `sfm.ComputeTripletBaselineRatios` (with the new `sfm.ViewTriplet`) and `sfm.EstimateRadialHomographyMatrix` (returns `sfm.RadialHomographyResult`) can be called.
+- `sfm.BundleAdjuster(options, reconstruction)` can be constructed from Python.
+- `math.Sim3d.quaternion()` returns, and `SE3d.set_quaternion` and `Sim3d.set_quaternion` take, a quaternion `[w, x, y, z]`. The constructor overloads which took unbound C++ types are gone.
+- `CrossReconstructionSim3PoseGraphOptimizer.variable_poses()` returns copies. Before, the arrays pointed into the optimizer and dangled after `set_variable_reconstruction`.
+
 ### Python bindings: nanobind
 
 The bindings moved from pybind11 to [nanobind](https://nanobind.readthedocs.io) 3.1.0. Module, class, method and argument names are unchanged.
@@ -133,6 +142,8 @@ Position estimators and `TrackEstimator` now keep the `Reconstruction` they were
 - **Estimating a reconstruction again**: the global and hybrid estimators aborted the process (failed CHECK) on a reconstruction that already had estimated views; they now reconstruct it from scratch. The incremental estimator registered only two views when it was given estimated views without enough estimated points, and did not take already estimated views into account in bundle adjustment.
 - **`TwoViewInfo.visibility_score`** was computed from an empty inlier set by `EstimateTwoViewInfo` (so it was 0 whenever the image size was known), and was not initialized by the constructor.
 - **Incremental estimator**: `min_num_absolute_pose_inliers` below 30 had little effect, because a view was only tried once it observed 30 points. The option now sets that limit too.
+- **Reading reconstructions**: `ReadReconstruction` crashed on files written before August 2025, because orientation priors had been added to the format without a new version number. These files load again. Truncated or corrupt reconstruction, view graph and match files are now reported as an error (`False`) instead of crashing or raising.
+- **`Reconstruction.AddView(name, timestamp)`** could put the view into an existing camera intrinsics group, so that it silently shared the intrinsics of another camera: after views had been added with explicit group ids, and after reading a reconstruction from a file. It now always gets a new group.
 - **Native bundle adjustment with variable intrinsics**: an observation which the camera model cannot project (e.g. a point behind a `DOUBLE_SPHERE` camera) is now skipped, together with its depth prior, and the solver takes no step which adds such observations. Before, one of them in a variable track dropped the cost of 512 or more tracks, so that the solver could report a cost of 0, reject every step and still report success; one in a constant track made the cost infinite.
 - **RANSAC with bad input**: `LMed` found no inliers when the median residual was zero, `PROSAC` read past the data when it had as many data as the sample size, the radial distortion absolute pose crashed on coinciding or NaN points, and `EstimateRadialHomographyMatrix` raised `TypeError` because its result type had no Python binding.
 - **Hybrid estimator**: a view graph without edges aborted the process; it now returns `success = False`, as it does when fewer than 2 views were estimated.

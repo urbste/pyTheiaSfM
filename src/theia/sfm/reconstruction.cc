@@ -116,10 +116,7 @@ ViewId Reconstruction::ViewIdFromTimestamp(const double& timestamp_s) const {
 
 ViewId Reconstruction::AddView(const std::string& view_name,
                                const double timestamp) {
-  const ViewId view_id =
-      AddView(view_name, next_camera_intrinsics_group_id_, timestamp);
-  ++next_camera_intrinsics_group_id_;
-  return view_id;
+  return AddView(view_name, next_camera_intrinsics_group_id_, timestamp);
 }
 
 ViewId Reconstruction::AddView(const std::string& view_name,
@@ -180,6 +177,9 @@ ViewId Reconstruction::AddViewWithSharedTimestamp(
   // Add this view to the camera intrinsics group, and vice versa.
   view_id_to_camera_intrinsics_group_id_.emplace(next_view_id_, group_id);
   camera_intrinsics_groups_[group_id].emplace(next_view_id_);
+  // A view added without a group must not join a group chosen by the caller.
+  next_camera_intrinsics_group_id_ =
+      std::max(next_camera_intrinsics_group_id_, group_id + 1);
 
   ++next_view_id_;
   return next_view_id_ - 1;

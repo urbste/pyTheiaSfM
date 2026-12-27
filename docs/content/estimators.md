@@ -87,11 +87,13 @@ Two overloads exist in C++; pyTheia exposes them as two functions:
 
 ---
 
-### `EstimateSimilarityTransformation2D3D` (C++ only) {#estimate-similarity-2d3d}
+### `EstimateSimilarityTransformation2D3D` {#estimate-similarity-2d3d}
 
 **Header:** [`estimate_similarity_transformation_2d_3d.h`](https://github.com/urbste/pyTheiaSfM/blob/master/src/theia/sfm/estimators/estimate_similarity_transformation_2d_3d.h)
 
-Like the multi-camera rigid case, but estimates a **7-DOF similarity** (gDLS / scale). **Not** currently exposed in pyTheia; use from C++ when aligning reconstructions at unknown scale. Cite *gDLS* (Sweeney et al., ECCV 2014) per the header.
+Like the multi-camera rigid case, but estimates a **7-DOF similarity** (gDLS / scale). Use it to align reconstructions of unknown relative scale. The method is [gDLS](bibliography.md#SweeneyGDLS).
+
+**Returns:** `(success, SimilarityTransformation, RansacSummary)`.
 
 ---
 

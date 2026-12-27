@@ -44,6 +44,7 @@
 #include "theia/sfm/estimators/estimate_uncalibrated_relative_pose.h"
 #include "theia/sfm/estimators/estimators_wrapper.h"
 #include "theia/sfm/pose/generalized_ray_correspondence.h"
+#include "theia/sfm/pose/six_point_radial_distortion_homography.h"
 #include "theia/sfm/twoview_info.h"
 
 namespace pytheia {
@@ -241,6 +242,10 @@ void BindRansacEstimators(nb::module_& m) {
   m.def("EstimateHomography", theia::EstimateHomographyWrapper,
         nb::arg("ransac_params"), nb::arg("ransac_type"),
         nb::arg("correspondences"), ReleaseGil());
+  nb::class_<theia::RadialHomographyResult>(m, "RadialHomographyResult")
+      .def_ro("H", &theia::RadialHomographyResult::H)
+      .def_ro("l1", &theia::RadialHomographyResult::l1)
+      .def_ro("l2", &theia::RadialHomographyResult::l2);
   m.def("EstimateRadialHomographyMatrix",
         theia::EstimateRadialHomographyMatrixWrapper,
         nb::arg("ransac_params"), nb::arg("ransac_type"),

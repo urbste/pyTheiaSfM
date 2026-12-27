@@ -42,6 +42,7 @@
 #include "theia/sfm/camera_intrinsics_prior.h"
 #include "theia/sfm/estimate_twoview_info.h"
 #include "theia/sfm/sfm_wrapper.h"
+#include "theia/sfm/two_view_match_geometric_verification.h"
 #include "theia/sfm/twoview_info.h"
 
 namespace pytheia {
@@ -77,6 +78,30 @@ nb::object NewArray(nb::tuple shape, const char* dtype, T** data) {
 }  // namespace
 
 void BindTwoView(nb::module_& m) {
+  nb::class_<theia::TwoViewMatchGeometricVerification::Options>(
+      m, "TwoViewMatchGeometricVerificationOptions")
+      .def(nb::init<>())
+      .def_rw("estimate_twoview_info_options",
+              &theia::TwoViewMatchGeometricVerification::Options::estimate_twoview_info_options)
+      .def_rw("min_num_inlier_matches",
+              &theia::TwoViewMatchGeometricVerification::Options::min_num_inlier_matches)
+      .def_prop_rw("guided_matching",
+                   BoolGetter(&theia::TwoViewMatchGeometricVerification::Options::guided_matching),
+                   BoolSetter(&theia::TwoViewMatchGeometricVerification::Options::guided_matching))
+      .def_rw("guided_matching_max_distance_pixels",
+              &theia::TwoViewMatchGeometricVerification::Options::guided_matching_max_distance_pixels)
+      .def_rw("guided_matching_lowes_ratio",
+              &theia::TwoViewMatchGeometricVerification::Options::guided_matching_lowes_ratio)
+      .def_prop_rw("bundle_adjustment",
+                   BoolGetter(&theia::TwoViewMatchGeometricVerification::Options::bundle_adjustment),
+                   BoolSetter(&theia::TwoViewMatchGeometricVerification::Options::bundle_adjustment))
+      .def_rw("triangulation_max_reprojection_error",
+              &theia::TwoViewMatchGeometricVerification::Options::triangulation_max_reprojection_error)
+      .def_rw("min_triangulation_angle_degrees",
+              &theia::TwoViewMatchGeometricVerification::Options::min_triangulation_angle_degrees)
+      .def_rw("final_max_reprojection_error",
+              &theia::TwoViewMatchGeometricVerification::Options::final_max_reprojection_error);
+
   nb::class_<theia::EstimateTwoViewInfoOptions>(m, "EstimateTwoViewInfoOptions")
       .def(nb::init<>())
       .def_rw("ransac_type",
