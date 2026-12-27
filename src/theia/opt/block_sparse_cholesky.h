@@ -18,6 +18,7 @@
 #include <cmath>
 #include <cstdint>
 #include <cstring>
+#include <thread>
 #include <type_traits>
 #include <vector>
 
@@ -1474,8 +1475,9 @@ class BlockSparseCholesky {
   }
 
   // In-place left-looking Block Cholesky: L L^T = P A P^T.
-  // Supports multi-threaded elimination-tree wavefront + parallel contributor
-  // reduction on dense top-of-tree supernodes when num_threads > 1.
+  // With num_threads > 1, ARM64 runs FactorizeInOrder; elsewhere the columns
+  // of an elimination-tree level run in parallel, and the contributors of wide
+  // columns are reduced in parallel.
   bool Factorize(int num_threads = 1) {
     if (!analyzed_ || n_ == 0) return false;
 
@@ -1485,6 +1487,9 @@ class BlockSparseCholesky {
     if (num_threads <= 1 || level_cols_.empty() || n_ < 32) {
       return FactorizeSequential(use_avx512, use_avx2, /*ic0=*/false);
     }
+#if THEIA_BSC_ARM64_NEON
+    return FactorizeInOrder(num_threads);
+#else
 
     const int max_thr = std::max(1, num_threads);
     std::atomic<bool> ok{true};
@@ -1524,6 +1529,7 @@ class BlockSparseCholesky {
       }
     }
     return ok.load(std::memory_order_relaxed);
+#endif
   }
 
   // Zero-fill-in Incomplete Block Cholesky IC(0) factorization (for PCG).
@@ -1648,6 +1654,66 @@ class BlockSparseCholesky {
     level_cols_.assign(max_lv + 1, {});
     for (int c = 0; c < n_; ++c) level_cols_[level[c]].push_back(c);
   }
+
+#if THEIA_BSC_ARM64_NEON
+  // Left-looking factorization in one parallel region: each thread takes the
+  // next column in elimination-tree level order and applies its contributors
+  // in ascending order, waiting for those that are not finished. No thread
+  // waits at a barrier or for a slice of a slower core. The operations on each
+  // block are those of FactorizeSingleColumn, so the result does not depend on
+  // the thread count.
+  bool FactorizeInOrder(const int num_threads) {
+    std::vector<int> order;
+    order.reserve(n_);
+    for (const auto& wave : level_cols_) {
+      order.insert(order.end(), wave.begin(), wave.end());
+    }
+    std::vector<std::atomic<bool>> done(n_);
+    for (auto& d : done) d.store(false, std::memory_order_relaxed);
+    std::atomic<int> next{0};
+    std::atomic<bool> ok{true};
+    const auto worker = [&](const size_t) {
+      std::vector<int> row_to_slot(n_, -1);
+      constexpr int kCTStride = detail::PretransposeStride<B>();
+      alignas(64) Scalar CT[B * kCTStride];
+      for (int o; (o = next.fetch_add(1, std::memory_order_relaxed)) < n_;) {
+        const int j = order[o];
+        const int j_start = col_ptr_[j];
+        const int j_end = col_ptr_[j + 1];
+        for (int idx = j_start; idx < j_end; ++idx) {
+          row_to_slot[row_idx_[idx]] = idx;
+        }
+        for (const auto& dep : col_deps_[j]) {
+          for (int spin = 0; !done[dep.col].load(std::memory_order_acquire);
+               ++spin) {
+            if (!ok.load(std::memory_order_relaxed)) return;
+#if defined(__GNUC__) || defined(__clang__)
+            if (spin < 2000) {
+              __asm__ __volatile__("yield");
+              continue;
+            }
+#endif
+            std::this_thread::yield();
+          }
+          const Scalar* L_jk =
+              values_.data() + static_cast<size_t>(dep.pos) * kBlockElems;
+          detail::PretransposeBlock<Scalar, B>(L_jk, CT);
+          detail::UpdateContributorRange<Scalar, B, /*kCheckSkip=*/false>(
+              values_.data(), values_.data(), CT, row_idx_.data(),
+              row_to_slot.data(), dep.pos, col_ptr_[dep.col + 1],
+              /*use_avx512=*/false, /*use_avx2=*/false);
+        }
+        if (!FactorizeDiagAndOff(j, /*use_avx2=*/false)) {
+          ok.store(false, std::memory_order_relaxed);
+          return;
+        }
+        done[j].store(true, std::memory_order_release);
+      }
+    };
+    theia::ParallelFor(num_threads, static_cast<size_t>(num_threads), worker);
+    return ok.load(std::memory_order_relaxed);
+  }
+#endif
 
   bool FactorizeDiagAndOff(const int j, const bool use_avx2) {
     (void)use_avx2;
