@@ -34,6 +34,7 @@ class Solver {
     MinimizerType minimizer_type = TRUST_REGION;
     TrustRegionStrategyType trust_region_strategy_type = LEVENBERG_MARQUARDT;
     LinearSolverType linear_solver_type = SPARSE_NORMAL_CHOLESKY;
+    // Accepted but ignored.
     PreconditionerType preconditioner_type = JACOBI;
     VisibilityClusteringType visibility_clustering_type = CANONICAL_VIEWS;
     DenseLinearAlgebraLibraryType dense_linear_algebra_library_type = EIGEN;
@@ -58,6 +59,7 @@ class Solver {
     double eta = 1e-1;
 
     bool jacobi_scaling = true;
+    // The next three are accepted but ignored.
     bool use_inner_iterations = false;
     bool use_mixed_precision_solves = false;
     int max_num_refinement_iterations = 0;

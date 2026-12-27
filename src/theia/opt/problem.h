@@ -147,7 +147,7 @@ class Problem {
     std::vector<double*> parameter_blocks;
     std::vector<ResidualBlockId> residual_blocks;
     bool apply_loss_function = true;
-    int num_threads = 1;
+    int num_threads = 1;  // Accepted but ignored.
   };
 
   Problem() : options_() {}
