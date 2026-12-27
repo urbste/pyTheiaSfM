@@ -19,8 +19,7 @@ pytheia.pytheia.sfm.Camera.ProjectPoint$:
     def ProjectPoint(self, point: numpy.typing.ArrayLike) -> tuple[float, Annotated[NDArray[numpy.float64], dict(shape=(2), order='C')]]:
         """point is a 3 vector or a homogeneous 4 vector."""
 
-# The overloads which take Sophus::SO3 or Eigen::Quaternion objects cannot be
-# called: neither type is bound.
+# The array overloads of the constructors.
 pytheia.pytheia.math.SE3d.__init__$:
     \from typing import overload
     @overload
@@ -47,18 +46,3 @@ pytheia.pytheia.math.Sim3d.__init__$:
 
     @overload
     def __init__(self, tangent_vector: numpy.typing.ArrayLike) -> None: ...
-
-# Left out: these always raise TypeError because a type in their signature is
-# not bound.
-pytheia.pytheia.math.(SE3d|Sim3d).set_quaternion$:
-
-pytheia.pytheia.math.Sim3d.quaternion$:
-
-pytheia.pytheia.matching.FeatureMatcherOptions.geometric_verification_options$:
-
-pytheia.pytheia.sfm.ComputeTripletBaselineRatios$:
-
-# theia::RadialHomographyResult is not bound.
-pytheia.pytheia.sfm.EstimateRadialHomographyMatrix$:
-    \from collections.abc import Iterable
-    def EstimateRadialHomographyMatrix(ransac_params: pytheia.pytheia.solvers.RansacParameters, ransac_type: RansacType, normalized_correspondences: Iterable[RadialDistortionFeatureCorrespondence]) -> tuple[bool, object, pytheia.pytheia.solvers.RansacSummary]: ...
