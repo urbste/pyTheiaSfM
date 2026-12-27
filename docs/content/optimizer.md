@@ -181,9 +181,9 @@ The Schur types need a `linear_solver_ordering` with at least two groups, where 
 
 ## Performance design {#optimizer-performance}
 
-* **Batching.** With AVX2 and FMA the projection and its Jacobians are evaluated for four observations at once, taken across tracks since most tracks are short. All 11 non-orthographic camera models are covered.
-* **Run-time dispatch.** One binary serves all x86-64 processors: AVX-512 kernels for the Cholesky factorizations where available, AVX2+FMA for the residual loops, scalar code otherwise. On ARM64 NEON is used for the Schur complement and the Cholesky factorization only; projection, residuals, Jacobians and the whole BAL solver are scalar. The ARM64 build compiles, but no test has run on an ARM device yet.
-* **Same result.** The SIMD and scalar code agree up to rounding, not bit for bit. `THEIA_DISABLE_AVX2_BA=1` (read once per process) selects the scalar code of the bundle adjusters; it does not affect the block-sparse Cholesky.
+* **Batching.** With AVX2 and FMA, or NEON on ARM64, the projection and its Jacobians are evaluated for four observations at once, taken across tracks since most tracks are short. All 11 non-orthographic camera models are covered.
+* **Run-time dispatch.** One binary serves all x86-64 processors: AVX-512 kernels for the Cholesky factorizations where available, AVX2+FMA for the residual loops, scalar code otherwise. On ARM64 NEON is always available and used for the same loops.
+* **Same result.** The SIMD and scalar code agree up to rounding, not bit for bit. `THEIA_DISABLE_AVX2_BA=1` on x86-64 or `THEIA_DISABLE_NEON_BA=1` on ARM64 (read once per process) selects the scalar code of the bundle adjusters; it does not affect the block-sparse Cholesky.
 * **Threads.** The specialised solvers use the persistent pool of `theia::ParallelFor`. The work is split into chunks whose number depends on `num_threads`, so results with different thread counts can differ in the last digits. `theia::opt` starts its own threads and only for problems with at least 256 residual blocks.
 * **Memory.** The BAL solver stores the Jacobians for up to 8 million observations and recomputes them above that (override with `THEIA_BAL_MAX_CACHED_OBS`).
 
@@ -314,4 +314,4 @@ The names are alike, but it is not a full replacement.
 * The specialised solvers support the problem types of the dispatch table and nothing else; custom residuals need `theia::opt`, which is not tuned for large bundle adjustment.
 * Observations which cannot be projected at the start are left out of the cost of the specialised solvers, so compare the reprojection errors and inlier counts after adjusting data with many points near or behind cameras.
 * PCG solves the linear system only approximately, so iteration counts differ from a direct solve.
-* ARM64 is untested on a device.
+* ARM64 has been tested on one Android phone only, not on ARM Linux or macOS.

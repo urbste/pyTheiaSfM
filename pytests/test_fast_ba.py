@@ -467,7 +467,11 @@ def simd_results(tmp_path_factory):
     results = []
     for disable in ("0", "1"):
         path = tmp_path_factory.mktemp("simd") / f"{disable}.npz"
-        env = dict(os.environ, THEIA_DISABLE_AVX2_BA=disable)
+        env = dict(
+            os.environ,
+            THEIA_DISABLE_AVX2_BA=disable,
+            THEIA_DISABLE_NEON_BA=disable,
+        )
         env["PYTHONPATH"] = os.pathsep.join(p for p in sys.path if p)
         env.pop("THEIA_MINLOGLEVEL", None)
         run = subprocess.run(
@@ -479,6 +483,7 @@ def simd_results(tmp_path_factory):
         assert run.returncode == 0, run.stderr[-4000:]
         if disable == "1":
             assert "AVX2+FMA" not in run.stderr
+            assert "NEON" not in run.stderr
             assert "scalar" in run.stderr
         results.append(np.load(path))
     return results
