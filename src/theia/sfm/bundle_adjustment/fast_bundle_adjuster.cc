@@ -1286,10 +1286,7 @@ inline bool InvSym3x3(const double H[6], double inv[6]) {
   const double c01 = c * e - b * f;
   const double c02 = b * e - c * d;
   const double det = a * c00 + b * c01 + c * c02;
-  // Positive leading minors: a test independent of the scale of the block.
-  if (!(a > 0.0 && a * d - b * b > 0.0 &&
-        det > std::numeric_limits<double>::min()) ||
-      !std::isfinite(det)) {
+  if (!(det > std::numeric_limits<double>::min()) || !std::isfinite(det)) {
     return false;
   }
   const double id = 1.0 / det;
@@ -1299,7 +1296,10 @@ inline bool InvSym3x3(const double H[6], double inv[6]) {
   inv[3] = (a * f - c * c) * id;
   inv[4] = (b * c - a * e) * id;
   inv[5] = (a * d - b * b) * id;
-  return true;
+  // With det > 0: positive leading minors, a test independent of the scale of
+  // the block. Tested on the result, so that the rounding of the inverse does
+  // not change with FMA.
+  return a > 0.0 && inv[5] > 0.0;
 }
 
 // ============================================================================
