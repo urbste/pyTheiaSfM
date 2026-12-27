@@ -284,5 +284,54 @@ def test_covariance_of_view_with_constant_part(constant, several):
         assert np.all(np.linalg.eigvalsh(cov[free, free]) > 0.0)
 
 
+def _constant_view_depth(backend, use_depth_priors):
+    """Only the constant views have depth priors."""
+    recon, vids, tids = _scene(depth=range(150))
+    for vid in vids[2:]:
+        for tid in tids:
+            feature = recon.View(vid).GetFeature(tid)
+            feature.depth_prior = 0.0
+            recon.MutableView(vid).UpdateFeature(tid, feature)
+    opts = _options(backend)
+    opts.use_depth_priors = use_depth_priors
+    opts.robust_loss_width_depth_prior = 1.0
+    return pt.sfm.BundleAdjustPartialViewsConstant(
+        opts, vids[2:], vids[:2], recon
+    )
+
+
+def test_depth_priors_of_constant_views():
+    without = _constant_view_depth("GENERAL", False)
+    general = _constant_view_depth("GENERAL", True)
+    native = _constant_view_depth("FAST_NATIVE", True)
+    assert general.success
+    assert general.initial_cost > 2.0 * without.initial_cost
+    assert general.initial_cost == pytest.approx(native.initial_cost, rel=1e-9)
+
+
+@pytest.mark.xfail(
+    strict=True,
+    reason="The GENERAL depth prior residual is w * z - d, not z - d, for a "
+    "homogeneous point (X, w).",
+)
+def test_depth_priors_with_homogeneous_points_converge_as_native():
+    general = _constant_view_depth("GENERAL", True)
+    native = _constant_view_depth("FAST_NATIVE", True)
+    assert general.final_cost == pytest.approx(native.final_cost, rel=1e-3)
+
+
+def test_depth_priors_refine_a_track():
+    def solve(use_depth_priors):
+        recon, _, tids = _scene(depth=range(150))
+        opts = _options("GENERAL")
+        opts.use_depth_priors = use_depth_priors
+        opts.robust_loss_width_depth_prior = 1.0
+        summary = pt.sfm.BundleAdjustTrack(recon, opts, tids[0])
+        assert summary.success
+        return summary.initial_cost
+
+    assert solve(True) > 2.0 * solve(False)
+
+
 if __name__ == "__main__":
     _worker(sys.argv[1])

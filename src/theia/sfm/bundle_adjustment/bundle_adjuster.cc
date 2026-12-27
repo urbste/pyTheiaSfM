@@ -270,6 +270,12 @@ void BundleAdjuster::AddTrack(const TrackId track_id) {
     const CameraIntrinsicsGroupId intrinsics_group_id =
         reconstruction_->CameraIntrinsicsGroupIdFromViewId(view_id);
     potentially_constant_camera_intrinsics_groups_.emplace(intrinsics_group_id);
+
+    // The depth prior of a constant view constrains the point.
+    if (options_.use_depth_priors && feature->depth_prior() != 0.0 &&
+        feature->depth_prior_variance() > 0.0) {
+      AddDepthPriorErrorResidual(*feature, camera, track);
+    }
   }
 
   SetTrackVariable(track_id);
