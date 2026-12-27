@@ -40,6 +40,7 @@
 #include <cereal/types/utility.hpp>
 #include <cereal/types/vector.hpp>
 #include <cstdlib>
+#include <exception>
 #include <fstream>  // NOLINT
 #include <glog/logging.h>
 #include <iostream>  // NOLINT
@@ -159,11 +160,19 @@ bool InMemoryFeaturesAndMatchesDatabase::ReadFromFile(
   std::vector<ImagePairMatch> matches;
   std::vector<std::string> view_names;
   std::vector<CameraIntrinsicsPrior> camera_intrinsics_prior;
-  {
+  try {
     cereal::PortableBinaryInputArchive input_archive(matches_reader);
     input_archive(view_names, camera_intrinsics_prior, matches);
+  } catch (const std::exception& e) {
+    LOG(ERROR) << "Could not read matches from " << filepath << ": "
+               << e.what();
+    return false;
   }
-  CHECK_EQ(view_names.size(), camera_intrinsics_prior.size());
+  if (view_names.size() != camera_intrinsics_prior.size()) {
+    LOG(ERROR) << "Could not read matches from " << filepath
+               << ": the numbers of views and intrinsics priors differ.";
+    return false;
+  }
 
   matches_.reserve(matches.size());
   for (const auto& match : matches) {

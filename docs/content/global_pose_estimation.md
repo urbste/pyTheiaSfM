@@ -136,6 +136,7 @@ These files support the estimators above (cost functions, internal IRLS / L1 blo
 
 ## See also {#global-pose-see-also}
 
+- [Methods in 2.0](methods.md) — all methods with their options and references  
 - [SfM](sfm.md) — `GlobalReconstructionEstimator`, view-graph filtering, full global pipeline  
 - [Estimators](estimators.md) — robust **two-view** models feeding `TwoViewInfo`  
 - [Ransac](ransac.md) — sample consensus used upstream of global pose  

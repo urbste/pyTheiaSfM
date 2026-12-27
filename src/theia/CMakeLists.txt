@@ -280,6 +280,10 @@ set(THEIA_LIBRARY_DEPENDENCIES
   stlplus3
   Threads::Threads
 )
+if (ANDROID)
+  # miniglog writes to logcat through liblog.
+  list(APPEND THEIA_LIBRARY_DEPENDENCIES log)
+endif (ANDROID)
 
 
 if (PYTHON_BUILD)

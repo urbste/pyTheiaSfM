@@ -1,6 +1,6 @@
 # Bundle adjustment {#documentation-bundle-adjustment}
 
-**Bundle adjustment (BA)** jointly refines **camera poses (and optionally intrinsics)** and **3D points** by minimizing **reprojection error** (and optional priors), with solvers that are part of pyTheia (see [Solver backends](#ba-backend)). In Theia this is centered on **`BundleAdjustmentOptions`**, **`BundleAdjustmentSummary`**, and high-level functions that take a **`Reconstruction`**.
+**Bundle adjustment (BA)** jointly refines **camera poses (and optionally intrinsics)** and **3D points** by minimizing **reprojection error** (and optional priors), with solvers that are part of pyTheia (see [Solver backends](#ba-backend) and [The native optimizer](optimizer.md)). In Theia this is centered on **`BundleAdjustmentOptions`**, **`BundleAdjustmentSummary`**, and high-level functions that take a **`Reconstruction`**.
 
 C++: [`src/theia/sfm/bundle_adjustment/bundle_adjustment.h`](https://github.com/urbste/pyTheiaSfM/blob/master/src/theia/sfm/bundle_adjustment/bundle_adjustment.h), incremental builder [`bundle_adjuster.h`](https://github.com/urbste/pyTheiaSfM/blob/master/src/theia/sfm/bundle_adjustment/bundle_adjuster.h).
 
@@ -24,7 +24,7 @@ Optional **priors** in **`BundleAdjustmentOptions`**: position, orientation, gra
 | `BundleAdjustReconstructionWithConstantTracks` | Full BA on all estimated views and tracks, but **holds the given track IDs fixed** (control points). Useful when importing 3D points from another reconstruction to pin cameras into that frame through reprojection while the points themselves do not move. |
 | `BundleAdjustReconstructionWithRelativePoseEdges` | Full BA (cameras + points + reprojection + view priors) **plus** optional **SE3 relative pose-to-pose edges** between view pairs. See [Relative pose edges](#ba-relative-pose-edges). |
 | `BundleAdjustView` / `BundleAdjustViews` | Local BA around one or more views. |
-| `BundleAdjustTrack` / `BundleAdjustTracks` | Refine selected tracks (and connected cameras). |
+| `BundleAdjustTrack` / `BundleAdjustTracks` | Refine selected tracks; the cameras are held constant. |
 | `BundleAdjustTwoViewsAngular` | Specialized **two-view** angular / relative adjustment. |
 
 Variants suffixed with **`WithCov`** return **empirical covariance** blocks for tracks or views (C++ overloads wrapped in Python).
@@ -37,11 +37,11 @@ Defaults below are from [`bundle_adjustment.h`](https://github.com/urbste/pyThei
 
 | `BundleAdjustmentBackend` | Meaning |
 |---------------------------|---------|
-| `AUTO` | **Default.** Uses `FAST_NATIVE` when the problem is eligible, else `GENERAL`. |
-| `FAST_NATIVE` | `FastBundleAdjuster`, a CPU solver specialized for cameras and points. Also falls back to `GENERAL` when the options or the camera graph are outside its fast path (e.g. inverse depth, orthographic cameras, or a graph wider than `fast_ba_max_avg_bandwidth`, default `64`, with more than 128 free cameras). |
+| `AUTO` | **Default.** Uses a specialised native solver when the problem is eligible, else `GENERAL`. |
+| `FAST_NATIVE` | Same behaviour as `AUTO`. The specialised CPU solvers cover fixed intrinsics, variable intrinsics and camera rigs. |
 | `GENERAL` | The general `theia::opt` solver with full feature support. `CERES` is an alias of this value, kept for backward compatibility. |
 
-The fast path is tried by the reconstruction-level `BundleAdjust*` functions (full, partial, constant-track, relative-pose-edge and rig variants). The `BundleAdjuster` class always uses `GENERAL`. Both solvers run on the CPU.
+Which solver runs for which problem, and what makes a specialised solver decline it (inverse depth, orthographic cameras, points at infinity, rig intrinsics), is listed in [The native optimizer](optimizer.md#optimizer-dispatch). The width of the camera graph (`fast_ba_max_avg_bandwidth`, default `64`) selects the linear solver inside the specialised solver; it does not cause a fallback. The `BundleAdjuster` class and the per-view, per-track and covariance functions always use `GENERAL`. All solvers run on the CPU.
 
 ### Linear solver (`linear_solver_type`) {#ba-linear-solver-type}
 
@@ -57,7 +57,7 @@ Exposed as **`LinearSolverType`** in Python. The table describes the `GENERAL` s
 | `ITERATIVE_SCHUR` | Iterative Schur with preconditioned conjugate gradients, for **very large** camera counts. |
 | `CGNR` | Conjugate gradients on the normal equations. |
 
-In `FAST_NATIVE`, `ITERATIVE_SCHUR` selects the iterative solver; otherwise it chooses the factorization itself.
+The specialised solvers only look at whether this is `ITERATIVE_SCHUR`, which selects conjugate gradients; otherwise they choose the factorization themselves.
 
 ### Preconditioner and visibility clustering {#ba-preconditioner-type}
 
@@ -262,8 +262,10 @@ Notes:
 | `gradient_tolerance` | `1e-10` | Gradient norm tolerance. |
 | `parameter_tolerance` | `1e-8` | Step tolerance. |
 | `max_trust_region_radius` | `1e12` | Trust-region radius cap. |
-| `use_mixed_precision_solves` | `false` | Mixed-precision solves in `FAST_NATIVE`; no effect in `GENERAL`. |
+| `use_mixed_precision_solves` | `false` | Single precision linear solves in the specialised solvers; no effect in `GENERAL`. |
 | `max_num_refinement_iterations` | `2` | Accepted for compatibility; has no effect. |
+
+`gradient_tolerance`, `parameter_tolerance` and `max_trust_region_radius` apply to `GENERAL`. The specialised solvers do not use the last two, and only the BAL solver uses `gradient_tolerance`. The exact termination tests are in [The native optimizer](optimizer.md#optimizer-lm).
 
 ### Full field list (quick reference) {#ba-options-quick-ref}
 
@@ -302,6 +304,10 @@ Notes:
 | `use_depth_priors` | `false` |
 | `orthographic_camera` | `false` |
 | `use_gravity_priors` | `false` |
+| `gravity_prior_error_type` | `DIRECTION_CROSS` |
+| `gravity_world_direction` | `(0, 0, -1)` |
+| `use_point_priors` | `false` |
+| `robust_loss_width_point_prior` | `0.0` |
 
 ## `TwoViewBundleAdjustmentOptions` {#two-view-ba-options}
 
@@ -332,6 +338,7 @@ When you use **incremental / global / hybrid** reconstruction, bundle adjustment
 | `max_num_iterations` | BA iteration cap (default **50** in reconstruction options). |
 | `use_inner_iterations` | Passed through (stored as `int` in the struct). |
 | `optimize_for_forward_facing_trajectory` | Passed through. |
+| `use_mixed_precision_solves` | Passed through. |
 | `num_threads` | Sets BA **`num_threads`**. |
 
 **Scheduling / quality trade-offs** (do not map 1:1 to a single `BundleAdjustmentOptions` field):
@@ -399,10 +406,8 @@ opts.use_position_priors = True
 opts.use_orientation_priors = True
 opts.use_homogeneous_point_parametrization = True
 opts.loss_function_type = pt.sfm.LossFunctionType.HUBER
-# Relative edges couple two camera blocks; prefer SPARSE_SCHUR + EIGEN_SPARSE
-# for large problems (inner iterations are disabled automatically when edges are present).
+# Relative edges couple two camera blocks. SPARSE_SCHUR (default) suits them.
 opts.linear_solver_type = pt.sfm.LinearSolverType.SPARSE_SCHUR
-opts.sparse_linear_algebra_library_type = pt.sfm.SparseLinearAlgebraLibraryType.EIGEN_SPARSE
 
 summary = pt.sfm.BundleAdjustReconstructionWithRelativePoseEdges(opts, edges, reconstruction)
 ```
@@ -445,6 +450,7 @@ Only **estimated** views and tracks are added; unestimated tracks (e.g. after a 
 - `success` — optimization ran without a solver **failure** (does **not** guarantee geometric quality).
 - `initial_cost` / `final_cost`
 - `setup_time_in_seconds` / `solve_time_in_seconds`
+- `num_iterations` — Levenberg-Marquardt iterations
 
 Always inspect **reprojection errors** and **inlier counts** in the reconstruction after BA.
 

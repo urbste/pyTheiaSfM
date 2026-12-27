@@ -502,7 +502,8 @@ class PagedIdMap {
     cereal::size_type count = 0;
     ar(cereal::make_size_tag(count));
     clear();
-    reserve(static_cast<size_t>(count));
+    // The size of a corrupt file must not cause a huge allocation.
+    reserve(static_cast<size_t>(std::min<cereal::size_type>(count, 1 << 20)));
     for (cereal::size_type i = 0; i < count; ++i) {
       IdType key;
       ValueType value;
@@ -713,6 +714,12 @@ class Reconstruction {
          rig_timestamp_to_capture_id_);
     }
     if constexpr (Archive::is_loading::value) {
+      // The next free group id is not part of the format.
+      next_camera_intrinsics_group_id_ = 0;
+      for (const auto& group : camera_intrinsics_groups_) {
+        next_camera_intrinsics_group_id_ =
+            std::max(next_camera_intrinsics_group_id_, group.first + 1);
+      }
       // Version 2+ does not store Track::view_ids_; they are the inverse of the
       // views' feature maps and are rebuilt here.
       if (version >= 2) {

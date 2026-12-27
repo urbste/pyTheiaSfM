@@ -10,9 +10,9 @@ This page describes practical performance considerations for **pyTheia** (the Py
 
 ## Linear algebra and native optimization backend
 
-Bundle adjustment and nonlinear pose/position estimators use pyTheia's **native optimization backend** (`theia::opt` + SIMD `FastBundleAdjuster`) built on **Eigen 5.0+** — with **no Ceres Solver or SuiteSparse dependency**.
+Bundle adjustment and nonlinear pose/position estimators use pyTheia's **[native optimizer](optimizer.md)** (`theia::opt` + SIMD bundle adjusters) built on **Eigen 5.0+** — with **no Ceres Solver or SuiteSparse dependency**.
 
-- **`FastBundleAdjuster`** and **`BlockSparseCholesky`** provide runtime-dispatched AVX2+FMA / AVX-512F (x86-64) and ARM64 NEON register-blocked outer-product Schur-complement / pre-transposed Cholesky and vectorized TRSM kernels for fast CPU bundle adjustment without GPL SuiteSparse or external BLAS/LAPACK requirements (up to **4.2×** faster Cholesky factorization on 500-camera BA Schur complements than the initial block-Cholesky kernels).
+- The **bundle adjusters** and **`BlockSparseCholesky`** provide runtime-dispatched AVX2+FMA / AVX-512F (x86-64) and ARM64 NEON register-blocked outer-product Schur-complement / pre-transposed Cholesky and vectorized TRSM kernels for fast CPU bundle adjustment without GPL SuiteSparse or external BLAS/LAPACK requirements (up to **4.2×** faster Cholesky factorization on 500-camera BA Schur complements than the initial block-Cholesky kernels).
 - **GLOMAP and nonlinear position estimators** use analytic Jacobians, including for rig constraints.
 - **Global rotation averaging (`RobustRotationEstimator`)** exploits $A^T W A = L_w \otimes I_3$ to factorize a single $N \times N$ scalar weighted Laplacian (`Eigen::SimplicialLDLT`) with 3-column RHS solves in both L1 ADMM and IRLS (~39.8 ms for 500 views / 5,000 edges).
 - **1DSfM translation filtering (`FilterViewPairsFromRelativeTranslation`)** uses a dense static CSR graph, $O(1)$ source stack, and lock-free per-worker accumulation (~4.6 ms for 500 views / 5,000 edges, 48 iterations, 8 threads).
@@ -23,7 +23,7 @@ Bundle adjustment and nonlinear pose/position estimators use pyTheia's **native 
 The native bundle adjusters (standard, variable intrinsics, camera rigs and BAL files) select their kernels at run time, so the portable wheels need no `-march` flag:
 
 - **x86-64 with AVX2 and FMA:** the projection and its Jacobians are evaluated for four observations at once, for all 11 non-orthographic camera models. The observations are batched across tracks, since most tracks are short.
-- **ARM64:** NEON kernels for the Schur complement and the Cholesky factorization.
+- **ARM64:** NEON kernels for the Schur complement, the Cholesky factorization and RANSAC scoring only. Projection, residuals and Jacobians, and the whole BAL solver, are scalar. The ARM64 build compiles, but no test has run on a device yet.
 - **Other processors:** scalar code with the same results up to rounding.
 
 Time per Levenberg-Marquardt iteration before and after the AVX2 kernels cover the whole residual loop (Ryzen 7 6800HS, portable build, Huber loss, double precision, minimum of several runs):
