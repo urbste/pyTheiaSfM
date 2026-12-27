@@ -129,6 +129,12 @@ Position estimators and `TrackEstimator` now keep the `Reconstruction` they were
 - **Position estimation.** The GLOMAP and nonlinear position estimators use analytic Jacobians, including for rig constraints, and compute each view's rotation matrix once instead of per observation or edge.
 - **View graph and track filtering.** The rotation cycle filter (`FilterViewGraphCyclesByRotation`) compares the trace of the loop rotation instead of converting it to an angle, and computes each edge's rotation matrix once. `SetOutlierTracksToUnestimated` no longer allocates memory per track (for tracks with up to 32 observations) and is about 2.4× faster than before that change (50k tracks / 200k observations in ~30 ms).
 
+### Known limitations
+
+- **Incremental SfM on large unordered photo collections** can end in a wrong model that is reported as a success. On the 1DSfM scene Ellis Island this happened in 2 of 5 runs, from the same initial pair as good ones. If the result matters, compare it with the global estimator.
+- **Hybrid SfM** is less reliable than global and incremental SfM: its results on some ETH3D scenes (electro, facade, office) are poor or change from run to run.
+- **ART position estimation** needs a lot of memory on large view graphs. The global estimator falls back to it only if many views are loose or all cameras lie on a line.
+
 ### Fixes
 
 - **`Read1DSFM` overwrote the last view pair** of `EGs.txt` with a zero position and a meaningless rotation if the file ended with a newline, and added image 0 to the connected component if `cc.txt` did. A truncated record is now an error.
