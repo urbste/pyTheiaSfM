@@ -1435,25 +1435,34 @@ class BlockSparseCholesky {
     return static_cast<int>(it - row_idx_.begin());
   }
 
+  // The stored block that holds original (orig_r, orig_c), for callers that add
+  // to the same blocks repeatedly: -1 if it is not in the pattern. *transpose
+  // is set if it holds the transpose. Valid until the next AnalyzePattern.
+  int FindBlock(int orig_r, int orig_c, bool* transpose) const {
+    const int pr = inv_perm_[orig_r];
+    const int pc = inv_perm_[orig_c];
+    *transpose = pr < pc;
+    return FindSlotPermuted(std::max(pr, pc), std::min(pr, pc));
+  }
+
+  // Adds blk, given as original (orig_r, orig_c), to a block from FindBlock.
+  void AddToBlock(int block, bool transpose, const BlockMat& blk) {
+    if (block < 0) return;
+    Eigen::Map<BlockMat> dst(values_.data() +
+                             static_cast<size_t>(block) * kBlockElems);
+    if (transpose) {
+      dst += blk.transpose();
+    } else {
+      dst += blk;
+    }
+  }
+
   // Add a symmetric block into original (orig_r, orig_c).
   // Automatically maps to lower triangle of P A P^T (transposing if needed).
   void AddBlock(int orig_r, int orig_c, const BlockMat& blk) {
-    int pr = inv_perm_[orig_r];
-    int pc = inv_perm_[orig_c];
-    if (pr >= pc) {
-      const int slot = FindSlotPermuted(pr, pc);
-      if (slot >= 0) {
-        Eigen::Map<BlockMat>(values_.data() +
-                             static_cast<size_t>(slot) * kBlockElems) += blk;
-      }
-    } else {
-      const int slot = FindSlotPermuted(pc, pr);
-      if (slot >= 0) {
-        Eigen::Map<BlockMat>(values_.data() +
-                             static_cast<size_t>(slot) * kBlockElems) +=
-            blk.transpose();
-      }
-    }
+    bool transpose = false;
+    const int block = FindBlock(orig_r, orig_c, &transpose);
+    AddToBlock(block, transpose, blk);
   }
 
   // Add diagonal block into original (orig_i, orig_i).

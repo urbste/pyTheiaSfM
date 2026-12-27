@@ -3762,6 +3762,8 @@ void RunSharedBorderLM(VarProblem& P,
     t_beg[ch] = static_cast<int>(static_cast<int64_t>(T) * ch / n_chunks);
   }
 
+  // Cameras up to which a chunk finds its pair blocks in a table.
+  constexpr int kMaxSlotTableCams = 1024;  // 4 MB per chunk
   struct SharedChunk {
     std::vector<double> gc;
     std::vector<double> gk;
@@ -3770,9 +3772,20 @@ void RunSharedBorderLM(VarProblem& P,
     Eigen::MatrixXd S_ck;
     Eigen::MatrixXd S_kk;
     Eigen::MatrixXd B_kk;
+    // The camera pairs of a chunk do not change over the LM iterations, so
+    // their slots are kept. They are found in an n x n table, or in a hash map
+    // for more cameras than kMaxSlotTableCams.
+    int num_cams = 0;
+    std::vector<int32_t> off_slot;  // n x n, -1 = no slot yet
     std::unordered_map<uint64_t, int> off_map;
     std::vector<uint64_t> off_keys;
     std::vector<Mat6> off_vals;
+    // The slots of this iteration in the order of their first use, which is
+    // the order in which they are added to S.
+    std::vector<int32_t> used;
+    std::vector<uint8_t> is_used;
+    // Destination of each slot in the BlockSparseCholesky: (block, transpose).
+    std::vector<std::pair<int, bool>> off_dst;
     void Reset(const int n, const int m) {
       gc.assign(6 * n, 0.0);
       gk.assign(m, 0.0);
@@ -3781,20 +3794,40 @@ void RunSharedBorderLM(VarProblem& P,
       S_ck.setZero(6 * n, m);
       S_kk.setZero(m, m);
       B_kk.setZero(m, m);
-      off_map.clear();
-      off_keys.clear();
-      off_vals.clear();
+      num_cams = n;
+      if (n <= kMaxSlotTableCams && off_slot.empty()) {
+        off_slot.assign(static_cast<size_t>(n) * n, -1);
+      }
+      used.clear();
+      std::fill(is_used.begin(), is_used.end(), 0);
+    }
+    int32_t AddSlot(const uint64_t key) {
+      off_keys.push_back(key);
+      off_vals.emplace_back();
+      is_used.push_back(0);
+      return static_cast<int32_t>(off_keys.size()) - 1;
+    }
+    Mat6& Use(const int32_t slot) {
+      if (!is_used[slot]) {
+        is_used[slot] = 1;
+        used.push_back(slot);
+        off_vals[slot].setZero();
+      }
+      return off_vals[slot];
     }
     Mat6& GetOff(const int ca, const int cb) {
       const uint64_t key =
           (static_cast<uint64_t>(ca) << 32) | static_cast<uint32_t>(cb);
+      if (!off_slot.empty()) {
+        int32_t& slot = off_slot[static_cast<size_t>(ca) * num_cams + cb];
+        if (slot < 0) slot = AddSlot(key);
+        return Use(slot);
+      }
       auto it = off_map.find(key);
-      if (it != off_map.end()) return off_vals[it->second];
-      const int idx = static_cast<int>(off_keys.size());
-      off_map.emplace(key, idx);
-      off_keys.push_back(key);
-      off_vals.emplace_back(Mat6::Zero());
-      return off_vals.back();
+      if (it != off_map.end()) return Use(it->second);
+      const int32_t slot = AddSlot(key);
+      off_map.emplace(key, slot);
+      return Use(slot);
     }
   };
   std::vector<SharedChunk> chunks(n_chunks);
@@ -4338,15 +4371,25 @@ void RunSharedBorderLM(VarProblem& P,
           bcc_diag[i] += ck.diag_cc[i];
           if (tier == SharedTier::kIterativePcg) pcg_s_diag[i] += ck.s_diag_cc[i];
         }
-        const int n_off = static_cast<int>(ck.off_keys.size());
-        for (int idx = 0; idx < n_off; ++idx) {
+        auto& off_dst = chunks[ch].off_dst;
+        if (tier == SharedTier::kBlockSparse) {
+          for (size_t idx = off_dst.size(); idx < ck.off_keys.size(); ++idx) {
+            bool transpose = false;
+            const int block = bsc.FindBlock(
+                static_cast<int>(ck.off_keys[idx] >> 32),
+                static_cast<int>(ck.off_keys[idx] & 0xffffffffu), &transpose);
+            off_dst.emplace_back(block, transpose);
+          }
+        }
+        for (const int32_t idx : ck.used) {
           const uint64_t key = ck.off_keys[idx];
           const int ca = static_cast<int>(key >> 32);
           const int cb = static_cast<int>(key & 0xffffffffu);
           if (tier == SharedTier::kSkyline) {
             S_sky.Block(ca, cb) += ck.off_vals[idx];
           } else if (tier == SharedTier::kBlockSparse) {
-            bsc.AddBlock(ca, cb, ck.off_vals[idx]);
+            const auto& [block, transpose] = off_dst[idx];
+            bsc.AddToBlock(block, transpose, ck.off_vals[idx]);
           }
         }
       }
