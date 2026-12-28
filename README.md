@@ -10,9 +10,20 @@
 
 [Documentation](https://urbste.github.io/pyTheiaSfM/) · [Quick start](#quick-start) · [Examples](#examples) · [Release notes](https://urbste.github.io/pyTheiaSfM/releases/)
 
-![A point cloud of the old town of Dubrovnik with 356 cameras, optimized with pyTheia](https://raw.githubusercontent.com/urbste/pyTheiaSfM/master/docs/assets/readme/hero.png)
+<table>
+<tr>
+<td width="33%"><img src="https://raw.githubusercontent.com/urbste/pyTheiaSfM/master/docs/assets/readme/hero_trafalgar.png" alt="Point cloud and 257 cameras of Trafalgar Square, London" width="100%"></td>
+<td width="33%"><img src="https://raw.githubusercontent.com/urbste/pyTheiaSfM/master/docs/assets/readme/hero_ladybug.png" alt="Point cloud and 1723 cameras of a street loop (Ladybug)" width="100%"></td>
+<td width="33%"><img src="https://raw.githubusercontent.com/urbste/pyTheiaSfM/master/docs/assets/readme/hero_dubrovnik.png" alt="Point cloud and 356 cameras of the old town of Dubrovnik" width="100%"></td>
+</tr>
+<tr>
+<td align="center"><sub><b>Trafalgar Square</b><br>257 cameras, 65,132 points<br>8.30 px → 0.60 px</sub></td>
+<td align="center"><sub><b>Ladybug</b><br>1,723 cameras, 156,502 points<br>3.89 px → 0.71 px</sub></td>
+<td align="center"><sub><b>Dubrovnik</b><br>356 cameras, 226,730 points<br>8.38 px → 0.59 px</sub></td>
+</tr>
+</table>
 
-<sub>[Bundle Adjustment in the Large](https://grail.cs.washington.edu/projects/bal/) data, optimized and drawn by [make_hero.py](https://github.com/urbste/pyTheiaSfM/blob/master/docs/assets/readme/make_hero.py).</sub>
+<sub>Mean reprojection error before and after pyTheia bundle adjustment. [Bundle Adjustment in the Large](https://grail.cs.washington.edu/projects/bal/) data, optimized and drawn by [make_hero.py](https://github.com/urbste/pyTheiaSfM/blob/master/docs/assets/readme/make_hero.py).</sub>
 
 pyTheia builds on [TheiaSfM](http://www.theia-sfm.org). You detect and match features with the tools you like. pyTheia does the geometry: two-view verification, tracks, camera poses, 3D points and optimization.
 
@@ -222,7 +233,7 @@ result = pt.sfm.BundleAdjustReconstruction(ba, recon)
 print(result.success, f"{pt.sfm.ComputeMeanReprojectionError(recon):.2f} px")
 ```
 
-For large problems in BAL format, see [make_hero.py](https://github.com/urbste/pyTheiaSfM/blob/master/docs/assets/readme/make_hero.py), which made the picture above.
+For large problems in BAL format, see [make_hero.py](https://github.com/urbste/pyTheiaSfM/blob/master/docs/assets/readme/make_hero.py), which made the pictures at the top.
 
 </details>
 
