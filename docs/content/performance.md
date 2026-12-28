@@ -59,7 +59,22 @@ On ARM64, solve time with the NEON kernels of the projection off and on (Samsung
 
 A BAL file gains 1.2× and a camera rig 2.0×. In the global reconstruction of a video with 6,208 views on the same phone, bundle adjustment takes 9 to 13 % less time and the whole reconstruction 2 to 7 % less.
 
-Set the environment variable `THEIA_DISABLE_AVX2_BA=1` (x86-64) or `THEIA_DISABLE_NEON_BA=1` (ARM64) before the first bundle adjustment to use the scalar code of the bundle adjusters, for example to compare results. It is read once per process. The block-sparse Cholesky factorization is not affected by it.
+Version 2.1.1 compared with 2.1.0 on the same phone (6 threads, median of 5 runs, alternating):
+
+| | 2.1.0 | 2.1.1 | |
+|---|-------|-------|---|
+| Video with 6,208 views, whole reconstruction | 14.9 s | 13.0 s | 1.14× |
+| – two-view stage | 2.93 s | 1.52 s | 1.9× |
+| – bundle adjustment during the reconstruction | 5.83 s | 5.43 s | 1.07× |
+| – final bundle adjustment | 1.36 s | 1.29 s | 1.05× |
+| Shared intrinsics, `PINHOLE` | 0.67 s | 0.31 s | 2.2× |
+| Shared intrinsics, `FULL_OPENCV` | 0.80 s | 0.34 s | 2.4× |
+| Shared intrinsics, `RAD_TAN_THIN_PRISM_FISHEYE` | 0.83 s | 0.36 s | 2.3× |
+| Constant intrinsics, unordered scene, `PINHOLE` | 1.74 s | 0.84 s | 2.1× |
+
+Smaller scenes with constant intrinsics, with intrinsics per camera, and camera rigs show no clear change.
+
+Set the environment variable `THEIA_DISABLE_AVX2_BA=1` (x86-64) or `THEIA_DISABLE_NEON_BA=1` (ARM64) before the first reconstruction step to use the scalar code of the bundle adjusters and of the relative pose refinement, for example to compare results. It is read once per process. The block-sparse Cholesky factorization is not affected by it.
 
 ## Memory footprint
 

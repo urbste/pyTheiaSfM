@@ -19,6 +19,7 @@
 #include "theia/math/lmlsq/lm_optimizer.h"
 #include "theia/math/lmlsq/lm_options.h"
 #include "theia/math/lmlsq/normal_accumulator.h"
+#include "theia/sfm/pose/refine_relative_pose_kernels.h"
 #include "theia/sfm/pose/util.h"
 
 namespace theia {
@@ -88,6 +89,7 @@ class RelativePoseSampsonRefiner {
  public:
   using Model = RelativePoseLMState;
   static constexpr int kNumParams = 5;
+  static constexpr int kFixedSizeSolve = kNumParams;
 
   RelativePoseSampsonRefiner(const std::vector<Eigen::Vector2d>& x1,
                              const std::vector<Eigen::Vector2d>& x2)
@@ -97,6 +99,14 @@ class RelativePoseSampsonRefiner {
 
   double ComputeResidual(NormalAccumulator& acc, const Model& pose) {
     const Eigen::Matrix3d E = EssentialFromMotion(pose);
+#ifdef THEIA_SIMD_MATH
+    if (avx2::KernelsEnabled()) {
+      sampson_kernels::Sums sums;
+      Accumulate<false, true>(E, nullptr, acc.LossData(), &sums);
+      acc.AddResidualSum(sums.cost, x1_.size());
+      return acc.Cost();
+    }
+#endif
     for (size_t k = 0; k < x1_.size(); ++k) {
       const Eigen::Vector3d x1h = x1_[k].homogeneous();
       const Eigen::Vector3d x2h = x2_[k].homogeneous();
@@ -113,6 +123,17 @@ class RelativePoseSampsonRefiner {
     const Eigen::Matrix3d R = pose.rotation;
     const Eigen::Matrix3d E = EssentialFromMotion(pose);
     SetupTangentBasis(pose.translation, &tangent_basis_);
+#ifdef THEIA_SIMD_MATH
+    if (avx2::KernelsEnabled()) {
+      const Eigen::Matrix3d dE[2] = {
+          CrossProductMatrix(tangent_basis_.col(0)) * R,
+          CrossProductMatrix(tangent_basis_.col(1)) * R};
+      sampson_kernels::Sums sums;
+      Accumulate<true, false>(E, dE, acc.LossData(), &sums);
+      acc.AddNormalEquations(sums.jtj, sums.jtr, sums.count);
+      return;
+    }
+#endif
 
     Eigen::Matrix<double, 9, 3> dR;
     Eigen::Matrix<double, 9, 2> dt;
@@ -151,7 +172,7 @@ class RelativePoseSampsonRefiner {
     }
   }
 
-  Model Step(const Eigen::VectorXd& dp, const Model& pose) const {
+  Model Step(const Eigen::Matrix<double, 5, 1>& dp, const Model& pose) const {
     Model pose_new;
     pose_new.rotation = pose.rotation * ExpSO3(dp.head<3>());
     pose_new.translation = pose.translation + tangent_basis_ * dp.tail<2>();
@@ -162,6 +183,25 @@ class RelativePoseSampsonRefiner {
   Eigen::Matrix<double, 3, 2> tangent_basis_;
 
  private:
+#ifdef THEIA_SIMD_MATH
+  template <bool kJacobian, bool kCost>
+  void Accumulate(const Eigen::Matrix3d& E,
+                  const Eigen::Matrix3d* dE,
+                  const LossKernelData& loss,
+                  sampson_kernels::Sums* sums) const {
+    static_assert(sizeof(Eigen::Vector2d) == 2 * sizeof(double));
+    const double* x1 = x1_.empty() ? nullptr : x1_[0].data();
+    const double* x2 = x2_.empty() ? nullptr : x2_[0].data();
+    if (loss.weight_table != nullptr) {
+      sampson_kernels::Accumulate<kJacobian, kCost, true>(
+          E, dE, loss, x1, x2, x1_.size(), sums);
+    } else {
+      sampson_kernels::Accumulate<kJacobian, kCost, false>(
+          E, dE, loss, x1, x2, x1_.size(), sums);
+    }
+  }
+#endif
+
   const std::vector<Eigen::Vector2d>& x1_;
   const std::vector<Eigen::Vector2d>& x2_;
 };
